@@ -1,7 +1,5 @@
 # Credits
 
-Gökay Aydoğan publishes and maintains GLSL Studies. Each entry links to the GLSL source and to the commit that first added that file. OpenAI Codex assisted with implementation and revision of the 100 studies from the study union list. The gallery previews are renders of the project shaders.
-
 The entries identify what each external contributor supplied: shader code, a published method, computed data, a photograph, a specimen or a drawing. A named natural subject identifies what was depicted. A dash leaves the credits for that entry in its other columns and collection notes. The linked commit records the repository contribution. [Project history](https://github.com/gokayfem/glsl-studies/commits/main/) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
 [Sculpt](#sculpt-studies) · [Materials](#material-studies) · [Fur](#fur-studies) · [Fibres](#fibre-studies) · [Leaves](#leaf-studies) · [Terrain](#terrain-studies) · [Volumes](#volume-studies) · [Interfaces](#interface-studies) · [Mechanical parts](#mechanical-parts) · [Construction](#construction-joinery-and-masonry) · [Textiles](#textiles) · [Wear](#wear-deposits-and-ageing) · [Liquids](#liquid-behavior-and-water-surfaces) · [Snow and ice](#snow-and-ice-formations) · [Plants](#plant-structures) · [Animal surfaces](#animal-surface-structures) · [Supporting GLSL files](#supporting-glsl-files)
