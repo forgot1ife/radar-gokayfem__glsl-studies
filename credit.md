@@ -211,3 +211,7 @@ The procedural scenes, boundary queries, density fields, lighting setups and GPU
 Studies 11–20 extend the volume collection with RGB extinction, emission and a bounded second scattering integral. The shared glass renderer follows the first reflected branch at each split using the same dielectric transport references.
 
 Volume experiments 21–40 use newly written scenes and rendered previews. The water-droplet phase tables were generated with Scott Prahl’s miepython 3.0.2. The milk study implements the dipole approximation of Jensen, Marschner, Levoy and Hanrahan. [Methods, parameters and observational credits](volumes/README.md#models-source-data-and-checks)
+
+## Mechanical parts, construction, textiles and wear
+
+The study subjects came from the first 50 rows of the project’s `glsl-study-union.csv`. The 50 fragment shaders use original procedural geometry, patterns and shading. The gallery images are WebGL2 renders of those shaders with only `uResolution` set. The [subject references](README.md#references) provide further reading on the physical features depicted.

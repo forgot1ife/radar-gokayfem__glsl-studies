@@ -1,6 +1,6 @@
 # GLSL Studies
 
-157 procedural graphics studies for GLSL ES 3.00 and WebGL2.
+207 procedural graphics studies for GLSL ES 3.00 and WebGL2.
 
 | Collection | Studies | Integration |
 | --- | ---: | --- |
@@ -12,10 +12,14 @@
 | [Terrain](#procedural-terrain-studies) | 30 | Standalone fragment shaders |
 | [Volumes](#volume-studies) | 40 | Participating media, transient transport and angular optics |
 | [Interfaces](#interface-studies) | 10 | Scene modules with camera and caustic passes |
+| [Mechanical parts](#mechanical-parts) | 11 | Standalone fragment shaders |
+| [Construction, joinery and masonry](#construction-joinery-and-masonry) | 15 | Standalone fragment shaders |
+| [Textiles](#textiles) | 15 | Standalone fragment shaders |
+| [Wear, deposits and ageing](#wear-deposits-and-ageing) | 9 | Standalone fragment shaders |
 
 ## Running a study
 
-**Standalone shaders.** Draw a full-screen triangle with a WebGL2 vertex shader and use the selected file as the fragment shader. Set `uResolution` to the drawing buffer width and height in pixels. For a first render, choose a leaf or terrain with its default camera. Fibres need `uLightMask = 7` for all lights. Use the [fibre camera table](fibres/README.md#using-the-shaders), [fur controls](fur/FUR_REPORT.md), or [terrain guide](terrain/README.md) for collection-specific setup.
+**Standalone shaders.** Draw a full-screen triangle with a WebGL2 vertex shader and use the selected file as the fragment shader. Set `uResolution` to the drawing buffer width and height in pixels. The mechanical parts, construction, textiles and wear collections render with this uniform alone. For a first render, choose a leaf or terrain with its default camera. Fibres need `uLightMask = 7` for all lights. Use the [fibre camera table](fibres/README.md#using-the-shaders), [fur controls](fur/FUR_REPORT.md), or [terrain guide](terrain/README.md) for collection-specific setup.
 
 **Function modules.** Start with `#version 300 es` and high-precision float and int declarations. Append the collection’s `00_common.glsl`, then `00_fibre.glsl` for strand functions, then the numbered module. For sculpt 13 and 18, insert `12_facetnoise.glsl` before the selected module. Supply the fragment output and `main()`. For example, after appending sculpt’s common layer and `01_terrace.glsl`, this fragment entry point displays the terrace height field.
 
@@ -406,6 +410,121 @@ Thirty standalone WebGL2 fragment shaders across three series. See the [terrain 
   </tr>
 </table>
 
+## Mechanical parts
+
+<table>
+  <tr>
+    <td><a href="mechanical/lib/01_mating_screw_threads.glsl"><img src="previews/mechanical/01_mating_screw_threads.jpg" alt="Mating screw threads render" width="300"><br>Mating screw threads</a></td>
+    <td><a href="mechanical/lib/02_involute_gear_pair.glsl"><img src="previews/mechanical/02_involute_gear_pair.jpg" alt="Involute gear pair render" width="300"><br>Involute gear pair</a></td>
+    <td><a href="mechanical/lib/03_ratchet_and_pawl.glsl"><img src="previews/mechanical/03_ratchet_and_pawl.jpg" alt="Ratchet and pawl render" width="300"><br>Ratchet and pawl</a></td>
+  </tr>
+  <tr>
+    <td><a href="mechanical/lib/04_roller_chain_links.glsl"><img src="previews/mechanical/04_roller_chain_links.jpg" alt="Roller-chain links render" width="300"><br>Roller-chain links</a></td>
+    <td><a href="mechanical/lib/05_toothed_timing_belt.glsl"><img src="previews/mechanical/05_toothed_timing_belt.jpg" alt="Toothed timing belt render" width="300"><br>Toothed timing belt</a></td>
+    <td><a href="mechanical/lib/06_closed_end_compression_spring.glsl"><img src="previews/mechanical/06_closed_end_compression_spring.jpg" alt="Closed-end compression spring render" width="300"><br>Closed-end compression spring</a></td>
+  </tr>
+  <tr>
+    <td><a href="mechanical/lib/07_caged_ball_bearing.glsl"><img src="previews/mechanical/07_caged_ball_bearing.jpg" alt="Caged ball bearing render" width="300"><br>Caged ball bearing</a></td>
+    <td><a href="mechanical/lib/08_universal_joint.glsl"><img src="previews/mechanical/08_universal_joint.jpg" alt="Universal joint render" width="300"><br>Universal joint</a></td>
+    <td><a href="mechanical/lib/09_telescoping_tube_with_collar.glsl"><img src="previews/mechanical/09_telescoping_tube_with_collar.jpg" alt="Telescoping tube with collar render" width="300"><br>Telescoping tube with collar</a></td>
+  </tr>
+  <tr>
+    <td><a href="mechanical/lib/10_cam_and_follower.glsl"><img src="previews/mechanical/10_cam_and_follower.jpg" alt="Cam and follower render" width="300"><br>Cam and follower</a></td>
+    <td><a href="mechanical/lib/11_interleaved_hinge_knuckles.glsl"><img src="previews/mechanical/11_interleaved_hinge_knuckles.jpg" alt="Interleaved hinge knuckles render" width="300"><br>Interleaved hinge knuckles</a></td>
+  </tr>
+</table>
+
+## Construction, joinery and masonry
+
+<table>
+  <tr>
+    <td><a href="construction/lib/01_dovetail_joint.glsl"><img src="previews/construction/01_dovetail_joint.jpg" alt="Dovetail joint render" width="300"><br>Dovetail joint</a></td>
+    <td><a href="construction/lib/02_mortise_and_tenon.glsl"><img src="previews/construction/02_mortise_and_tenon.jpg" alt="Mortise and tenon render" width="300"><br>Mortise and tenon</a></td>
+    <td><a href="construction/lib/03_scarf_joint.glsl"><img src="previews/construction/03_scarf_joint.jpg" alt="Scarf joint render" width="300"><br>Scarf joint</a></td>
+  </tr>
+  <tr>
+    <td><a href="construction/lib/04_tongue_and_groove_boards.glsl"><img src="previews/construction/04_tongue_and_groove_boards.jpg" alt="Tongue-and-groove boards render" width="300"><br>Tongue-and-groove boards</a></td>
+    <td><a href="construction/lib/05_exposed_plywood_plies.glsl"><img src="previews/construction/05_exposed_plywood_plies.jpg" alt="Exposed plywood plies render" width="300"><br>Exposed plywood plies</a></td>
+    <td><a href="construction/lib/06_lapped_corrugated_sheet.glsl"><img src="previews/construction/06_lapped_corrugated_sheet.jpg" alt="Lapped corrugated sheet render" width="300"><br>Lapped corrugated sheet</a></td>
+  </tr>
+  <tr>
+    <td><a href="construction/lib/07_standing_seam_metal_fold.glsl"><img src="previews/construction/07_standing_seam_metal_fold.jpg" alt="Standing-seam metal fold render" width="300"><br>Standing-seam metal fold</a></td>
+    <td><a href="construction/lib/08_flemish_brick_bond.glsl"><img src="previews/construction/08_flemish_brick_bond.jpg" alt="Brick bond with recessed mortar, including Flemish bond render" width="300"><br>Brick bond with recessed mortar, including Flemish bond</a></td>
+    <td><a href="construction/lib/09_wedge_shaped_arch_stones.glsl"><img src="previews/construction/09_wedge_shaped_arch_stones.jpg" alt="Wedge-shaped arch stones render" width="300"><br>Wedge-shaped arch stones</a></td>
+  </tr>
+  <tr>
+    <td><a href="construction/lib/10_overlapping_slate_shingles.glsl"><img src="previews/construction/10_overlapping_slate_shingles.jpg" alt="Overlapping slate shingles render" width="300"><br>Overlapping slate shingles</a></td>
+    <td><a href="construction/lib/11_lead_strips_joining_stained_glass.glsl"><img src="previews/construction/11_lead_strips_joining_stained_glass.jpg" alt="Lead strips joining stained glass render" width="300"><br>Lead strips joining stained glass</a></td>
+    <td><a href="construction/lib/12_dry_stone_wall.glsl"><img src="previews/construction/12_dry_stone_wall.jpg" alt="Dry-stone wall render" width="300"><br>Dry-stone wall</a></td>
+  </tr>
+  <tr>
+    <td><a href="construction/lib/13_clay_roof_tiles.glsl"><img src="previews/construction/13_clay_roof_tiles.jpg" alt="Clay roof tiles render" width="300"><br>Clay roof tiles</a></td>
+    <td><a href="construction/lib/14_cobblestones.glsl"><img src="previews/construction/14_cobblestones.jpg" alt="Cobblestones render" width="300"><br>Cobblestones</a></td>
+    <td><a href="construction/lib/15_glass_curtain_wall.glsl"><img src="previews/construction/15_glass_curtain_wall.jpg" alt="Glass curtain wall render" width="300"><br>Glass curtain wall</a></td>
+  </tr>
+</table>
+
+## Textiles
+
+<table>
+  <tr>
+    <td><a href="textiles/lib/01_stockinette_knit_loops.glsl"><img src="previews/textiles/01_stockinette_knit_loops.jpg" alt="Stockinette knit loops render" width="300"><br>Stockinette knit loops</a></td>
+    <td><a href="textiles/lib/02_cable_knit_crossings.glsl"><img src="previews/textiles/02_cable_knit_crossings.jpg" alt="Cable-knit crossings render" width="300"><br>Cable-knit crossings</a></td>
+    <td><a href="textiles/lib/03_crochet_chain.glsl"><img src="previews/textiles/03_crochet_chain.jpg" alt="Crochet chain render" width="300"><br>Crochet chain</a></td>
+  </tr>
+  <tr>
+    <td><a href="textiles/lib/04_bobbin_lace_junctions.glsl"><img src="previews/textiles/04_bobbin_lace_junctions.jpg" alt="Bobbin-lace junctions render" width="300"><br>Bobbin-lace junctions</a></td>
+    <td><a href="textiles/lib/05_terry_cloth_loop_pile.glsl"><img src="previews/textiles/05_terry_cloth_loop_pile.jpg" alt="Terry-cloth loop pile render" width="300"><br>Terry-cloth loop pile</a></td>
+    <td><a href="textiles/lib/06_satin_stitch_embroidery_following_a_contour.glsl"><img src="previews/textiles/06_satin_stitch_embroidery_following_a_contour.jpg" alt="Satin-stitch embroidery following a contour render" width="300"><br>Satin-stitch embroidery following a contour</a></td>
+  </tr>
+  <tr>
+    <td><a href="textiles/lib/07_zipper_teeth_and_slider.glsl"><img src="previews/textiles/07_zipper_teeth_and_slider.jpg" alt="Zipper teeth and slider render" width="300"><br>Zipper teeth and slider</a></td>
+    <td><a href="textiles/lib/08_two_thread_lockstitch_seam.glsl"><img src="previews/textiles/08_two_thread_lockstitch_seam.jpg" alt="Two-thread lockstitch seam render" width="300"><br>Two-thread lockstitch seam</a></td>
+    <td><a href="textiles/lib/09_quilted_batting_between_stitches.glsl"><img src="previews/textiles/09_quilted_batting_between_stitches.jpg" alt="Quilted batting between stitches render" width="300"><br>Quilted batting between stitches</a></td>
+  </tr>
+  <tr>
+    <td><a href="textiles/lib/10_woven_selvedge.glsl"><img src="previews/textiles/10_woven_selvedge.jpg" alt="Woven selvedge render" width="300"><br>Woven selvedge</a></td>
+    <td><a href="textiles/lib/11_unraveling_knit_with_a_dropped_stitch.glsl"><img src="previews/textiles/11_unraveling_knit_with_a_dropped_stitch.jpg" alt="Unraveling knit with a dropped stitch render" width="300"><br>Unraveling knit with a dropped stitch</a></td>
+    <td><a href="textiles/lib/12_velvet.glsl"><img src="previews/textiles/12_velvet.jpg" alt="Velvet render" width="300"><br>Velvet</a></td>
+  </tr>
+  <tr>
+    <td><a href="textiles/lib/13_corduroy.glsl"><img src="previews/textiles/13_corduroy.jpg" alt="Corduroy render" width="300"><br>Corduroy</a></td>
+    <td><a href="textiles/lib/14_chainmail.glsl"><img src="previews/textiles/14_chainmail.jpg" alt="Chainmail render" width="300"><br>Chainmail</a></td>
+    <td><a href="textiles/lib/15_sequins.glsl"><img src="previews/textiles/15_sequins.jpg" alt="Sequins render" width="300"><br>Sequins</a></td>
+  </tr>
+</table>
+
+## Wear, deposits and ageing
+
+<table>
+  <tr>
+    <td><a href="wear/lib/01_directional_scuff_scratches.glsl"><img src="previews/wear/01_directional_scuff_scratches.jpg" alt="Directional scuff scratches render" width="300"><br>Directional scuff scratches</a></td>
+    <td><a href="wear/lib/02_contact_wear_on_handled_high_spots.glsl"><img src="previews/wear/02_contact_wear_on_handled_high_spots.jpg" alt="Contact wear on handled high spots render" width="300"><br>Contact wear on handled high spots</a></td>
+    <td><a href="wear/lib/03_fretting_marks_around_a_joint.glsl"><img src="previews/wear/03_fretting_marks_around_a_joint.jpg" alt="Fretting marks around a joint render" width="300"><br>Fretting marks around a joint</a></td>
+  </tr>
+  <tr>
+    <td><a href="wear/lib/04_pitting_corrosion.glsl"><img src="previews/wear/04_pitting_corrosion.jpg" alt="Pitting corrosion render" width="300"><br>Pitting corrosion</a></td>
+    <td><a href="wear/lib/05_copper_verdigris_runoff.glsl"><img src="previews/wear/05_copper_verdigris_runoff.jpg" alt="Copper verdigris runoff render" width="300"><br>Copper verdigris runoff</a></td>
+    <td><a href="wear/lib/06_salt_efflorescence_on_masonry.glsl"><img src="previews/wear/06_salt_efflorescence_on_masonry.jpg" alt="Salt efflorescence on masonry render" width="300"><br>Salt efflorescence on masonry</a></td>
+  </tr>
+  <tr>
+    <td><a href="wear/lib/07_hard_water_rings.glsl"><img src="previews/wear/07_hard_water_rings.jpg" alt="Hard-water rings render" width="300"><br>Hard-water rings</a></td>
+    <td><a href="wear/lib/08_greasy_fingerprint_ridges.glsl"><img src="previews/wear/08_greasy_fingerprint_ridges.jpg" alt="Greasy fingerprint ridges render" width="300"><br>Greasy fingerprint ridges</a></td>
+    <td><a href="wear/lib/09_rain_cleaned_tracks_through_dust.glsl"><img src="previews/wear/09_rain_cleaned_tracks_through_dust.jpg" alt="Rain-cleaned tracks through dust render" width="300"><br>Rain-cleaned tracks through dust</a></td>
+  </tr>
+</table>
+
 ## Credits
 
-See [credit.md](credit.md) for sources and attribution coverage.
+The 50 mechanical parts, construction, textile and wear studies follow the first 50 rows of the GLSL study union list. Each preview was rendered from its accompanying shader. See the [project credits](credit.md) and [third-party notices](THIRD_PARTY_NOTICES.md) for authorship, sources and licenses across the repository.
+
+## References
+
+These references illustrate features visible in the new studies.
+
+| Study | Subject reference |
+| --- | --- |
+| Involute gear pair | Brian Dengel, KHK USA. Tooth contact along the line of action and the relationship between pitch and pressure angle. [Gear Mesh and Tooth Modifications](https://khkgears.us/media/bn2liunc/gear-solutions_khk_gear-mesh-and-tooth-modifications.pdf) |
+| Flemish brick bond | Brick Industry Association. Figure 1 shows how headers and stretchers alternate within a course. [Technical Notes 30, Bonds and Patterns in Brickwork](https://www.gobrick.com/media/file/30-bonds-and-patterns-in-brickwork.pdf) |
+| Stockinette knit loops | Craft Yarn Council. Figure 19 shows the columns of V-shaped loops on the knit face. Diagram courtesy of Leisure Arts. [Stockinette Stitch](https://www.craftyarncouncil.com/files/DiscoverPDFs/017_KStSt.pdf) |
+| Pitting corrosion and fretting marks | Association for Materials Protection and Performance. Its illustrated guide compares localized cavities with wear at contacting surfaces. [Forms of Corrosion](https://www.ampp.org/technical-research/what-is-corrosion/forms-of-corrosion) |
