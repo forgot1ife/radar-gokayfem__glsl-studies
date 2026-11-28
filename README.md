@@ -1,6 +1,6 @@
 # GLSL Studies
 
-257 procedural graphics studies for GLSL ES 3.00 and WebGL2.
+307 procedural graphics studies for GLSL ES 3.00 and WebGL2.
 
 | Collection | Studies | Integration |
 | --- | ---: | --- |
@@ -19,11 +19,15 @@
 | [Liquid behavior and water surfaces](#liquid-behavior-and-water-surfaces) | 15 | Standalone fragment shaders |
 | [Snow and ice formations](#snow-and-ice-formations) | 11 | Standalone fragment shaders |
 | [Plant structures](#plant-structures) | 15 | Standalone fragment shaders |
-| [Animal surface structures](#animal-surface-structures) | 2 | Standalone fragment shaders |
+| [Animal surface structures](#animal-surface-structures) | 13 | Standalone fragment shaders |
+| [Minerals and crystals](#minerals-and-crystals) | 14 | Standalone fragment shaders |
+| [Paper, pigment, and print](#paper-pigment-and-print) | 11 | Standalone fragment shaders |
+| [Optical components](#optical-components) | 11 | Standalone fragment shaders |
+| [Local deformation](#local-deformation) | 3 | Standalone fragment shaders |
 
 ## Running a study
 
-**Standalone shaders.** Draw a full-screen triangle with a WebGL2 vertex shader and use the selected file as the fragment shader. Set `uResolution` to the drawing buffer width and height in pixels. The mechanical, construction, textile, wear, liquid, ice, plant and animal collections render a complete frame with this uniform alone. For studies with an optional `uTime`, supply elapsed seconds to animate the scene. See the shader header for study-specific controls. For a first render, choose a leaf or terrain with its default camera. Fibres need `uLightMask = 7` for all lights. Use the [fibre camera table](fibres/README.md#using-the-shaders), [fur controls](fur/FUR_REPORT.md), or [terrain guide](terrain/README.md) for collection-specific setup.
+**Standalone shaders.** Draw a full-screen triangle with a WebGL2 vertex shader and use the selected file as the fragment shader. Set `uResolution` to the drawing buffer width and height in pixels. The mechanical, construction, textile, wear, liquid, ice, plant, animal, mineral, print, optics and deformation collections render a complete frame with this uniform alone. For studies with an optional `uTime`, supply elapsed seconds to animate the scene. In the new studies that declare `uOpen`, compare 0 and 1 to see the alternate state or view. See the shader header for study-specific controls. For a first render, choose a leaf or terrain with its default camera. Fibres need `uLightMask = 7` for all lights. Use the [fibre camera table](fibres/README.md#using-the-shaders), [fur controls](fur/FUR_REPORT.md), or [terrain guide](terrain/README.md) for collection-specific setup.
 
 **Function modules.** Start with `#version 300 es` and high-precision float and int declarations. Append the collection’s `00_common.glsl`, then `00_fibre.glsl` for strand functions, then the numbered module. For sculpt 13 and 18, insert `12_facetnoise.glsl` before the selected module. Supply the fragment output and `main()`. For example, after appending sculpt’s common layer and `01_terrace.glsl`, this fragment entry point displays the terrace height field.
 
@@ -629,6 +633,112 @@ In the iris study, vary `uDilation` from 0 to 1 to widen the pupil and compress 
   <tr>
     <td><a href="animal/lib/01_human_iris_fibres_responding_to_pupil_dilation.glsl"><img src="previews/animal/01_human_iris_fibres_responding_to_pupil_dilation.jpg" alt="Human iris fibres responding to pupil dilation render" width="300"><br>Human iris fibres responding to pupil dilation</a></td>
     <td><a href="animal/lib/02_compound_eye_facets.glsl"><img src="previews/animal/02_compound_eye_facets.jpg" alt="Compound-eye facets render" width="300"><br>Compound-eye facets</a></td>
+    <td><a href="animal/lib/03_gecko_toe_pad_lamellae.glsl"><img src="previews/animal/03_gecko_toe_pad_lamellae.jpg" alt="Gecko toe-pad lamellae render" width="300"><br>Gecko toe-pad lamellae</a></td>
+  </tr>
+  <tr>
+    <td><a href="animal/lib/04_ridged_butterfly_wing_scales.glsl"><img src="previews/animal/04_ridged_butterfly_wing_scales.jpg" alt="Ridged butterfly wing scales render" width="300"><br>Ridged butterfly wing scales</a></td>
+    <td><a href="animal/lib/05_radial_limpet_shell_ribs.glsl"><img src="previews/animal/05_radial_limpet_shell_ribs.jpg" alt="Radial limpet-shell ribs render" width="300"><br>Radial limpet-shell ribs</a></td>
+    <td><a href="animal/lib/06_chambered_nautilus_spiral.glsl"><img src="previews/animal/06_chambered_nautilus_spiral.jpg" alt="Chambered nautilus spiral render" width="300"><br>Chambered nautilus spiral</a></td>
+  </tr>
+  <tr>
+    <td><a href="animal/lib/07_hinged_bivalve_shell_with_growth_lines.glsl"><img src="previews/animal/07_hinged_bivalve_shell_with_growth_lines.jpg" alt="Hinged bivalve shell with growth lines render" width="300"><br>Hinged bivalve shell with growth lines</a></td>
+    <td><a href="animal/lib/08_sea_urchin_spine_sockets.glsl"><img src="previews/animal/08_sea_urchin_spine_sockets.jpg" alt="Sea-urchin spine sockets render" width="300"><br>Sea-urchin spine sockets</a></td>
+    <td><a href="animal/lib/09_beetle_wing_cases_opening_along_a_seam.glsl"><img src="previews/animal/09_beetle_wing_cases_opening_along_a_seam.jpg" alt="Beetle wing cases opening along a seam render" width="300"><br>Beetle wing cases opening along a seam</a></td>
+  </tr>
+  <tr>
+    <td><a href="animal/lib/10_suction_cup_with_a_deformable_sealing_rim.glsl"><img src="previews/animal/10_suction_cup_with_a_deformable_sealing_rim.jpg" alt="Suction cup with a deformable sealing rim render" width="300"><br>Suction cup with a deformable sealing rim</a></td>
+    <td><a href="animal/lib/11_jointed_insect_antenna.glsl"><img src="previews/animal/11_jointed_insect_antenna.jpg" alt="Jointed insect antenna render" width="300"><br>Jointed insect antenna</a></td>
+    <td><a href="animal/lib/12_snake_scales.glsl"><img src="previews/animal/12_snake_scales.jpg" alt="Snake scales render" width="300"><br>Snake scales</a></td>
+  </tr>
+  <tr>
+    <td><a href="animal/lib/13_fish_scales.glsl"><img src="previews/animal/13_fish_scales.jpg" alt="Fish scales render" width="300"><br>Fish scales</a></td>
+  </tr>
+</table>
+
+## Minerals and crystals
+
+<table>
+  <tr>
+    <td><a href="minerals/lib/01_agate_slice_with_bands_growing_inward_from_a_cavity.glsl"><img src="previews/minerals/01_agate_slice_with_bands_growing_inward_from_a_cavity.jpg" alt="Agate slice with bands growing inward from a cavity render" width="300"><br>Agate slice with bands growing inward from a cavity</a></td>
+    <td><a href="minerals/lib/02_quartz_points_lining_a_geode.glsl"><img src="previews/minerals/02_quartz_points_lining_a_geode.jpg" alt="Quartz points lining a geode render" width="300"><br>Quartz points lining a geode</a></td>
+    <td><a href="minerals/lib/03_splitting_mica_sheets.glsl"><img src="previews/minerals/03_splitting_mica_sheets.jpg" alt="Splitting mica sheets render" width="300"><br>Splitting mica sheets</a></td>
+  </tr>
+  <tr>
+    <td><a href="minerals/lib/04_intergrown_pyrite_cubes.glsl"><img src="previews/minerals/04_intergrown_pyrite_cubes.jpg" alt="Intergrown pyrite cubes render" width="300"><br>Intergrown pyrite cubes</a></td>
+    <td><a href="minerals/lib/05_porous_travertine.glsl"><img src="previews/minerals/05_porous_travertine.jpg" alt="Porous travertine render" width="300"><br>Porous travertine</a></td>
+    <td><a href="minerals/lib/06_interlocking_granite_grains.glsl"><img src="previews/minerals/06_interlocking_granite_grains.jpg" alt="Interlocking granite grains render" width="300"><br>Interlocking granite grains</a></td>
+  </tr>
+  <tr>
+    <td><a href="minerals/lib/07_garnet_crystals_embedded_in_schist.glsl"><img src="previews/minerals/07_garnet_crystals_embedded_in_schist.jpg" alt="Garnet crystals embedded in schist render" width="300"><br>Garnet crystals embedded in schist</a></td>
+    <td><a href="minerals/lib/08_fossil_fragments_in_a_limestone_cut.glsl"><img src="previews/minerals/08_fossil_fragments_in_a_limestone_cut.jpg" alt="Fossil fragments in a limestone cut render" width="300"><br>Fossil fragments in a limestone cut</a></td>
+    <td><a href="minerals/lib/09_crossed_metal_bands_in_an_etched_meteorite.glsl"><img src="previews/minerals/09_crossed_metal_bands_in_an_etched_meteorite.jpg" alt="Crossed metal bands in an etched meteorite render" width="300"><br>Crossed metal bands in an etched meteorite</a></td>
+  </tr>
+  <tr>
+    <td><a href="minerals/lib/10_branching_manganese_stains.glsl"><img src="previews/minerals/10_branching_manganese_stains.jpg" alt="Branching manganese stains render" width="300"><br>Branching manganese stains</a></td>
+    <td><a href="minerals/lib/11_oriented_inclusions_producing_a_star_sapphire.glsl"><img src="previews/minerals/11_oriented_inclusions_producing_a_star_sapphire.jpg" alt="Oriented inclusions producing a star sapphire render" width="300"><br>Oriented inclusions producing a star sapphire</a></td>
+    <td><a href="minerals/lib/12_quartz_cluster.glsl"><img src="previews/minerals/12_quartz_cluster.jpg" alt="Quartz cluster render" width="300"><br>Quartz cluster</a></td>
+  </tr>
+  <tr>
+    <td><a href="minerals/lib/13_bismuth_hopper_crystal.glsl"><img src="previews/minerals/13_bismuth_hopper_crystal.jpg" alt="Bismuth hopper crystal render" width="300"><br>Bismuth hopper crystal</a></td>
+    <td><a href="minerals/lib/14_labradorite.glsl"><img src="previews/minerals/14_labradorite.jpg" alt="Labradorite render" width="300"><br>Labradorite</a></td>
+  </tr>
+</table>
+
+## Paper, pigment, and print
+
+<table>
+  <tr>
+    <td><a href="print/lib/01_folded_paper_crease_with_sheet_thickness.glsl"><img src="previews/print/01_folded_paper_crease_with_sheet_thickness.jpg" alt="Folded paper crease with sheet thickness render" width="300"><br>Folded paper crease with sheet thickness</a></td>
+    <td><a href="print/lib/02_corrugated_cardboard_cutaway.glsl"><img src="previews/print/02_corrugated_cardboard_cutaway.jpg" alt="Corrugated cardboard cutaway render" width="300"><br>Corrugated cardboard cutaway</a></td>
+    <td><a href="print/lib/03_translucent_watermark.glsl"><img src="previews/print/03_translucent_watermark.jpg" alt="Translucent watermark render" width="300"><br>Translucent watermark</a></td>
+  </tr>
+  <tr>
+    <td><a href="print/lib/04_letterpress_impression_with_ink_squeeze.glsl"><img src="previews/print/04_letterpress_impression_with_ink_squeeze.jpg" alt="Letterpress impression with ink squeeze render" width="300"><br>Letterpress impression with ink squeeze</a></td>
+    <td><a href="print/lib/05_offset_halftone_rosette.glsl"><img src="previews/print/05_offset_halftone_rosette.jpg" alt="Offset halftone rosette render" width="300"><br>Offset halftone rosette</a></td>
+    <td><a href="print/lib/06_misregistered_colour_separations.glsl"><img src="previews/print/06_misregistered_colour_separations.jpg" alt="Misregistered colour separations render" width="300"><br>Misregistered colour separations</a></td>
+  </tr>
+  <tr>
+    <td><a href="print/lib/07_watercolor_pigment_gathering_at_a_drying_edge.glsl"><img src="previews/print/07_watercolor_pigment_gathering_at_a_drying_edge.jpg" alt="Watercolor pigment gathering at a drying edge render" width="300"><br>Watercolor pigment gathering at a drying edge</a></td>
+    <td><a href="print/lib/08_watercolor_backrun_bloom.glsl"><img src="previews/print/08_watercolor_backrun_bloom.jpg" alt="Watercolor backrun bloom render" width="300"><br>Watercolor backrun bloom</a></td>
+    <td><a href="print/lib/09_graphite_catching_on_paper_tooth.glsl"><img src="previews/print/09_graphite_catching_on_paper_tooth.jpg" alt="Graphite catching on paper tooth render" width="300"><br>Graphite catching on paper tooth</a></td>
+  </tr>
+  <tr>
+    <td><a href="print/lib/10_dry_brush_bristle_skips.glsl"><img src="previews/print/10_dry_brush_bristle_skips.jpg" alt="Dry-brush bristle skips render" width="300"><br>Dry-brush bristle skips</a></td>
+    <td><a href="print/lib/11_combed_marbling_bands.glsl"><img src="previews/print/11_combed_marbling_bands.jpg" alt="Combed marbling bands render" width="300"><br>Combed marbling bands</a></td>
+  </tr>
+</table>
+
+## Optical components
+
+<table>
+  <tr>
+    <td><a href="optics/lib/01_fresnel_lens_grooves.glsl"><img src="previews/optics/01_fresnel_lens_grooves.jpg" alt="Fresnel lens grooves render" width="300"><br>Fresnel lens grooves</a></td>
+    <td><a href="optics/lib/02_lenticular_view_selector_sheet.glsl"><img src="previews/optics/02_lenticular_view_selector_sheet.jpg" alt="Lenticular view-selector sheet render" width="300"><br>Lenticular view-selector sheet</a></td>
+    <td><a href="optics/lib/03_ruled_diffraction_grating.glsl"><img src="previews/optics/03_ruled_diffraction_grating.jpg" alt="Ruled diffraction grating render" width="300"><br>Ruled diffraction grating</a></td>
+  </tr>
+  <tr>
+    <td><a href="optics/lib/04_corner_cube_retroreflector.glsl"><img src="previews/optics/04_corner_cube_retroreflector.jpg" alt="Corner-cube retroreflector render" width="300"><br>Corner-cube retroreflector</a></td>
+    <td><a href="optics/lib/05_frosted_transmissive_diffuser.glsl"><img src="previews/optics/05_frosted_transmissive_diffuser.jpg" alt="Frosted transmissive diffuser render" width="300"><br>Frosted transmissive diffuser</a></td>
+    <td><a href="optics/lib/06_stress_fringes_between_crossed_polarizers.glsl"><img src="previews/optics/06_stress_fringes_between_crossed_polarizers.jpg" alt="Stress fringes between crossed polarizers render" width="300"><br>Stress fringes between crossed polarizers</a></td>
+  </tr>
+  <tr>
+    <td><a href="optics/lib/07_calcite_double_imaging.glsl"><img src="previews/optics/07_calcite_double_imaging.jpg" alt="Calcite double imaging render" width="300"><br>Calcite double imaging</a></td>
+    <td><a href="optics/lib/08_graded_index_rod_lens.glsl"><img src="previews/optics/08_graded_index_rod_lens.jpg" alt="Graded-index rod lens render" width="300"><br>Graded-index rod lens</a></td>
+    <td><a href="optics/lib/09_privacy_microlouver_film.glsl"><img src="previews/optics/09_privacy_microlouver_film.jpg" alt="Privacy microlouver film render" width="300"><br>Privacy microlouver film</a></td>
+  </tr>
+  <tr>
+    <td><a href="optics/lib/10_cylindrical_anamorphic_lens.glsl"><img src="previews/optics/10_cylindrical_anamorphic_lens.jpg" alt="Cylindrical anamorphic lens render" width="300"><br>Cylindrical anamorphic lens</a></td>
+    <td><a href="optics/lib/11_overlapping_blades_of_a_variable_iris.glsl"><img src="previews/optics/11_overlapping_blades_of_a_variable_iris.jpg" alt="Overlapping blades of a variable iris render" width="300"><br>Overlapping blades of a variable iris</a></td>
+  </tr>
+</table>
+
+## Local deformation
+
+<table>
+  <tr>
+    <td><a href="deformation/lib/01_hose_kink_with_a_collapsing_bore.glsl"><img src="previews/deformation/01_hose_kink_with_a_collapsing_bore.jpg" alt="Hose kink with a collapsing bore render" width="300"><br>Hose kink with a collapsing bore</a></td>
+    <td><a href="deformation/lib/02_folding_bellows.glsl"><img src="previews/deformation/02_folding_bellows.jpg" alt="Folding bellows render" width="300"><br>Folding bellows</a></td>
+    <td><a href="deformation/lib/03_soft_contact_flattening.glsl"><img src="previews/deformation/03_soft_contact_flattening.jpg" alt="Soft contact flattening render" width="300"><br>Soft contact flattening</a></td>
   </tr>
 </table>
 

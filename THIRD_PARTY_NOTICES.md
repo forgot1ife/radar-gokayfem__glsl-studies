@@ -85,3 +85,9 @@ OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
 WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
+
+## Austin Appleby — MurmurHash3 finalizer
+
+The following studies adapt the integer-mixing rounds from Austin Appleby’s `fmix32` for their procedural variation. Appleby placed MurmurHash3 in the public domain. [Upstream source and dedication](https://github.com/aappleby/smhasher/blob/master/src/MurmurHash3.cpp)
+
+[Fish scales](credit.md#shader-animal-lib-13-fish-scales) · [Agate slice with bands growing inward from a cavity](credit.md#shader-minerals-lib-01-agate-slice-with-bands-growing-inward-from-a-cavity) · [Quartz points lining a geode](credit.md#shader-minerals-lib-02-quartz-points-lining-a-geode) · [Splitting mica sheets](credit.md#shader-minerals-lib-03-splitting-mica-sheets) · [Intergrown pyrite cubes](credit.md#shader-minerals-lib-04-intergrown-pyrite-cubes) · [Porous travertine](credit.md#shader-minerals-lib-05-porous-travertine) · [Interlocking granite grains](credit.md#shader-minerals-lib-06-interlocking-granite-grains) · [Garnet crystals embedded in schist](credit.md#shader-minerals-lib-07-garnet-crystals-embedded-in-schist) · [Fossil fragments in a limestone cut](credit.md#shader-minerals-lib-08-fossil-fragments-in-a-limestone-cut) · [Crossed metal bands in an etched meteorite](credit.md#shader-minerals-lib-09-crossed-metal-bands-in-an-etched-meteorite)
