@@ -215,3 +215,7 @@ Volume experiments 21–40 use newly written scenes and rendered previews. The w
 ## Mechanical parts, construction, textiles and wear
 
 The study subjects came from the first 50 rows of the project’s `glsl-study-union.csv`. The 50 fragment shaders use original procedural geometry, patterns and shading. The gallery images are WebGL2 renders of those shaders with only `uResolution` set. The [subject references](README.md#references) provide further reading on the physical features depicted.
+
+## Liquid behavior, snow and ice, plant and animal structures, and additional wear studies
+
+Rows 51–100 of the same list supplied seven more wear studies, 15 liquid studies, 11 snow and ice studies, 15 plant studies and two animal surface studies. Each uses original procedural geometry and shading. The previews show the default WebGL2 frame, with time and any optional controls at zero. The README's [subject references](README.md#references) include field observations and research on the forms depicted.

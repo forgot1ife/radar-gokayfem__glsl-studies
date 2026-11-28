@@ -1,6 +1,6 @@
 # GLSL Studies
 
-207 procedural graphics studies for GLSL ES 3.00 and WebGL2.
+257 procedural graphics studies for GLSL ES 3.00 and WebGL2.
 
 | Collection | Studies | Integration |
 | --- | ---: | --- |
@@ -15,11 +15,15 @@
 | [Mechanical parts](#mechanical-parts) | 11 | Standalone fragment shaders |
 | [Construction, joinery and masonry](#construction-joinery-and-masonry) | 15 | Standalone fragment shaders |
 | [Textiles](#textiles) | 15 | Standalone fragment shaders |
-| [Wear, deposits and ageing](#wear-deposits-and-ageing) | 9 | Standalone fragment shaders |
+| [Wear, deposits and ageing](#wear-deposits-and-ageing) | 16 | Standalone fragment shaders |
+| [Liquid behavior and water surfaces](#liquid-behavior-and-water-surfaces) | 15 | Standalone fragment shaders |
+| [Snow and ice formations](#snow-and-ice-formations) | 11 | Standalone fragment shaders |
+| [Plant structures](#plant-structures) | 15 | Standalone fragment shaders |
+| [Animal surface structures](#animal-surface-structures) | 2 | Standalone fragment shaders |
 
 ## Running a study
 
-**Standalone shaders.** Draw a full-screen triangle with a WebGL2 vertex shader and use the selected file as the fragment shader. Set `uResolution` to the drawing buffer width and height in pixels. The mechanical parts, construction, textiles and wear collections render with this uniform alone. For a first render, choose a leaf or terrain with its default camera. Fibres need `uLightMask = 7` for all lights. Use the [fibre camera table](fibres/README.md#using-the-shaders), [fur controls](fur/FUR_REPORT.md), or [terrain guide](terrain/README.md) for collection-specific setup.
+**Standalone shaders.** Draw a full-screen triangle with a WebGL2 vertex shader and use the selected file as the fragment shader. Set `uResolution` to the drawing buffer width and height in pixels. The mechanical, construction, textile, wear, liquid, ice, plant and animal collections render a complete frame with this uniform alone. For studies with an optional `uTime`, supply elapsed seconds to animate the scene. See the shader header for study-specific controls. For a first render, choose a leaf or terrain with its default camera. Fibres need `uLightMask = 7` for all lights. Use the [fibre camera table](fibres/README.md#using-the-shaders), [fur controls](fur/FUR_REPORT.md), or [terrain guide](terrain/README.md) for collection-specific setup.
 
 **Function modules.** Start with `#version 300 es` and high-precision float and int declarations. Append the collection’s `00_common.glsl`, then `00_fibre.glsl` for strand functions, then the numbered module. For sculpt 13 and 18, insert `12_facetnoise.glsl` before the selected module. Supply the fragment output and `main()`. For example, after appending sculpt’s common layer and `01_terrace.glsl`, this fragment entry point displays the terrace height field.
 
@@ -512,11 +516,123 @@ Thirty standalone WebGL2 fragment shaders across three series. See the [terrain 
     <td><a href="wear/lib/08_greasy_fingerprint_ridges.glsl"><img src="previews/wear/08_greasy_fingerprint_ridges.jpg" alt="Greasy fingerprint ridges render" width="300"><br>Greasy fingerprint ridges</a></td>
     <td><a href="wear/lib/09_rain_cleaned_tracks_through_dust.glsl"><img src="previews/wear/09_rain_cleaned_tracks_through_dust.jpg" alt="Rain-cleaned tracks through dust render" width="300"><br>Rain-cleaned tracks through dust</a></td>
   </tr>
+  <tr>
+    <td><a href="wear/lib/10_soot_spreading_above_a_vent.glsl"><img src="previews/wear/10_soot_spreading_above_a_vent.jpg" alt="Soot spreading above a vent render" width="300"><br>Soot spreading above a vent</a></td>
+    <td><a href="wear/lib/11_lint_trapped_along_a_seam.glsl"><img src="previews/wear/11_lint_trapped_along_a_seam.jpg" alt="Lint trapped along a seam render" width="300"><br>Lint trapped along a seam</a></td>
+    <td><a href="wear/lib/12_rust_spread.glsl"><img src="previews/wear/12_rust_spread.jpg" alt="Rust spread render" width="300"><br>Rust spread</a></td>
+  </tr>
+  <tr>
+    <td><a href="wear/lib/13_lichen_growth.glsl"><img src="previews/wear/13_lichen_growth.jpg" alt="Lichen growth render" width="300"><br>Lichen growth</a></td>
+    <td><a href="wear/lib/14_melting.glsl"><img src="previews/wear/14_melting.jpg" alt="Melting render" width="300"><br>Melting</a></td>
+    <td><a href="wear/lib/15_charring_front.glsl"><img src="previews/wear/15_charring_front.jpg" alt="Charring front render" width="300"><br>Charring front</a></td>
+  </tr>
+  <tr>
+    <td><a href="wear/lib/16_water_staining.glsl"><img src="previews/wear/16_water_staining.jpg" alt="Water staining render" width="300"><br>Water staining</a></td>
+  </tr>
+</table>
+
+## Liquid behavior and water surfaces
+
+Set `uTime` to elapsed seconds to see the splash crown develop, the Kelvin wake travel and the shoreline advance and retreat. At zero, each shader shows a representative phase of the motion.
+
+<table>
+  <tr>
+    <td><a href="liquids/lib/01_impact_splash_crown.glsl"><img src="previews/liquids/01_impact_splash_crown.jpg" alt="Impact splash crown render" width="300"><br>Impact splash crown</a></td>
+    <td><a href="liquids/lib/02_expanding_capillary_wave_packet.glsl"><img src="previews/liquids/02_expanding_capillary_wave_packet.jpg" alt="Expanding capillary-wave packet render" width="300"><br>Expanding capillary-wave packet</a></td>
+    <td><a href="liquids/lib/03_coalescing_droplet_neck.glsl"><img src="previews/liquids/03_coalescing_droplet_neck.jpg" alt="Coalescing droplet neck render" width="300"><br>Coalescing droplet neck</a></td>
+  </tr>
+  <tr>
+    <td><a href="liquids/lib/04_rivulet_splitting_around_an_obstacle.glsl"><img src="previews/liquids/04_rivulet_splitting_around_an_obstacle.jpg" alt="Rivulet splitting around an obstacle render" width="300"><br>Rivulet splitting around an obstacle</a></td>
+    <td><a href="liquids/lib/05_pinned_drop_slipping_down_a_surface.glsl"><img src="previews/liquids/05_pinned_drop_slipping_down_a_surface.jpg" alt="Pinned drop slipping down a surface render" width="300"><br>Pinned drop slipping down a surface</a></td>
+    <td><a href="liquids/lib/06_capillary_bridge_between_solids.glsl"><img src="previews/liquids/06_capillary_bridge_between_solids.jpg" alt="Capillary bridge between solids render" width="300"><br>Capillary bridge between solids</a></td>
+  </tr>
+  <tr>
+    <td><a href="liquids/lib/07_kelvin_ship_wake_behind_a_moving_point.glsl"><img src="previews/liquids/07_kelvin_ship_wake_behind_a_moving_point.jpg" alt="Kelvin ship wake behind a moving point render" width="300"><br>Kelvin ship wake behind a moving point</a></td>
+    <td><a href="liquids/lib/08_shoreline_swash_and_retreat.glsl"><img src="previews/liquids/08_shoreline_swash_and_retreat.jpg" alt="Shoreline swash and retreat render" width="300"><br>Shoreline swash and retreat</a></td>
+    <td><a href="liquids/lib/09_circular_hydraulic_jump.glsl"><img src="previews/liquids/09_circular_hydraulic_jump.jpg" alt="Circular hydraulic jump render" width="300"><br>Circular hydraulic jump</a></td>
+  </tr>
+  <tr>
+    <td><a href="liquids/lib/10_liquid_sheet_breaking_into_ligaments.glsl"><img src="previews/liquids/10_liquid_sheet_breaking_into_ligaments.jpg" alt="Liquid sheet breaking into ligaments render" width="300"><br>Liquid sheet breaking into ligaments</a></td>
+    <td><a href="liquids/lib/11_draining_vortex_funnel.glsl"><img src="previews/liquids/11_draining_vortex_funnel.jpg" alt="Draining vortex funnel render" width="300"><br>Draining vortex funnel</a></td>
+    <td><a href="liquids/lib/12_deep_water_swell.glsl"><img src="previews/liquids/12_deep_water_swell.jpg" alt="Deep-water swell render" width="300"><br>Deep-water swell</a></td>
+  </tr>
+  <tr>
+    <td><a href="liquids/lib/13_shore_break.glsl"><img src="previews/liquids/13_shore_break.jpg" alt="Shore break render" width="300"><br>Shore break</a></td>
+    <td><a href="liquids/lib/14_rain_rings_on_a_pond.glsl"><img src="previews/liquids/14_rain_rings_on_a_pond.jpg" alt="Rain rings on a pond render" width="300"><br>Rain rings on a pond</a></td>
+    <td><a href="liquids/lib/15_river_riffle_over_cobbles.glsl"><img src="previews/liquids/15_river_riffle_over_cobbles.jpg" alt="River riffle over cobbles render" width="300"><br>River riffle over cobbles</a></td>
+  </tr>
+</table>
+
+## Snow and ice formations
+
+<table>
+  <tr>
+    <td><a href="ice/lib/01_ribbed_icicle_growth.glsl"><img src="previews/ice/01_ribbed_icicle_growth.jpg" alt="Ribbed icicle growth render" width="300"><br>Ribbed icicle growth</a></td>
+    <td><a href="ice/lib/02_windward_rime_accretion.glsl"><img src="previews/ice/02_windward_rime_accretion.jpg" alt="Windward rime accretion render" width="300"><br>Windward rime accretion</a></td>
+    <td><a href="ice/lib/03_clear_glaze_around_a_wire.glsl"><img src="previews/ice/03_clear_glaze_around_a_wire.jpg" alt="Clear glaze around a wire render" width="300"><br>Clear glaze around a wire</a></td>
+  </tr>
+  <tr>
+    <td><a href="ice/lib/04_needle_ice_lifting_soil.glsl"><img src="previews/ice/04_needle_ice_lifting_soil.jpg" alt="Needle ice lifting soil render" width="300"><br>Needle ice lifting soil</a></td>
+    <td><a href="ice/lib/05_buried_ice_lenses.glsl"><img src="previews/ice/05_buried_ice_lenses.jpg" alt="Buried ice lenses render" width="300"><br>Buried ice lenses</a></td>
+    <td><a href="ice/lib/06_pancake_ice_with_raised_rims.glsl"><img src="previews/ice/06_pancake_ice_with_raised_rims.jpg" alt="Pancake ice with raised rims render" width="300"><br>Pancake ice with raised rims</a></td>
+  </tr>
+  <tr>
+    <td><a href="ice/lib/07_snowmelt_sun_cups.glsl"><img src="previews/ice/07_snowmelt_sun_cups.jpg" alt="Snowmelt sun cups render" width="300"><br>Snowmelt sun cups</a></td>
+    <td><a href="ice/lib/08_penitente_spikes.glsl"><img src="previews/ice/08_penitente_spikes.jpg" alt="Penitente spikes render" width="300"><br>Penitente spikes</a></td>
+    <td><a href="ice/lib/09_refrozen_granular_crust.glsl"><img src="previews/ice/09_refrozen_granular_crust.jpg" alt="Refrozen granular crust render" width="300"><br>Refrozen granular crust</a></td>
+  </tr>
+  <tr>
+    <td><a href="ice/lib/10_compressed_footprint_with_displaced_snow.glsl"><img src="previews/ice/10_compressed_footprint_with_displaced_snow.jpg" alt="Compressed footprint with displaced snow render" width="300"><br>Compressed footprint with displaced snow</a></td>
+    <td><a href="ice/lib/11_meltwater_channels_incised_into_ice.glsl"><img src="previews/ice/11_meltwater_channels_incised_into_ice.jpg" alt="Meltwater channels incised into ice render" width="300"><br>Meltwater channels incised into ice</a></td>
+  </tr>
+</table>
+
+## Plant structures
+
+The pine cone opens as `uOpen` moves from −1 to +1. Its default value of zero shows the scales partway open.
+
+<table>
+  <tr>
+    <td><a href="plants/lib/01_bark_lenticels.glsl"><img src="previews/plants/01_bark_lenticels.jpg" alt="Bark lenticels render" width="300"><br>Bark lenticels</a></td>
+    <td><a href="plants/lib/02_overlapping_bud_scales.glsl"><img src="previews/plants/02_overlapping_bud_scales.jpg" alt="Overlapping bud scales render" width="300"><br>Overlapping bud scales</a></td>
+    <td><a href="plants/lib/03_pine_cone_opening_with_scale_angle.glsl"><img src="previews/plants/03_pine_cone_opening_with_scale_angle.jpg" alt="Pine cone opening with scale angle render" width="300"><br>Pine cone opening with scale angle</a></td>
+  </tr>
+  <tr>
+    <td><a href="plants/lib/04_tendril_coiling_around_a_support.glsl"><img src="previews/plants/04_tendril_coiling_around_a_support.jpg" alt="Tendril coiling around a support render" width="300"><br>Tendril coiling around a support</a></td>
+    <td><a href="plants/lib/05_buttress_root_flare.glsl"><img src="previews/plants/05_buttress_root_flare.jpg" alt="Buttress-root flare render" width="300"><br>Buttress-root flare</a></td>
+    <td><a href="plants/lib/06_hanging_aerial_roots.glsl"><img src="previews/plants/06_hanging_aerial_roots.jpg" alt="Hanging aerial roots render" width="300"><br>Hanging aerial roots</a></td>
+  </tr>
+  <tr>
+    <td><a href="plants/lib/07_recurved_stem_prickles.glsl"><img src="previews/plants/07_recurved_stem_prickles.jpg" alt="Recurved stem prickles render" width="300"><br>Recurved stem prickles</a></td>
+    <td><a href="plants/lib/08_winged_samara_seed.glsl"><img src="previews/plants/08_winged_samara_seed.jpg" alt="Winged samara seed render" width="300"><br>Winged samara seed</a></td>
+    <td><a href="plants/lib/09_packed_pomegranate_arils.glsl"><img src="previews/plants/09_packed_pomegranate_arils.jpg" alt="Packed pomegranate arils render" width="300"><br>Packed pomegranate arils</a></td>
+  </tr>
+  <tr>
+    <td><a href="plants/lib/10_seed_pod_splitting_along_a_seam.glsl"><img src="previews/plants/10_seed_pod_splitting_along_a_seam.jpg" alt="Seed pod splitting along a seam render" width="300"><br>Seed pod splitting along a seam</a></td>
+    <td><a href="plants/lib/11_sunflower_seed_head_packing.glsl"><img src="previews/plants/11_sunflower_seed_head_packing.jpg" alt="Sunflower seed-head packing render" width="300"><br>Sunflower seed-head packing</a></td>
+    <td><a href="plants/lib/12_birch_bark.glsl"><img src="previews/plants/12_birch_bark.jpg" alt="Birch bark render" width="300"><br>Birch bark</a></td>
+  </tr>
+  <tr>
+    <td><a href="plants/lib/13_pine_bark_plates.glsl"><img src="previews/plants/13_pine_bark_plates.jpg" alt="Pine bark plates render" width="300"><br>Pine bark plates</a></td>
+    <td><a href="plants/lib/14_rose_petals.glsl"><img src="previews/plants/14_rose_petals.jpg" alt="Rose petals render" width="300"><br>Rose petals</a></td>
+    <td><a href="plants/lib/15_strawberry.glsl"><img src="previews/plants/15_strawberry.jpg" alt="Strawberry render" width="300"><br>Strawberry</a></td>
+  </tr>
+</table>
+
+## Animal surface structures
+
+In the iris study, vary `uDilation` from 0 to 1 to widen the pupil and compress the surrounding fibres while the outer iris stays fixed.
+
+<table>
+  <tr>
+    <td><a href="animal/lib/01_human_iris_fibres_responding_to_pupil_dilation.glsl"><img src="previews/animal/01_human_iris_fibres_responding_to_pupil_dilation.jpg" alt="Human iris fibres responding to pupil dilation render" width="300"><br>Human iris fibres responding to pupil dilation</a></td>
+    <td><a href="animal/lib/02_compound_eye_facets.glsl"><img src="previews/animal/02_compound_eye_facets.jpg" alt="Compound-eye facets render" width="300"><br>Compound-eye facets</a></td>
+  </tr>
 </table>
 
 ## Credits
 
-The 50 mechanical parts, construction, textile and wear studies follow the first 50 rows of the GLSL study union list. Each preview was rendered from its accompanying shader. See the [project credits](credit.md) and [third-party notices](THIRD_PARTY_NOTICES.md) for authorship, sources and licenses across the repository.
+The mechanical, construction, textile, wear, liquid, ice, plant and animal collections cover the first 100 rows of the GLSL study union list. Each preview was rendered from its accompanying shader. See the [project credits](credit.md) and [third-party notices](THIRD_PARTY_NOTICES.md) for authorship, sources and licenses across the repository.
 
 ## References
 
@@ -528,3 +644,8 @@ These references illustrate features visible in the new studies.
 | Flemish brick bond | Brick Industry Association. Figure 1 shows how headers and stretchers alternate within a course. [Technical Notes 30, Bonds and Patterns in Brickwork](https://www.gobrick.com/media/file/30-bonds-and-patterns-in-brickwork.pdf) |
 | Stockinette knit loops | Craft Yarn Council. Figure 19 shows the columns of V-shaped loops on the knit face. Diagram courtesy of Leisure Arts. [Stockinette Stitch](https://www.craftyarncouncil.com/files/DiscoverPDFs/017_KStSt.pdf) |
 | Pitting corrosion and fretting marks | Association for Materials Protection and Performance. Its illustrated guide compares localized cavities with wear at contacting surfaces. [Forms of Corrosion](https://www.ampp.org/technical-research/what-is-corrosion/forms-of-corrosion) |
+| Lichen growth | The U.S. National Park Service illustrates crustose, foliose and fruticose growth forms. [Lichens at Katahdin Woods and Waters](https://www.nps.gov/kaww/lichens.htm) |
+| Kelvin ship wake | Marc Rabaud and Frédéric Moisy compare observed wake angles with the classical Kelvin wedge. [Ship Wakes: Kelvin or Mach Angle?](https://journals.aps.org/prl/abstract/10.1103/PhysRevLett.110.214503) |
+| Windward rime and clear glaze | The World Meteorological Organization distinguishes rime, clear ice and glaze by the properties of the deposit. [International Cloud Atlas, Icing](https://cloudatlas.wmo.int/en/icing.html) |
+| Pine cone opening | Étienne Reyssat and L. Mahadevan measure how a cone scale bends as it dries and wets. [Hygromorphs](https://pmc.ncbi.nlm.nih.gov/articles/PMC2838359/) |
+| Compound-eye facets | Microscopy shows the packing of individual corneal lenses across the fruit fly eye. [Analysis of the corneal surface of Drosophila](https://pmc.ncbi.nlm.nih.gov/articles/PMC3141020/) |
