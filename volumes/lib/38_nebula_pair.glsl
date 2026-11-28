@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-volumes-lib-38-nebula-pair
 // Nebula pair
 float dustDensity(vec3 p) {
     vec3 q = p - vec3(-.42, -.05, 0.);

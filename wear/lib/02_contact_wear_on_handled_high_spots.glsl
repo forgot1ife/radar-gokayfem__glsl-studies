@@ -1,4 +1,5 @@
 #version 300 es
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-wear-lib-02-contact-wear-on-handled-high-spots
 // Polished crown and worn ribs on a patinated brass drawer pull, mounted on oak.
 // WebGL2 fullscreen pass. Set uResolution to drawing-buffer pixels.
 precision highp float;

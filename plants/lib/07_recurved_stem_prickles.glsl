@@ -1,4 +1,6 @@
 #version 300 es
+// Hash adapted from David Hoskins, Hash without Sine. See THIRD_PARTY_NOTICES.md.
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-plants-lib-07-recurved-stem-prickles
 // Rose cane | laterally flattened, recurved prickles inserted into the outer stem.
 // uResolution: viewport in pixels. No optional uniforms.
 precision highp float;

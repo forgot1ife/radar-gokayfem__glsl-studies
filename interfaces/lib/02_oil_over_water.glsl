@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-interfaces-lib-02-oil-over-water
 // Oil Over Water
 const vec3 cameraSetup = vec3(0.94, 3.17, 1.88); // target height, focal length, eye height
 const float liquidIOR = 1.333, inclusionIOR = 1.468;

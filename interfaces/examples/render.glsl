@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-interfaces-examples-render
 uniform vec2 uResolution;
 uniform sampler2D uReceiver;
 uniform bool uHasReceiver;

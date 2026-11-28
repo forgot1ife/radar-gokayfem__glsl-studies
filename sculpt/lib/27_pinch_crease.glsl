@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-sculpt-lib-27-pinch-crease
 // 27 · Pinch / crease — inverse surface warp plus a signed relief profile.
 // x is signed transverse distance to a stroke. width is the HALF footprint.
 // draw pulls existing surface detail towards the centre, in world units;

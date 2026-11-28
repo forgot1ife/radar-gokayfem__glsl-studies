@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-materials-lib-18-dew
 // =============================================================================
 // 18 · dew — sessile water drops on a leaf: contact angle, gravity, lens optics
 // =============================================================================

@@ -1,4 +1,6 @@
 #version 300 es
+// Hash adapted from David Hoskins, Hash without Sine. See THIRD_PARTY_NOTICES.md.
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-textiles-lib-09-quilted-batting-between-stitches
 // Wholecloth quilt | a cut edge exposes the cotton batting under the stitched channels.
 // WebGL2: draw a fullscreen triangle with uResolution set to the framebuffer size.
 precision highp float;

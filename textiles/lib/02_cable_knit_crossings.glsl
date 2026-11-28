@@ -1,4 +1,5 @@
 #version 300 es
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-textiles-lib-02-cable-knit-crossings
 // Aran cable | two two-wale stockinette panels cross above a purl ground.
 // WebGL2: draw a fullscreen triangle. Set uResolution to the viewport in pixels.
 precision highp float;

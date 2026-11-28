@@ -1,4 +1,6 @@
 #version 300 es
+// Hash adapted from David Hoskins, Hash without Sine. See THIRD_PARTY_NOTICES.md.
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-textiles-lib-07-zipper-teeth-and-slider
 // Brass zip on indigo twill | crimped teeth, slider flanges, bridge and pierced pull.
 // WebGL2: draw a fullscreen triangle with uResolution set to the framebuffer size.
 precision highp float;

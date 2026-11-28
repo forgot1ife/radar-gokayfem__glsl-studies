@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-sculpt-lib-18-peellayer
 // 18 · peelLayer — a two-coat paint system failing over corroding steel
 // Needs: 12_facetnoise (craquelure cells).
 //

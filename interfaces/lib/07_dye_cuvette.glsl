@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-interfaces-lib-07-dye-cuvette
 // Dye Cuvette
 const vec3 cameraSetup = vec3(0.78, 3.48, 1.77); // target height, focal length, eye height
 const float liquidIOR = 1.337, inclusionIOR = 1.0;

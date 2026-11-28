@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-volumes-lib-34-fogbow-to-rainbow
 // Two drop populations. Interpolate scattering density by optical fraction.
 const vec3 smallDrops[241] = vec3[241](vec3(8.9602487e-03, 1.1416088e-02, 1.1794626e-02),
                                        vec3(9.0179441e-03, 1.1053017e-02, 1.1401081e-02),

@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-sculpt-lib-23-profile-engrave
 // 23 · Profiled engraving — cutter sweep along an explicit centreline.
 // radial is the nonnegative closest distance in the surface chart, including
 // round end caps. damSegment, damArc and damJoin (study 16) supply it as

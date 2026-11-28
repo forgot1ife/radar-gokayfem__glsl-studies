@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-materials-lib-08-ferrofluid
 // =============================================================================
 // 08 · ferrofluid — Rosensweig (normal-field) instability of a magnetic fluid pool
 // =============================================================================

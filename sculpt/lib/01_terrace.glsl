@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-sculpt-lib-01-terrace
 // =============================================================================
 // 01 · terrace — Houdini HeightField Terrace, grown into irrigated paddy benches
 // =============================================================================

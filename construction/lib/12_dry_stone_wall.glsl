@@ -1,4 +1,5 @@
 #version 300 es
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-construction-lib-12-dry-stone-wall
 // Field wall | irregular limestone flags, tight bearing beds and tilted coping stones.
 // WebGL2: draw a fullscreen triangle. Set uResolution to the viewport in pixels.
 precision highp float;

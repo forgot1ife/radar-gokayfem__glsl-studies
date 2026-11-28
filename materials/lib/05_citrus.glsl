@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-materials-lib-05-citrus
 // =============================================================================
 // 05 · citrusCut — the cut face of a citrus fruit: rind, pith, segments, juice sacs
 // =============================================================================

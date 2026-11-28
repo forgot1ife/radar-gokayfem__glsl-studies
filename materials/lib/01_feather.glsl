@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-materials-lib-01-feather
 // =============================================================================
 // 01 · featherVane — pennaceous contour feather: rachis + calamus, two asymmetric
 //      vanes of individual barbs zipped by barbules, splits, downy base

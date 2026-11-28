@@ -1,4 +1,6 @@
 #version 300 es
+// Hash adapted from David Hoskins, Hash without Sine. See THIRD_PARTY_NOTICES.md.
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-plants-lib-04-tendril-coiling-around-a-support
 // Cucurbit tendril | contracting free coil and a fixed contact helix on a twig.
 // uResolution: viewport in pixels. No optional uniforms.
 precision highp float;

@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-interfaces-lib-04-fluted-crystal
 // Fluted Crystal
 const vec3 cameraSetup = vec3(0.76, 3.41, 1.89); // target height, focal length, eye height
 const float liquidIOR = 1.333, inclusionIOR = 1.0;

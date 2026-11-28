@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-volumes-lib-19-shock-cells
 // A damped train of alternating compression cells modulates the emission in a model jet.
 const int sourceCount = 0;
 const vec3 skyLow = vec3(.018, .022, .034), skyHigh = vec3(.035, .049, .072),

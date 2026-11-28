@@ -1,4 +1,6 @@
 #version 300 es
+// Hash adapted from David Hoskins, Hash without Sine. See THIRD_PARTY_NOTICES.md.
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-textiles-lib-12-velvet
 // Cut velvet | light grazes a folded and brushed garnet pile.
 // WebGL2: draw a fullscreen triangle with uResolution set to the framebuffer size.
 precision highp float;

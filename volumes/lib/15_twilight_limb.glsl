@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-volumes-lib-15-twilight-limb
 // A curved atmospheric shell with wavelength-dependent extinction, in-scatter and planetary shadow.
 #define RAYLEIGH_PHASE
 const vec3 planetCenter = vec3(0., -3.46, 0.);

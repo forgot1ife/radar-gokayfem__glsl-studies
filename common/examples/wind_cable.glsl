@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-common-examples-wind-cable
 // Fragment body. Prepend #version 300 es, precision highp float; and wind.glsl.
 uniform vec2 uResolution;
 uniform float uTime;

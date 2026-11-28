@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-sculpt-lib-16-damgroove
 // ============================================================================
 // 16 damgroove — incised strokes (ZBrush Dam Standard, a stylus or loop tool
 // drawn through leather-hard clay)

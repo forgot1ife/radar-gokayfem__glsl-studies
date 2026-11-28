@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-volumes-lib-22-two-deck-lidar
 // Two deck lidar
 float backscatter(float z) {
     return .85 * bell(z - 1.2, .14) + .7 * bell(z - (2.7 + .32 * sin(.5 * uTime)), .23);

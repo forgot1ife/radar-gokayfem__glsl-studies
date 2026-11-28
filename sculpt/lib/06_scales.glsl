@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-sculpt-lib-06-scales
 // 06 scales — imbricated (roof-tile) reptile / fish scales.
 //
 // Process. Each scale is a keratin plate rooted in the skin at its anchor and

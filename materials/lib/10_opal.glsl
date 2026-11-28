@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-materials-lib-10-opal
 // =============================================================================
 // 10 · opal — precious opal play-of-colour: Bragg-diffracting domains in a host
 // =============================================================================

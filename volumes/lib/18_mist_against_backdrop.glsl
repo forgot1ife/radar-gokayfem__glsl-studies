@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-volumes-lib-18-mist-against-backdrop
 // A cool backlight and warm side light reveal the two layers of a low mist bank.
 const int sourceCount = 2;
 const vec3 skyLow = vec3(.018, .022, .034), skyHigh = vec3(.035, .049, .072),

@@ -1,4 +1,6 @@
 #version 300 es
+// Hash adapted from David Hoskins, Hash without Sine. See THIRD_PARTY_NOTICES.md.
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-animal-lib-01-human-iris-fibres-responding-to-pupil-dilation
 // Optional uDilation (0..1) dilates the pupil and compresses the stroma inside a fixed limbus.
 precision highp float;
 uniform vec2 uResolution;

@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-sculpt-lib-09-strata
 // =============================================================================
 // 09 · strata — weathered sedimentary bedding: beds, laminae, cross-sets, joints
 // =============================================================================

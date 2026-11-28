@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-volumes-lib-29-cirrus-ice-halo
 // Cirrus ice halo
 vec3 experiment(vec2 uv) {
     vec2 slope = .58 * (uv - vec2(-.08, .10));

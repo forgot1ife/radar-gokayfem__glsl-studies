@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-sculpt-lib-26-fitted-inlay
 // 26 · Inlay — two independently queryable solids from one closed outline.
 // z is signed distance above a selected face, outline < 0 in the design.
 // bedDepth locates the seat; top is the insert height relative to the

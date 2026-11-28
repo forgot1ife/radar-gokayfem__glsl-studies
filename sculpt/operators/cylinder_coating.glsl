@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-sculpt-operators-cylinder-coating
 // Cylinder axis is local Y. Chart X is arc length measured from +Z toward
 // +X, chart Y is axial height. Endpoints use unwrapped arc lengths; one
 // segment may span up to one circumference. Subdivide longer paths.

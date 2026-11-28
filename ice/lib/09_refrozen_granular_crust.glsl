@@ -1,4 +1,6 @@
 #version 300 es
+// Hash adapted from David Hoskins, Hash without Sine. See THIRD_PARTY_NOTICES.md.
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-ice-lib-09-refrozen-granular-crust
 // Melt–freeze crust | fractured edge of a thin glaze on a granular snow bank.
 // uResolution: viewport in pixels. No optional uniforms.
 precision highp float;

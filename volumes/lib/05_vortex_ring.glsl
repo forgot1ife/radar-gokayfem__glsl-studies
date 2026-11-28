@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-volumes-lib-05-vortex-ring
 // Vortex Ring
 const float anisotropy = 0.45;
 const vec3 albedo = vec3(0.8, 0.93, 0.99), ambient = vec3(0.08, 0.13, 0.19);

@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-materials-lib-04-jelly
 // =============================================================================
 // 04 · jelly — an unmoulded gelatin: tiered fluted mould shape, gravity slump,
 //              wet contact film, and the optics of a coloured clear gel

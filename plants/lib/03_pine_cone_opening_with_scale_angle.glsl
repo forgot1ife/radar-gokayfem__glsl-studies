@@ -1,4 +1,6 @@
 #version 300 es
+// Hash adapted from David Hoskins, Hash without Sine. See THIRD_PARTY_NOTICES.md.
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-plants-lib-03-pine-cone-opening-with-scale-angle
 // Pine seed cone | helically inserted, hinged woody scales with exposed apophyses.
 // uResolution: viewport in pixels. Optional uOpen: -1 closed, 0 partly open, +1 fully open.
 precision highp float;

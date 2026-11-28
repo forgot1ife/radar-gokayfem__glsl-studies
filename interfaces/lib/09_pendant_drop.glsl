@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-interfaces-lib-09-pendant-drop
 // Pendant Drop
 const vec3 cameraSetup = vec3(0.99, 3.15, 1.60); // target height, focal length, eye height
 const float liquidIOR = 1.333, inclusionIOR = 1.0;

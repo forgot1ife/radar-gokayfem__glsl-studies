@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-volumes-lib-09-underwater-shimmer
 // Underwater Shimmer
 const float anisotropy = 0.54;
 const vec3 albedo = vec3(0.39, 0.87, 0.96), ambient = vec3(0.035, 0.14, 0.18);

@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-sculpt-lib-19-gyroidinfill
 // FDM (fused-filament) slicing of a solid: perimeters, top/bottom skins and
 // sparse infill, all built from real extrusion beads stacked in layers.
 //

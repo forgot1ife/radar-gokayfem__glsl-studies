@@ -1,4 +1,6 @@
 #version 300 es
+// Hash adapted from David Hoskins, Hash without Sine. See THIRD_PARTY_NOTICES.md.
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-liquids-lib-15-river-riffle-over-cobbles
 // Shallow riffle across a mixed gravel bar with three water-breaking cobbles.
 // uResolution is the viewport size in pixels. Optional uTime is elapsed seconds (default 0).
 precision highp float;

@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-interfaces-lib-03-entrained-bubbles
 // Entrained Bubbles
 const vec3 cameraSetup = vec3(0.84, 3.38, 1.90); // target height, focal length, eye height
 const float liquidIOR = 1.333, inclusionIOR = 1.0;

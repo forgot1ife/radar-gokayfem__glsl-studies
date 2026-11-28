@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-sculpt-lib-21-edge-finish
 // 21 · Selected edge finish — a machined chamfer or a tangent-radius fillet.
 // Box/cylinder distance construction after Inigo Quilez (MIT). See THIRD_PARTY_NOTICES.md.
 // Input a,b: signed distances to outward supporting planes (negative in stock).

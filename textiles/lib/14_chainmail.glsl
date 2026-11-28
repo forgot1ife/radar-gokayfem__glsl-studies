@@ -1,4 +1,6 @@
 #version 300 es
+// Hash adapted from David Hoskins, Hash without Sine. See THIRD_PARTY_NOTICES.md.
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-textiles-lib-14-chainmail
 // Four-in-one mail | riveted and solid iron links on a suede backing.
 // WebGL2: draw a fullscreen triangle with uResolution set to the framebuffer size.
 precision highp float;

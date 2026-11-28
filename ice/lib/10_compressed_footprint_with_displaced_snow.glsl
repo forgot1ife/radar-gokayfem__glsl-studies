@@ -1,4 +1,6 @@
 #version 300 es
+// Hash adapted from David Hoskins, Hash without Sine. See THIRD_PARTY_NOTICES.md.
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-ice-lib-10-compressed-footprint-with-displaced-snow
 // Boot track | imprinted lug cavities, a collapsed welt and displaced powder.
 // uResolution: viewport in pixels. Optional uPressure: -1 untouched, 0 settled footprint, +1 deeper loading.
 precision highp float;

@@ -1,4 +1,6 @@
 #version 300 es
+// Hash adapted from David Hoskins, Hash without Sine. See THIRD_PARTY_NOTICES.md.
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-plants-lib-10-seed-pod-splitting-along-a-seam
 // Splitting speckled bean pod, with an attached row of seeds. uResolution only.
 precision highp float;
 uniform vec2 uResolution;

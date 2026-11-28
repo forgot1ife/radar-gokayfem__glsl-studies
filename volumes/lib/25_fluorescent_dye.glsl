@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-volumes-lib-25-fluorescent-dye
 // Fluorescent dye
 // Distance inside the ellipsoid behind the sample along the incoming pump.
 float illuminatedPath(vec3 q, vec3 scaledDirection) {

@@ -1,4 +1,5 @@
 #version 300 es
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-wear-lib-09-rain-cleaned-tracks-through-dust
 // Rain on a dusty window, with merged drainage paths, dragged silt and refracting drops.
 // WebGL2 fullscreen pass. Set uResolution to drawing-buffer pixels.
 precision highp float;

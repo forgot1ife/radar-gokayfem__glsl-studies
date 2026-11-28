@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-volumes-examples-experiment-render
 // Scene output is linear radiance. Apply the same exposure curve across studies.
 out vec4 fragColor;
 void main() {

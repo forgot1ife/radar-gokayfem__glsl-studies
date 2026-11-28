@@ -1,4 +1,5 @@
 #version 300 es
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-fur-lib-10-porcupine-quills-fur
 // Hash functions adapted from David Hoskins, Hash without Sine (MIT).
 // See THIRD_PARTY_NOTICES.md in the repository for source links and notices.
 precision highp float;

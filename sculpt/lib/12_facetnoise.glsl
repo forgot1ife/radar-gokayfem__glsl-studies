@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-sculpt-lib-12-facetnoise
 // 12 · facetNoise — piecewise-linear ("low-poly") noise with exact facets
 //
 // Models: crumpled sheet material (foil, paper, sheet metal) and every other

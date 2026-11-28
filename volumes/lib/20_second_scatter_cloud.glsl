@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-volumes-lib-20-second-scatter-cloud
 // A bounded second scattering event carries light into the shaded side of a two-lobed cloud.
 #define SECOND_ORDER
 const int sourceCount = 1;

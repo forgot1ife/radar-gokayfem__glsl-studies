@@ -1,4 +1,6 @@
 #version 300 es
+// Hash adapted from David Hoskins, Hash without Sine. See THIRD_PARTY_NOTICES.md.
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-wear-lib-11-lint-trapped-along-a-seam
 // Macro view of staple fibres caught in a folded, topstitched denim seam.
 // uResolution in framebuffer pixels.
 precision highp float;

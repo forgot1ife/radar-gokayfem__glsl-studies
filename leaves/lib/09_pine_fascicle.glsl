@@ -1,4 +1,5 @@
 #version 300 es
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-leaves-lib-09-pine-fascicle
 // Hash functions adapted from David Hoskins, Hash without Sine (MIT).
 // Filmic curve by Krzysztof Narkowicz (CC0 or MIT).
 // See THIRD_PARTY_NOTICES.md in the repository for source links and notices.

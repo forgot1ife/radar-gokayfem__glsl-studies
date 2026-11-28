@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-materials-lib-13-coral
 // =============================================================================
 // 13 · coralFork — staghorn coral (Acropora cervicornis): branching skeleton,
 //      axial + radial corallites, living tissue, encrusting base

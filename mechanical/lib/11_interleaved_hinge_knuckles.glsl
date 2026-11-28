@@ -1,4 +1,6 @@
 #version 300 es
+// Hash adapted from David Hoskins, Hash without Sine. See THIRD_PARTY_NOTICES.md.
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-mechanical-lib-11-interleaved-hinge-knuckles
 // Five-knuckle butt hinge | unseated wood screw and drawn steel pin.
 // WebGL2: draw a full-screen triangle and set uResolution to the framebuffer size.
 precision highp float;

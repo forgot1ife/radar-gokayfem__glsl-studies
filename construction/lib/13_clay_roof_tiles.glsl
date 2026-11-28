@@ -1,4 +1,5 @@
 #version 300 es
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-construction-lib-13-clay-roof-tiles
 // Mission clay roof | tapered cover shells over concave pans, seen at the open eave.
 // WebGL2: draw a fullscreen triangle. Set uResolution to the viewport in pixels.
 precision highp float;

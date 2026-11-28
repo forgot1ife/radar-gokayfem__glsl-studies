@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-interfaces-checks-reflection
 // Assemble the tumbler camera shader with its main renamed, then append this file.
 // Disable uHasReceiver and draw 64 x 32. All four channels should be white.
 void main() {

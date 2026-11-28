@@ -1,4 +1,5 @@
 #version 300 es
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-textiles-lib-04-bobbin-lace-junctions
 // Torchon bobbin lace | paired twists feeding four-end cloth stitches on a pricked pillow.
 // WebGL2: draw a fullscreen triangle. Set uResolution to the viewport in pixels.
 precision highp float;

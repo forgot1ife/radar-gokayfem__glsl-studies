@@ -4,7 +4,7 @@ These notices cover the identified shader helpers. Other sources and methods are
 
 ## David Hoskins — Hash without Sine
 
-The common layers and the standalone fur, fibre, leaf and terrain shaders contain variants of this hash family. [Original shader](https://www.shadertoy.com/view/4djSRW) · [Published copy with notice](https://github.com/dartmouth-vcl/sparse-conv-gpis-shadertoy/blob/master/hash.glsl)
+Variants of this hash appear in the sculpt and material common layers, all fur, fibre, leaf and terrain studies, and 70 of the study-union shaders. Those 70 are mechanical 11, construction 01–09, textiles 05–14, wear 10–16, liquids 01–15, ice 01–11, plants 01–15 and animal 01–02. The [per-file credits](credit.md) identify each use. [Original shader](https://www.shadertoy.com/view/4djSRW) · [Published copy with notice](https://github.com/dartmouth-vcl/sparse-conv-gpis-shadertoy/blob/master/hash.glsl)
 
 ```text
 Copyright (c)2014 David Hoskins.
@@ -58,11 +58,11 @@ SOFTWARE.
 
 ## Krzysztof Narkowicz — ACES Filmic Tone Mapping Curve
 
-The ten fibre studies, ten leaf studies and fur studies 01–09 use Narkowicz’s five-coefficient fit. The author offers the implementation under CC0 or MIT. [Author’s publication and terms](https://knarkowicz.wordpress.com/2016/01/06/aces-filmic-tone-mapping-curve/)
+The ten fibre studies, ten leaf studies, fur studies 01–09 and mechanical studies 01–10 use Narkowicz’s five-coefficient fit. The author offers the implementation under CC0 or MIT. [Author’s publication and terms](https://knarkowicz.wordpress.com/2016/01/06/aces-filmic-tone-mapping-curve/)
 
 ## Inigo Quilez — box and capped-cylinder distance functions
 
-The sculpt and material common layers use the box and capped-cylinder formulas credited to Quilez. Sculpt tools 21, 22 and 25 use this distance construction in their rounded corner, cutter and pocket sections. Microsoft’s DirectX sample preserves the following upstream notice alongside the matching functions. [Source and notice](https://github.com/microsoft/DirectX-Graphics-Samples/blob/35f6060f2e1884c9807a965a265fa5c6b0326995/Samples/Desktop/D3D12Raytracing/src/D3D12RaytracingProceduralGeometry/SignedDistancePrimitives.hlsli)
+The sculpt and material common layers use the box and capped-cylinder formulas credited to Quilez. Sculpt tools 21, 22 and 25 use this distance construction in their rounded corner, cutter and pocket sections. Microsoft’s DirectX sample preserves the following upstream notice alongside the matching functions. Other shaders using a matching mathematical distance construction appear in the [formula credits](credit.md#distance-formulas). [Source and notice](https://github.com/microsoft/DirectX-Graphics-Samples/blob/35f6060f2e1884c9807a965a265fa5c6b0326995/Samples/Desktop/D3D12Raytracing/src/D3D12RaytracingProceduralGeometry/SignedDistancePrimitives.hlsli)
 
 ```text
 MIT License

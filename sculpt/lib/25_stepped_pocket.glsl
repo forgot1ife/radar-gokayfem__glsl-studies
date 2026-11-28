@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-sculpt-lib-25-stepped-pocket
 // 25 · Pocket and rebate — two nesting cutter footprints on one face.
 // Box/cylinder distance construction after Inigo Quilez (MIT). See THIRD_PARTY_NOTICES.md.
 // Rounded-rectangle outline for a pocket machined with a round end mill.

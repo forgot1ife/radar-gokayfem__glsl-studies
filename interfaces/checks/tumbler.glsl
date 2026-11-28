@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-interfaces-checks-tumbler
 // Assemble with the half-filled tumbler and transport.glsl. 64 x 32 RGBA8.
 out vec4 fragColor;
 void main() {

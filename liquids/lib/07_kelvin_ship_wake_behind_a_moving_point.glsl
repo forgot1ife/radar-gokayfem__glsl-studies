@@ -1,4 +1,6 @@
 #version 300 es
+// Hash adapted from David Hoskins, Hash without Sine. See THIRD_PARTY_NOTICES.md.
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-liquids-lib-07-kelvin-ship-wake-behind-a-moving-point
 // An aerial tracking view of a pilot launch and its deep-water Kelvin wake.
 // uResolution: framebuffer dimensions in pixels. Optional uTime: seconds (default 0).
 precision highp float;

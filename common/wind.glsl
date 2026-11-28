@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-common-wind
 #ifndef GLSL_STUDIES_WIND
 #define GLSL_STUDIES_WIND
 

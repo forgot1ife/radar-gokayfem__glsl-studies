@@ -1,4 +1,5 @@
 #version 300 es
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-textiles-lib-03-crochet-chain
 // Foundation chain | a continuous mercerized cotton strand and the live loop on its hook.
 // WebGL2: draw a fullscreen triangle. Set uResolution to the viewport in pixels.
 precision highp float;

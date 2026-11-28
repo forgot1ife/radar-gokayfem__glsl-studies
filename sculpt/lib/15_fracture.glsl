@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-sculpt-lib-15-fracture
 // 15 fracture — Houdini-style Voronoi fracture with real rigid shard motion.
 //
 // Process. A brittle solid hit at `impact` breaks into Voronoi pieces, small near the

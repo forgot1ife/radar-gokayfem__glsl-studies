@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-volumes-lib-26-bioluminescent-wake
 // Bioluminescent wake
 vec2 course(float t) {
     return normalize(vec2(.336 * cos(.48 * t), .192 * cos(.96 * t)));

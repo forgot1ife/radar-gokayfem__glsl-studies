@@ -1,4 +1,6 @@
 #version 300 es
+// Hash adapted from David Hoskins, Hash without Sine. See THIRD_PARTY_NOTICES.md.
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-construction-lib-09-wedge-shaped-arch-stones
 // Voussoir arch | deep limestone ring, keystone and bearing courses.
 // WebGL2: draw a full-screen triangle and set uResolution to the framebuffer size.
 precision highp float;

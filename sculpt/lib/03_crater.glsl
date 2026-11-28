@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-sculpt-lib-03-crater
 // =============================================================================
 // 03 · crater — impact craters with size-dependent morphology, and a crater field
 // =============================================================================

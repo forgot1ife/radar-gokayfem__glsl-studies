@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-volumes-lib-17-embedded-lantern
 // A finite warm source shines through the near and far walls of a heterogeneous hollow shell.
 const int sourceCount = 1;
 const vec3 skyLow = vec3(.018, .022, .034), skyHigh = vec3(.035, .049, .072),

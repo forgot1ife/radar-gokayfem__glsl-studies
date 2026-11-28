@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-sculpt-lib-17-weldbead
 // Fillet weld laid along the seam where two parts meet (arc / MIG process).
 //
 // Process: the arc melts filler and both parents into a pool that travels

@@ -1,4 +1,6 @@
 #version 300 es
+// Hash adapted from David Hoskins, Hash without Sine. See THIRD_PARTY_NOTICES.md.
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-plants-lib-15-strawberry
 // Ripe strawberry. Receptacle and individual achene sockets have separate normals. uResolution only.
 precision highp float;
 uniform vec2 uResolution;

@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-volumes-lib-16-laser-sheet-billows
 // A thin green light sheet scans a rolled density interface.
 const int sourceCount = 1;
 const vec3 skyLow = vec3(.018, .022, .034), skyHigh = vec3(.035, .049, .072),

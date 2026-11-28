@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-volumes-checks-slab
 // Assemble after volumes/lib/00_common.glsl. Render 64 x 32 RGBA8.
 vec3 domainExtent() {
     return vec3(1.);

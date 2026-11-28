@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-sculpt-lib-13-chiseledge
 // 13 · chiselEdge — hard-surface spalling of a stone arris, plus face dressing
 // Needs: 12_facetnoise.
 //

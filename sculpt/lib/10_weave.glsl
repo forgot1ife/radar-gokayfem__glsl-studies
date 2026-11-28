@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-sculpt-lib-10-weave
 // 10 weave — interlaced warp and weft: plain, twill, satin, basket from one rule.
 //
 // Process. Warp threads run along +y (one per unit of uv.x), weft threads along +x

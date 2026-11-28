@@ -1,4 +1,6 @@
 #version 300 es
+// Hash adapted from David Hoskins, Hash without Sine. See THIRD_PARTY_NOTICES.md.
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-ice-lib-11-meltwater-channels-incised-into-ice
 // Supraglacial stream | near-vertical ice banks enclosing a lower water surface.
 // uResolution: viewport in pixels. No optional uniforms.
 precision highp float;

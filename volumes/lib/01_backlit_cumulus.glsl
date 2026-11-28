@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-volumes-lib-01-backlit-cumulus
 // Backlit Cumulus
 const float anisotropy = 0.64;
 const vec3 albedo = vec3(0.99, 0.98, 0.96), ambient = vec3(0.29, 0.4, 0.55);

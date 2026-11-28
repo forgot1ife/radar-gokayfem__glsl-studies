@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-volumes-lib-37-marble-relief
 // Marble relief
 float thickness(vec2 q) {
     float wedge = .22 + .42 * (clamp(q.x, -1., 1.) + 1.);

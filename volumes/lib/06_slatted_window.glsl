@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-volumes-lib-06-slatted-window
 // Slatted Window
 const float anisotropy = 0.21;
 const vec3 albedo = vec3(0.91, 0.87, 0.79), ambient = vec3(0.026, 0.03, 0.044);

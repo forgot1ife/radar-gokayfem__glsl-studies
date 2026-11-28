@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-materials-lib-12-kelp
 // =============================================================================
 // 12 · kelp — bladderwrack (Fucus vesiculosus) frond: forked strap blade with a
 //             thick midrib, thin translucent margins, paired air bladders,

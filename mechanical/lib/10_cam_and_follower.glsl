@@ -1,4 +1,6 @@
 #version 300 es
+// Filmic curve by Krzysztof Narkowicz. See THIRD_PARTY_NOTICES.md.
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-mechanical-lib-10-cam-and-follower
 // Cam and follower | roller tappet on a pear-shaped cam
 // WebGL2: fullscreen triangle; set uResolution to the framebuffer dimensions.
 precision highp float;

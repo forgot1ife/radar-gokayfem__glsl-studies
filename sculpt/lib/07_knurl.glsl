@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-sculpt-lib-07-knurl
 // Formed (rolled) knurl on a turned part.
 //
 // Process: a hardened wheel carrying V-teeth is pressed into a turning blank

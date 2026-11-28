@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-volumes-lib-35-polarized-skylight
 // Polarized skylight
 vec3 experiment(vec2 uv) {
     vec3 ray = normalize(vec3(1.12 * uv, 1.)), sun = normalize(vec3(.94, .35, .17));

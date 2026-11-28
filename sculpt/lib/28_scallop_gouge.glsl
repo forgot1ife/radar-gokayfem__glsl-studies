@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-sculpt-lib-28-scallop-gouge
 // 28 · Directional spoon gouge — a round nose enters stock, bites, then lifts.
 // a,b are the ends of one straight stroke in a tangent-plane chart. Separate
 // entry and exit lengths place the deepest part forward or aft. depth is

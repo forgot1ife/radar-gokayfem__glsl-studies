@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-interfaces-lib-00-common
 // Regions are negative inside. Priority is inclusion, liquid, glass, air.
 // All lengths use the same scene units. Y=0 is the receiver plane.
 uniform float uTime;

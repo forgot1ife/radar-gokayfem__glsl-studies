@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-materials-lib-17-coiling
 // =============================================================================
 // 17 · ropeCoil — a viscous rope laid by liquid rope coiling, stacked and set
 // =============================================================================

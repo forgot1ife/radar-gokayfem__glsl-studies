@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-materials-lib-16-rosette
 // =============================================================================
 // 16 · succulentRosette — Echeveria-type rosette of fleshy spoon leaves on a crown
 // =============================================================================

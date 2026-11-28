@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-sculpt-lib-08-panels
 // Hard-surface hull plating: recursive panel breakup with real seams,
 // per-panel construction types and fastener rows.
 //

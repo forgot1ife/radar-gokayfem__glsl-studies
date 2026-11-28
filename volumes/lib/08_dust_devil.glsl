@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-volumes-lib-08-dust-devil
 // Dust Devil
 const float anisotropy = 0.35;
 const vec3 albedo = vec3(0.89, 0.59, 0.32), ambient = vec3(0.16, 0.105, 0.065);

@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-interfaces-lib-10-dispersive-prism
 // Dispersive Prism
 const vec3 cameraSetup = vec3(0.67, 3.40, 1.70); // target height, focal length, eye height
 const float liquidIOR = 1.333, inclusionIOR = 1.0;

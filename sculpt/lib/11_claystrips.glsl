@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-sculpt-lib-11-claystrips
 // ============================================================================
 // 11 claystrips — clay laid on in strips (a modeller building a form with a
 // serrated loop tool and thumbs; ZBrush Clay Buildup)

@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-volumes-lib-13-auroral-curtain
 // A folded emissive sheet with oxygen-green lower folds and a red upper fringe.
 #define OPEN_SKY
 const int sourceCount = 0;

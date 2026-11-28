@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-volumes-examples-render
 out vec4 fragColor;
 float extinction(vec3 p) {
     return max(0., density(p)) * envelope(p);

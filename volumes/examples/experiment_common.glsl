@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-volumes-examples-experiment-common
 // Series III: orthographic sections use scene units; angular views use radians.
 vec3 domainExtent() {
     return vec3(1.);

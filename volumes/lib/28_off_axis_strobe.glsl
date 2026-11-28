@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-volumes-lib-28-off-axis-strobe
 // Off axis strobe
 vec3 experiment(vec2 uv) {
     int steps = uReference != 0 ? 384 : 192;

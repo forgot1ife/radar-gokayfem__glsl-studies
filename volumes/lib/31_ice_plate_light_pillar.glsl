@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-volumes-lib-31-ice-plate-light-pillar
 // Ice plate light pillar
 vec3 experiment(vec2 uv) {
     int steps = uReference != 0 ? 192 : 96;

@@ -1,4 +1,6 @@
 #version 300 es
+// Hash adapted from David Hoskins, Hash without Sine. See THIRD_PARTY_NOTICES.md.
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-textiles-lib-06-satin-stitch-embroidery-following-a-contour
 // Turned satin stitch | silk leaves worked on flax.
 // WebGL2: draw a fullscreen triangle with uResolution set to the framebuffer size.
 precision highp float;

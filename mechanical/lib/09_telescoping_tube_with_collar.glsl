@@ -1,4 +1,6 @@
 #version 300 es
+// Filmic curve by Krzysztof Narkowicz. See THIRD_PARTY_NOTICES.md.
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-mechanical-lib-09-telescoping-tube-with-collar
 // Telescoping tube with collar | knurled locking sleeve
 // WebGL2: fullscreen triangle; set uResolution to the framebuffer dimensions.
 precision highp float;

@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-materials-lib-09-frost
 // =============================================================================
 // 09 · frost — stellar dendrite snow crystal: hub, ridged arms, 60° branches
 // =============================================================================

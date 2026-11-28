@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-interfaces-examples-receiver-vert
 // N*N GL_POINTS. uGrid=N, uMapSize=width of square additive float target.
 uniform int uGrid;
 uniform float uMapSize;

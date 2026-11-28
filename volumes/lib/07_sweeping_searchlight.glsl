@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-volumes-lib-07-sweeping-searchlight
 // Sweeping Searchlight
 const float anisotropy = 0.32;
 const vec3 albedo = vec3(0.83, 0.92, 0.98), ambient = vec3(0.022, 0.03, 0.045);

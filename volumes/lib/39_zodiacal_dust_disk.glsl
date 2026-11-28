@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-volumes-lib-39-zodiacal-dust-disk
 // Zodiacal dust disk
 vec3 experiment(vec2 uv) {
     int steps = uReference != 0 ? 192 : 96;

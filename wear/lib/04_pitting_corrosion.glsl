@@ -1,4 +1,5 @@
 #version 300 es
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-wear-lib-04-pitting-corrosion
 // Macro section of pitted steel beside a chipped sea-green enamel coating.
 // WebGL2 fullscreen pass. Set uResolution to drawing-buffer pixels.
 precision highp float;

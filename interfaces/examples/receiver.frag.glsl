@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-interfaces-examples-receiver-frag
 in vec3 packet;
 out vec4 fragColor;
 void main() {

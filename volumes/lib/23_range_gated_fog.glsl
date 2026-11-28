@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-volumes-lib-23-range-gated-fog
 // Range gated fog
 vec3 experiment(vec2 uv) {
     int steps = uReference != 0 ? 96 : 48;

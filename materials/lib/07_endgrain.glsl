@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-materials-lib-07-endgrain
 // =============================================================================
 // 07 · woodEndgrain — ring-porous hardwood (oak) as a 3D anatomy volume
 // =============================================================================

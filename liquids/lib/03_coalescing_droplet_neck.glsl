@@ -1,4 +1,6 @@
 #version 300 es
+// Hash adapted from David Hoskins, Hash without Sine. See THIRD_PARTY_NOTICES.md.
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-liquids-lib-03-coalescing-droplet-neck
 // Coalescing sessile droplets on a brushed, ruled copper-alloy surface.
 // uResolution in framebuffer pixels. Optional uTime in seconds; zero shows an intermediate stage.
 precision highp float;

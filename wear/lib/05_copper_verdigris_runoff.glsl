@@ -1,4 +1,5 @@
 #version 300 es
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-wear-lib-05-copper-verdigris-runoff
 // Copper scupper with a rolled lip and a layered verdigris wash down its splash plate.
 // WebGL2 fullscreen pass. Set uResolution to drawing-buffer pixels.
 precision highp float;

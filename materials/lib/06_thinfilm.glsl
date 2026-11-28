@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-materials-lib-06-thinfilm
 // =============================================================================
 // 06 · thinfilm — soap films: interference optics, drainage, shared walls
 // =============================================================================

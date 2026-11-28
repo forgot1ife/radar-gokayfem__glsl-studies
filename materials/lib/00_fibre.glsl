@@ -1,3 +1,5 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-materials-lib-00-fibre
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-sculpt-lib-00-fibre
 // =============================================================================
 // 00 · fibre layer — curves, ribbon coverage and an analytic strand light model
 // =============================================================================

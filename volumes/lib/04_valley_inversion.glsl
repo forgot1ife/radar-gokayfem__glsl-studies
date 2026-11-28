@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-volumes-lib-04-valley-inversion
 // Valley Inversion
 const float anisotropy = 0.57;
 const vec3 albedo = vec3(0.97, 0.93, 0.89), ambient = vec3(0.18, 0.22, 0.33);

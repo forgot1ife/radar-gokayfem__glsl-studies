@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-sculpt-lib-05-hammered
 // ============================================================================
 // 05 hammered — individual hammer strikes on sheet metal (raising, planishing)
 // ============================================================================

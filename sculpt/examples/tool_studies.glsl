@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-sculpt-examples-tool-studies
 // Assembly and render controls are in sculpt/TOOLS.md.
 // This fragment-stage example uses the common library's noise for finishes.
 uniform vec2 uResolution;

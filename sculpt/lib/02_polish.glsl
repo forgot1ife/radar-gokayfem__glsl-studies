@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-sculpt-lib-02-polish
 // ============================================================================
 // 02 polish — abrasive flattening of a height field (ZBrush hPolish / Flatten,
 // floor grinding, lapping)

@@ -1,4 +1,5 @@
 #version 300 es
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-terrain-lib-29-spruce-ice-lake
 // Hash functions adapted from David Hoskins, Hash without Sine (MIT).
 // ACES fitted transform by Stephen Hill, published in Baking Lab (MIT).
 // See THIRD_PARTY_NOTICES.md in the repository for source links and notices.

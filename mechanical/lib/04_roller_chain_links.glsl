@@ -1,4 +1,6 @@
 #version 300 es
+// Filmic curve by Krzysztof Narkowicz. See THIRD_PARTY_NOTICES.md.
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-mechanical-lib-04-roller-chain-links
 // Roller-chain links | alternating inner and outer side plates
 // WebGL2: fullscreen triangle; set uResolution to the framebuffer dimensions.
 precision highp float;

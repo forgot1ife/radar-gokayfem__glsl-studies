@@ -1,4 +1,6 @@
 #version 300 es
+// Hash adapted from David Hoskins, Hash without Sine. See THIRD_PARTY_NOTICES.md.
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-plants-lib-06-hanging-aerial-roots
 // Banyan | descending adventitious roots, branching rootlets and pale growing tips.
 // uResolution: viewport in pixels. No optional uniforms.
 precision highp float;

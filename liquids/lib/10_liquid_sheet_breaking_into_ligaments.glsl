@@ -1,4 +1,6 @@
 #version 300 es
+// Hash adapted from David Hoskins, Hash without Sine. See THIRD_PARTY_NOTICES.md.
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-liquids-lib-10-liquid-sheet-breaking-into-ligaments
 // Two colliding jets spread into a backlit sheet, retracting rims and spray.
 // uResolution: framebuffer dimensions in pixels. Optional uTime: seconds (default 0).
 precision highp float;

@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-volumes-lib-27-diver-colour-chart
 // Diver colour chart
 vec3 experiment(vec2 uv) {
     float depth = 2.7 + 2.4 * sin(.48 * uTime);

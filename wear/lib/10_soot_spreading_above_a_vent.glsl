@@ -1,4 +1,6 @@
 #version 300 es
+// Hash adapted from David Hoskins, Hash without Sine. See THIRD_PARTY_NOTICES.md.
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-wear-lib-10-soot-spreading-above-a-vent
 // Cast-iron furnace register. Particulates plate onto a painted masonry wall.
 // uResolution in framebuffer pixels. Optional uTime in seconds; zero shows an intermediate stage.
 precision highp float;

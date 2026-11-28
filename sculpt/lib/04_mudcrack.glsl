@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-sculpt-lib-04-mudcrack
 // =============================================================================
 // 04 · mudCrack — desiccation cracks in a drying mud layer, curled edges, peeling skin
 // =============================================================================

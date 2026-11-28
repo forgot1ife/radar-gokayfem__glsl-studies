@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-volumes-checks-emission
 // Append to 00_common.glsl. Render 64 x 32 to an unblended RGBA8 target.
 vec3 domainExtent() { return vec3(1.); }
 out vec4 fragColor;

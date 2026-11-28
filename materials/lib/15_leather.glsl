@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-materials-lib-15-leather
 // =============================================================================
 // 15 · leatherGrain — full-grain vegetable-tanned cowhide: pebbled grain, hair
 //      follicle groups, growth/fat wrinkles, and a separately composed tooling

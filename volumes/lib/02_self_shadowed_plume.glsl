@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-volumes-lib-02-self-shadowed-plume
 // Self Shadowed Plume
 const float anisotropy = 0.32;
 const vec3 albedo = vec3(0.75, 0.7, 0.66), ambient = vec3(0.09, 0.1, 0.13);

@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-materials-lib-02-brocade
 // =============================================================================
 // 02 · silkBrocade — satin-ground silk brocade with tied supplementary weft floats
 // =============================================================================

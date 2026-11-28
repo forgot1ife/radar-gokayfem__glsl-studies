@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-volumes-lib-03-moving-oculus
 // Moving Oculus
 const float anisotropy = 0.24;
 const vec3 albedo = vec3(0.96, 0.91, 0.84), ambient = vec3(0.025, 0.033, 0.05);

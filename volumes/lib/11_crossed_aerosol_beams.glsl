@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-volumes-lib-11-crossed-aerosol-beams
 // Two independently attenuated cones cross in a dilute aerosol.
 const int sourceCount = 2;
 const vec3 skyLow = vec3(.018, .022, .034), skyHigh = vec3(.035, .049, .072),

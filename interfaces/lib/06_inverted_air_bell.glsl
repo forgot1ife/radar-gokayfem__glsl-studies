@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-interfaces-lib-06-inverted-air-bell
 // Inverted Air Bell
 const vec3 cameraSetup = vec3(0.77, 3.19, 2.02); // target height, focal length, eye height
 const float liquidIOR = 1.333, inclusionIOR = 1.0;

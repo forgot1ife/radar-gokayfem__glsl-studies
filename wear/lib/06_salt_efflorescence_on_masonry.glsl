@@ -1,4 +1,5 @@
 #version 300 es
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-wear-lib-06-salt-efflorescence-on-masonry
 // Wicking salt on fired brick, with recessed lime joints and granular crystal colonies.
 // WebGL2 fullscreen pass. Set uResolution to drawing-buffer pixels.
 precision highp float;

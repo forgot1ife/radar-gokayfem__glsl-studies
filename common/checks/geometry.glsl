@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-common-checks-geometry
 // Fragment entry point. Assemble after wind.glsl, profile_engrave.glsl and
 // cylinder_coating.glsl. Render 128 x 32, RGBA8. Every passing pixel is white.
 out vec4 fragColor;

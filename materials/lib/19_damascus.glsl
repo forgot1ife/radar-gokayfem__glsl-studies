@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-materials-lib-19-damascus
 // =============================================================================
 // 19 · damascusEtch — pattern-welded steel as a 3D layer volume, etched
 // =============================================================================

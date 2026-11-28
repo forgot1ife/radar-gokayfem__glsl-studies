@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-sculpt-lib-24-outline-stamp
 // 24 · Emboss / deboss a closed signed outline on a selected face.
 // outline < 0 inside ink. Positive islands within ink stay open (counters).
 // face is normal height from the support surface. Supply an oriented chart

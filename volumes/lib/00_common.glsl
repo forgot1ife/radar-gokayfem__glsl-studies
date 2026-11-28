@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-volumes-lib-00-common
 // Volume scene coordinates: floor y=-1, medium bounded by an ellipsoid.
 // Light direction points from the sample toward the source.
 uniform float uTime;

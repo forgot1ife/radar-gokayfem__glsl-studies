@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-volumes-lib-30-plate-crystal-sundogs
 // Plate crystal sundogs
 vec3 experiment(vec2 uv) {
     vec2 slope = .51 * (uv - vec2(0., -.09));

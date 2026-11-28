@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-interfaces-lib-05-submerged-lens
 // Submerged Lens
 const vec3 cameraSetup = vec3(0.71, 3.30, 1.66); // target height, focal length, eye height
 const float liquidIOR = 1.333, inclusionIOR = 1.64;

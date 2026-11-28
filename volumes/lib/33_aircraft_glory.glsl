@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-volumes-lib-33-aircraft-glory
 // Unpolarized water-sphere phase density per steradian. See the volume notes.
 const vec3 gloryPhase[151] = vec3[151](vec3(1.1522892e-01, 1.9263496e-02, 3.9638733e-02),
                                        vec3(1.1354396e-01, 1.8917053e-02, 3.8406458e-02),

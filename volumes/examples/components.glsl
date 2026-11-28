@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-volumes-examples-components
 // Series II. Each scene supplies coefficients per scene unit. Emission is
 // radiance per unit length; it can remain nonzero in a transparent medium.
 out vec4 fragColor;

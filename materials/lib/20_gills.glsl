@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-materials-lib-20-gills
 // =============================================================================
 // 20 · mushroomGills — gilled agaric: fleshy cap, lamellae + lamellula tiers, stem, ring
 // =============================================================================

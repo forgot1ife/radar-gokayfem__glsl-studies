@@ -1,4 +1,5 @@
 #version 300 es
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-wear-lib-08-greasy-fingerprint-ridges
 // Sebaceous loop print on smoked glass, with broken ridge endings, pores and pressure drag.
 // WebGL2 fullscreen pass. Set uResolution to drawing-buffer pixels.
 precision highp float;

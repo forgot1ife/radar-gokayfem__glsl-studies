@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-volumes-lib-10-eclipse-shadow
 // Eclipse Shadow
 const float anisotropy = 0.46;
 const vec3 albedo = vec3(0.88, 0.86, 0.98), ambient = vec3(0.075, 0.07, 0.11);

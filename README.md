@@ -46,7 +46,7 @@ Clay Strips exposes `ClayStripsSpec.length` by default. For glslang 16.6.0, defi
 
 ## Adding a study
 
-Keep existing IDs stable. Use `<collection>/lib/NN_name.glsl` and `previews/<collection>/NN_name.jpg` with the same stem. Add a gallery cell and update the counts above. Document dependencies or host controls in the shader header and record sources in [credit.md](credit.md). Check that the gallery links open the matching shader and preview.
+Keep existing IDs stable. Use `<collection>/lib/NN_name.glsl` and `previews/<collection>/NN_name.jpg` with the same stem. Add a gallery cell and update the counts above. Document dependencies or host controls in the shader header. Check that the gallery links open the matching shader and preview.
 
 ## Sculpt studies
 
@@ -179,7 +179,7 @@ Keep existing IDs stable. Use `<collection>/lib/NN_name.glsl` and `previews/<col
 
 ## Fibre rendering and relighting studies
 
-Ten fibre architectures with analytic fibre shading and matched-camera relighting presets, each one standalone GLSL ES 3.00 fragment shader. Uniforms, reference cameras, approximations, references, QA record and limitations are in [fibres/README.md](fibres/README.md). For matched-camera lighting comparisons, see [fibres/review/relighting_comparison.png](fibres/review/relighting_comparison.png).
+Ten fibre architectures with analytic fibre shading and matched-camera relighting presets, each one standalone GLSL ES 3.00 fragment shader. Uniforms, reference cameras, approximations, QA record and limitations are in [fibres/README.md](fibres/README.md). For matched-camera lighting comparisons, see [fibres/review/relighting_comparison.png](fibres/review/relighting_comparison.png).
 
 <table>
   <tr>
@@ -632,24 +632,4 @@ In the iris study, vary `uDilation` from 0 to 1 to widen the pupil and compress 
   </tr>
 </table>
 
-## Credits
-
-The mechanical, construction, textile, wear, liquid, ice, plant and animal collections cover the first 100 rows of the GLSL study union list. Each preview was rendered from its accompanying shader. See the [project credits](credit.md) and [third-party notices](THIRD_PARTY_NOTICES.md) for authorship, sources and licenses across the repository.
-
-## References
-
-These references illustrate features visible in the new studies.
-
-| Study | Subject reference |
-| --- | --- |
-| Involute gear pair | Brian Dengel, KHK USA. Tooth contact along the line of action and the relationship between pitch and pressure angle. [Gear Mesh and Tooth Modifications](https://khkgears.us/media/bn2liunc/gear-solutions_khk_gear-mesh-and-tooth-modifications.pdf) |
-| Flemish brick bond | Brick Industry Association. Figure 1 shows how headers and stretchers alternate within a course. [Technical Notes 30, Bonds and Patterns in Brickwork](https://www.gobrick.com/media/file/30-bonds-and-patterns-in-brickwork.pdf) |
-| Stockinette knit loops | Craft Yarn Council. Figure 19 shows the columns of V-shaped loops on the knit face. Diagram courtesy of Leisure Arts. [Stockinette Stitch](https://www.craftyarncouncil.com/files/DiscoverPDFs/017_KStSt.pdf) |
-| Pitting corrosion and fretting marks | Association for Materials Protection and Performance. Its illustrated guide compares localized cavities with wear at contacting surfaces. [Forms of Corrosion](https://www.ampp.org/technical-research/what-is-corrosion/forms-of-corrosion) |
-| Lichen growth | The U.S. National Park Service illustrates crustose, foliose and fruticose growth forms. [Lichens at Katahdin Woods and Waters](https://www.nps.gov/kaww/lichens.htm) |
-| Kelvin ship wake | Marc Rabaud and Frédéric Moisy compare observed wake angles with the classical Kelvin wedge. [Ship Wakes: Kelvin or Mach Angle?](https://journals.aps.org/prl/abstract/10.1103/PhysRevLett.110.214503) |
-| Windward rime and clear glaze | The World Meteorological Organization distinguishes rime, clear ice and glaze by the properties of the deposit. [International Cloud Atlas, Icing](https://cloudatlas.wmo.int/en/icing.html) |
-| Pine cone opening | Étienne Reyssat and L. Mahadevan measure how a cone scale bends as it dries and wets. [Hygromorphs](https://pmc.ncbi.nlm.nih.gov/articles/PMC2838359/) |
-| Compound-eye facets | Microscopy shows the packing of individual corneal lenses across the fruit fly eye. [Analysis of the corneal surface of Drosophila](https://pmc.ncbi.nlm.nih.gov/articles/PMC3141020/) |
-
-For sources on individual mechanical parts, joinery, textiles, wear, water, ice, plant and animal studies, see the [study reference index](credit.md#study-reference-index).
+[Shader credits](credit.md)

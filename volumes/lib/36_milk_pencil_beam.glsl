@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-volumes-lib-36-milk-pencil-beam
 // Milk pencil beam
 // Surface radiant exitance from the dipole diffusion approximation.
 // Coefficients are illustrative reduced scattering and absorption in inverse scene units.

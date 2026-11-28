@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-volumes-checks-experiments
 // Append after experiment_common.glsl and the selected scene, in place of
 // experiment_render.glsl. Define STUDY to match the scene number.
 // Set uTime = 0 except for 23 (1.4) and 25 (pi / .67). White means pass.

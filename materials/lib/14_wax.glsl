@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-materials-lib-14-wax
 // =============================================================================
 // 14 · wax — a burning pillar candle: melt pool, eroded rim, spouts, drips, puddle
 // =============================================================================

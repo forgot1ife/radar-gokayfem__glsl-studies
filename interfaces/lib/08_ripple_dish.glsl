@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-interfaces-lib-08-ripple-dish
 // Ripple Dish
 const vec3 cameraSetup = vec3(0.37, 3.62, 2.96); // target height, focal length, eye height
 const float liquidIOR = 1.333, inclusionIOR = 1.0;

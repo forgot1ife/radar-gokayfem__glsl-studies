@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-materials-lib-11-honeycomb
 // =============================================================================
 // 11 · paperCell — expanded paper honeycomb: glued kraft strips pulled open
 // =============================================================================

@@ -1,4 +1,6 @@
 #version 300 es
+// Hash adapted from David Hoskins, Hash without Sine. See THIRD_PARTY_NOTICES.md.
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-plants-lib-13-pine-bark-plates
 // Mature ponderosa pine bark with fissured, exfoliating plates. uResolution only.
 precision highp float;
 uniform vec2 uResolution;

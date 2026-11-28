@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-volumes-lib-12-chromatic-extinction-cells
 // Two absorbing columns overlap in projection. The crossing multiplies their RGB transmissions.
 const int sourceCount = 1;
 const vec3 skyLow = vec3(.48, .55, .61), skyHigh = vec3(.75, .83, .92),

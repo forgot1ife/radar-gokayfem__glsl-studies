@@ -1,4 +1,6 @@
 #version 300 es
+// Hash adapted from David Hoskins, Hash without Sine. See THIRD_PARTY_NOTICES.md.
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-ice-lib-04-needle-ice-lifting-soil
 // Needle ice beneath a torn lip of moist, stony soil.
 // uResolution is the viewport size in pixels. No optional uniforms.
 precision highp float;

@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-sculpt-lib-14-trimfacet
 // 14 · trimFacet — ZBrush Trim Dynamic: flat planar cuts sliced into any SDF
 //
 // Models a sculptor (or a mason with a bolster, or weather on jointed rock)

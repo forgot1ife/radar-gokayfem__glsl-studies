@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-sculpt-lib-22-local-scrape
 // 22 · Local planar scrape — a finite flat-ended tool with a rounded rim.
 // Box/cylinder distance construction after Inigo Quilez (MIT). See THIRD_PARTY_NOTICES.md.
 // toolPoint is in an orthonormal tool frame. XY lies in the finished plane;

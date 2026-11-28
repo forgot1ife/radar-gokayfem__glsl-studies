@@ -1,4 +1,6 @@
 #version 300 es
+// Hash adapted from David Hoskins, Hash without Sine. See THIRD_PARTY_NOTICES.md.
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-liquids-lib-12-deep-water-swell
 // Long-period open-ocean swell passing a small moored spar buoy.
 // uResolution: framebuffer dimensions in pixels. Optional uTime: seconds (default 0).
 precision highp float;

@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-sculpt-lib-20-wrinkle
 // 20 wrinkle — compression folds in thin cloth (satin, silk, sheeting).
 //
 // Process. Cloth resists stretch but not bending, so compression buckles it into

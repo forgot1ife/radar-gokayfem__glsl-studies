@@ -1,4 +1,6 @@
 #version 300 es
+// Hash adapted from David Hoskins, Hash without Sine. See THIRD_PARTY_NOTICES.md.
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-plants-lib-09-packed-pomegranate-arils
 // Broken pomegranate section, projected cut face and rind. uResolution only.
 precision highp float;
 uniform vec2 uResolution;

@@ -1,3 +1,5 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-materials-lib-00-common
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-sculpt-lib-00-common
 // Hash functions adapted from David Hoskins, Hash without Sine (MIT).
 // See THIRD_PARTY_NOTICES.md in the repository for source links and notices.
 // sculpt.glsl common layer — constants, hashes, noise, Voronoi, SDF basics.

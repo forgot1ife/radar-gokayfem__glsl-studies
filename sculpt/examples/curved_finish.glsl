@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-sculpt-examples-curved-finish
 // Fragment entry point after study 23 and cylinder_coating.glsl.
 // uSpecimen: 0 brass cylinder, 1 matching brass plate, 2 enamel, 3 cutaway.
 uniform vec2 uResolution;

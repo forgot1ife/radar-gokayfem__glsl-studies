@@ -1,4 +1,6 @@
 #version 300 es
+// Hash adapted from David Hoskins, Hash without Sine. See THIRD_PARTY_NOTICES.md.
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-animal-lib-02-compound-eye-facets
 // Lateral fly-head study with individually curved facet lenses. uResolution only.
 precision highp float;
 uniform vec2 uResolution;

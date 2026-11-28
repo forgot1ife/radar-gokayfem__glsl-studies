@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-volumes-lib-14-soot-flame
 // Hot emitting filaments and a cooler, absorbing soot cap share the same ray.
 const int sourceCount = 1;
 const vec3 skyLow = vec3(.018, .022, .034), skyHigh = vec3(.035, .049, .072),

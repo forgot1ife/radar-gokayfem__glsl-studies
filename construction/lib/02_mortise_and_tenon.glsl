@@ -1,4 +1,6 @@
 #version 300 es
+// Hash adapted from David Hoskins, Hash without Sine. See THIRD_PARTY_NOTICES.md.
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-construction-lib-02-mortise-and-tenon
 // Drawbored mortise and tenon | square shoulders and riven peg.
 // WebGL2: draw a full-screen triangle and set uResolution to the framebuffer size.
 precision highp float;

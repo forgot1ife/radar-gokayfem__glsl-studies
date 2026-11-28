@@ -1,4 +1,6 @@
 #version 300 es
+// Hash adapted from David Hoskins, Hash without Sine. See THIRD_PARTY_NOTICES.md.
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-plants-lib-05-buttress-root-flare
 // Rainforest buttress | a continuous bole flaring into broad, load-bearing plank roots.
 // uResolution: viewport in pixels. No optional uniforms.
 precision highp float;

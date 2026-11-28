@@ -1,4 +1,6 @@
 #version 300 es
+// Hash adapted from David Hoskins, Hash without Sine. See THIRD_PARTY_NOTICES.md.
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-liquids-lib-14-rain-rings-on-a-pond
 // Woodland pond during light rain. Refracted leaf litter, reflected alder canopy.
 // uResolution is the viewport size in pixels. Optional uTime is elapsed seconds (default 0).
 precision highp float;

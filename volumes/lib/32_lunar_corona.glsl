@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-volumes-lib-32-lunar-corona
 // Lunar corona
 // J1 power series near the origin and its oscillatory asymptote farther out.
 float airy(float x) {

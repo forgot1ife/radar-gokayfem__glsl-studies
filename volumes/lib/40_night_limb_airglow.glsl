@@ -1,3 +1,4 @@
+// Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-volumes-lib-40-night-limb-airglow
 // Night limb airglow
 vec3 experiment(vec2 uv) {
     int steps = uReference != 0 ? 144 : 72;
