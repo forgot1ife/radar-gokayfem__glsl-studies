@@ -1,5 +1,5 @@
 #version 300 es
-// Filament bundles heaving loose clods above a dark soil bed.
+// Needle ice beneath a torn lip of moist, stony soil.
 // uResolution is the viewport size in pixels. No optional uniforms.
 precision highp float;
 uniform vec2 uResolution;
@@ -20,45 +20,105 @@ vec2 sceneCoord() {
     return (2.0*gl_FragCoord.xy-uResolution)/max(1.0,min(uResolution.x,uResolution.y));
 }
 
-vec3 earth(vec2 p) {
-    float grain = .42*noise2(p*16.0)+.32*noise2(p*53.0)+.26*noise2(p*152.0);
-    return mix(vec3(.075,.050,.040),vec3(.53,.36,.21),grain*grain*1.8);
+float fbm(vec2 p) {
+    mat2 twist = mat2(1.68,1.20,-1.20,1.68);
+    float sum = 0.0, amplitude = .53;
+    for(int i=0;i<4;i++) {
+        sum += amplitude*noise2(p);
+        p = twist*p+vec2(3.2,7.1);
+        amplitude *= .5;
+    }
+    return sum;
 }
-float square(float x) { return x*x; }
+float sq(float x) { return x*x; }
+mat2 rotate2(float a) {
+    return mat2(cos(a),sin(a),-sin(a),cos(a));
+}
+float edgeMask(float d,float pixel) {
+    return 1.0-smoothstep(-pixel,pixel,d);
+}
+// A broken soil face exposes angular sand grains and occasional light pebbles.
+vec3 soil(vec2 p) {
+    float clay = fbm(p*8.0);
+    vec3 c = mix(vec3(.102,.073,.052),vec3(.45,.311,.205),clay);
+    for(int level=0;level<2;level++) {
+        float scale = level==0 ? 19.0 : 79.0;
+        vec2 cell = p*scale+float(level)*2.6;
+        vec2 id = floor(cell);
+        float s = hash(id);
+        vec2 d = rotate2(s*5.1)*(fract(cell)-.5-.2*(vec2(s,hash(id+7.1))-.5));
+        d.y *= 1.2+.55*s;
+        float r = max(abs(d.x)*.76+.47*abs(d.y),length(d)*.82);
+        float rad = .075+.28*s;
+        float cover = edgeMask(r-rad,.035)*smoothstep(.32,.64,hash(id+2.7));
+        float mineral = hash(id+13.2);
+        vec3 grain = mix(vec3(.157,.119,.084),vec3(.62,.51,.38),mineral*mineral);
+        float face = clamp(.69+.86*(d.y-d.x)/rad,.38,1.36);
+        c = mix(c,grain*face,cover);
+    }
+    float aggregate = fbm(p*20.0);
+    float fissure = abs(noise2(p*10.0+2.0*aggregate)-.51);
+    c *= .76+.47*aggregate-.24*exp(-sq(fissure/.035))*smoothstep(.40,.65,clay);
+    return c*(.91+.17*noise2(p*131.0))+.027*(noise2(p*276.0)-.5);
+}
 
+float toe(float x) { return -.66+.10*sin(2.7*x)+.08*noise2(vec2(x*4.8,3)); }
+float cap(float x) {
+    return .23+.21*sin(2.8*x+.6)+.13*noise2(vec2(x*4.2,7.1))+.039*noise2(vec2(x*24.0,3));
+}
+void filaments(inout vec3 color,vec2 p,float layer,float aa) {
+    float scale = .198+.058*layer;
+    for(int j=-2;j<=2;j++) {
+        float id = floor(p.x/scale)+float(j);
+        float s = hash(vec2(id,layer+3.4));
+        float anchor = (id+.12+.72*s)*scale;
+        float bottom = toe(anchor)-.16-.045*s;
+        float top = cap(anchor)+.041+.06*layer;
+        float t = clamp((p.y-bottom)/(top-bottom),0.0,1.0);
+        float bend = (.035+.125*s)*sin(t*2.95+s*1.7)+(.14*s-.07)*layer*t;
+        float origin = anchor+bend;
+        for(int k=0;k<13;k++) {
+            float needle = float(k);
+            float g = hash(vec2(id+17.9*layer,needle+.81));
+            float spread = (g-.5)*(.12+.12*s)*(.76+.64*t);
+            float axis = origin+spread+.024*sin(t*6.0+9.0*g)*t;
+            float hi = top-.14*pow(hash(vec2(needle,id+3.9)),5.0);
+            float radius = (.0024+.0078*g)*(.91+.16*sin(t*16.0+needle));
+            float offset = (p.x-axis)/radius;
+            float d = max(abs(p.x-axis)-radius,max(bottom-p.y,p.y-hi));
+            float facet = .49+.28*clamp(offset,-1.0,1.0)+.19*cos(offset*3.5+g);
+            float cloudy = noise2(vec2(t*25.0+needle,1.0))*.11;
+            float segment = fbm(vec2(t*10.0,10.0*g));
+            vec3 ice = mix(vec3(.20,.27,.26),vec3(.94,.96,.89),facet*(.60+.50*segment)+cloudy);
+            ice *= .61+.39*layer;
+            float seam = exp(-sq((t-.43-.12*s-.034*g)/.012));
+            ice += .16*exp(-sq((offset+.63)*5.5))*layer+.089*seam-.070*exp(-sq((t-.413-.12*s-.034*g)/.013));
+            color = mix(color,ice,edgeMask(d,aa*(1.55-.48*layer)));
+        }
+    }
+}
 void main() {
     vec2 p = sceneCoord();
     float aa = fwidth(p.x);
-    vec3 col = mix(vec3(.21,.24,.21),vec3(.68,.63,.49),.63*noise2(p*2.0)+.17*p.y+.2);
-    for(int j=-1;j<=1;j++) {
-        float id = floor(p.x/.68+.5)+float(j);
-        float seed = hash(vec2(id,4.3));
-        float base = -.60+.05*sin(id*8.1);
-        float height = .58+.55*hash(vec2(id,1.1));
-        float t = clamp((p.y-base)/height,0.0,1.0);
-        float lean = .13*sin(id*5.3+1.0);
-        float origin = id*.68+.14*sin(id*9.1+1.2);
-        float axis = origin+lean*t*t;
-        float bundle = .14+.14*seed;
-        float x = p.x-axis;
-        // Each blade curves independently as the soil cap rises.
-        for(int k=-11;k<=11;k++) {
-            float f = float(k), s = hash(vec2(f,id));
-            float center = (f+.82*(s-.5))*bundle/11.0*(.62+.38*t)
-                         +(.025+.06*s)*sin(t*4.0+seed*3.4+s)*t;
-            float rad = .004+.010*s;
-            float d = max(abs(x-center)-rad,max(base-p.y,p.y-base-height+.029*abs(f/11.0)));
-            float side = clamp((x-center)/rad,-1.0,1.0);
-            vec3 blade = mix(vec3(.25,.35,.33),vec3(.86,.91,.81),.48-.40*side+.12*s);
-            blade += .19*exp(-square((side+.45)*4.0));
-            col = mix(col,blade,1.0-smoothstep(-aa,aa,d));
-        }
-        float capY = base+height+.035;
-        float crust = length(vec2((p.x-origin-lean)/(bundle*1.24),(p.y-capY)/(.11+.05*seed)))-1.0;
-        crust += .31*(noise2(p*31.0)-.5)+.18*sin(p.x*38.0+id);
-        vec3 cap = earth(p)*(.73+.48*smoothstep(capY-.08,capY+.08,p.y));
-        col = mix(col,cap,1.0-smoothstep(-aa*7.0,aa*7.0,crust));
-    }
-    float ground = -.57+.10*(noise2(vec2(p.x*9.0,0))-.5)+.03*noise2(p*52.0);
-    fragColor = vec4(mix(col,earth(p),1.0-smoothstep(ground-aa,ground+aa,p.y)),1);
+    // The rear mud wall is visible between ribbons bent in different directions.
+    vec3 c = soil(p*.72+3.9)*.56;
+    float floorY = toe(p.x)+.046*(fbm(p*25.0)-.5);
+    filaments(c,p,0.0,aa);
+    filaments(c,p,1.0,aa);
+    float lower = cap(p.x)+.15*(fbm(vec2(p.x*16.0,7.1))-.5);
+    float upper = lower+.16+.12*noise2(vec2(p.x*5.0,1))+.10*fbm(vec2(p.x*8.0,3.1));
+    vec3 bank = soil(p);
+    bank *= .43+.70*smoothstep(lower-.026,upper,p.y);
+    float crack = abs(p.x-.56+.07*(p.y-.3)+.038*fbm(p*21.0));
+    bank *= .70+.30*smoothstep(.002,.025,crack);
+    float mask = edgeMask(max(lower-p.y,p.y-upper),aa);
+    c = mix(c,bank,mask);
+    // Beyond the torn cap: defocused moss and leaf mould on the bank.
+    float moss = fbm(p*10.0);
+    vec3 rear = mix(vec3(.22,.23,.15),vec3(.47,.42,.26),moss);
+    c = mix(c,rear,smoothstep(upper+.001,upper+.018,p.y));
+    vec3 crust = soil(p*1.23+2.3);
+    crust *= .83+.23*smoothstep(floorY-.25,floorY,p.y);
+    c = mix(c,crust,edgeMask(p.y-floorY,aa));
+    fragColor = vec4(c,1);
 }

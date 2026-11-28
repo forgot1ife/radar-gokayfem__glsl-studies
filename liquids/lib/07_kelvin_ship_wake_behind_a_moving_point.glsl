@@ -1,65 +1,95 @@
 #version 300 es
-// Transverse and divergent gravity waves behind a translating hull.
-// Set uResolution to the framebuffer size. Optional uTime is elapsed seconds.
+// An aerial tracking view of a pilot launch and its deep-water Kelvin wake.
+// uResolution: framebuffer dimensions in pixels. Optional uTime: seconds (default 0).
 precision highp float;
 uniform vec2 uResolution;
 uniform float uTime;
 out vec4 fragColor;
-vec2 viewPlane() {
+const float PI=3.14159265;
+vec2 frame() {
     return (2.*gl_FragCoord.xy-uResolution)/min(uResolution.x,uResolution.y);
 }
 
 float hash(vec2 p) {
-    vec3 h = fract(p.xyx * vec3(.1031,.1030,.0973));
-    h += dot(h,h.yzx+33.33);
-    return fract((h.x+h.y)*h.z);
+    vec3 q=fract(p.xyx*vec3(.1031,.1030,.0973));
+    q+=dot(q,q.yzx+33.33);
+    return fract((q.x+q.y)*q.z);
 }
 float noise2(vec2 p) {
-    vec2 i=floor(p), f=fract(p);
+    vec2 i=floor(p),f=fract(p);
     f=f*f*(3.-2.*f);
     return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),
                mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);
 }
-
-float waveTrain(vec2 p) {
-    float aft=max(-p.y,.006);
-    float ratio=abs(p.x)/aft;
-    // Stationary deep-water wave directions coalesce at the Kelvin cusp.
-    float disc=sqrt(max(0.,1.-8.*ratio*ratio));
-    float low=2.*ratio/(1.+disc);
-    float high=(1.+disc)/max(4.*ratio,.015);
-    high=min(high,4.);
-    float phaseA=45.*sqrt(1.+low*low)*(aft-abs(p.x)*low);
-    float phaseB=45.*sqrt(1.+high*high)*(aft-abs(p.x)*high);
-    float fan=(1.-smoothstep(.335,.38,ratio))*smoothstep(.0,.12,aft);
-    float pixel=2./min(uResolution.x,uResolution.y);
-    float filterB=exp(-.11*pow(pixel*45.*(1.+high*high),2.));
-    return fan*(sin(phaseA)+.76*sin(phaseB)*filterB*smoothstep(.085,.27,ratio))/
-           (1.+.6*aft);
+float terrain(vec2 p) {
+    mat2 m=mat2(1.62,1.19,-1.19,1.62);
+    return .54*noise2(p)+.27*noise2(m*p+7.1)+.13*noise2(m*m*p+19.)+
+           .06*noise2(m*m*m*p-8.3);
 }
-float elevation(vec2 p,float t) {
-    return .016*waveTrain(p)+.003*sin(24.*p.x+11.*p.y-t)
-            +.002*sin(36.*p.y-7.*p.x+1.3*t);
+
+float sea(vec2 q,float t) {
+    vec2 world=q+vec2(0.,.42*t);
+    vec2 windCoord=world*vec2(6.,15.)+vec2(-.48*t,.66*t);
+    windCoord+=1.8*vec2(terrain(world*3.),terrain(world*3.+9.));
+    float wind=.009*terrain(windCoord)+.0035*noise2(windCoord*2.13+13.);
+    float aft=max(-q.y,.01),ratio=abs(q.x)/aft;
+    float root=sqrt(max(0.,1.-8.*ratio*ratio));
+    float k1=2.*ratio/(1.+root), k2=min(4.,(1.+root)/max(.006,4.*ratio));
+    float pa=33.*sqrt(1.+k1*k1)*(aft-abs(q.x)*k1);
+    float modulation=terrain(7.*world+vec2(.12*t,0.));
+    float pb=33.*sqrt(1.+k2*k2)*(aft-abs(q.x)*k2)+.48*(modulation-.5);
+    float pixel=2./min(uResolution.x,uResolution.y);
+    float filterB=exp(-.12*pow(33.*pixel*(1.+k2*k2),2.));
+    float fan=smoothstep(.04,.24,aft)*(1.-smoothstep(.32,.38,ratio))/(1.+.40*aft);
+    return wind+fan*(.012*sin(pa)+.008*sin(pb)*(.61+.66*modulation)*smoothstep(.08,.31,ratio)*filterB);
+}
+float rectangle(vec2 p,vec2 halfSize,float corner) {
+    vec2 d=abs(p)-halfSize+corner;
+    return length(max(d,0.))+min(max(d.x,d.y),0.)-corner;
+}
+vec3 vessel(vec2 q,vec3 ocean,float aa) {
+    vec2 p=q/vec2(.078,.222);
+    float beam=mix(.78,1.,smoothstep(-1.,-.48,p.y))*
+               sqrt(max(0.,1.-pow(clamp((p.y+.06)/1.06,0.,1.),1.5)));
+    float hull=max(abs(p.x)-beam,max(-p.y-.88,p.y-1.));
+    float edge=aa/.078;
+    vec3 deck=mix(vec3(.85,.80,.64),vec3(.49,.37,.22),.15+.15*noise2(q*170.));
+    deck=mix(deck,vec3(.083,.18,.19),1.-smoothstep(.035,.09,-hull));
+    deck=mix(deck,vec3(.92,.91,.80),1.-smoothstep(.015,.055,abs(hull+.13)));
+    float cabin=rectangle(p-vec2(0.,-.03),vec2(.65,.40),.09);
+    deck=mix(deck,vec3(.14,.23,.26),1.-smoothstep(-edge*.4,edge*.4,cabin));
+    float roof=rectangle(p-vec2(0.,-.11),vec2(.53,.25),.06);
+    deck=mix(deck,vec3(.86,.45,.19),1.-smoothstep(-edge*.4,edge*.4,roof));
+    float stripe=abs(p.x+.15)-.06;
+    deck=mix(deck,vec3(.94,.81,.51),.55*(1.-smoothstep(-edge,edge,stripe))*(1.-smoothstep(-edge,edge,roof)));
+    float hatch=length((p-vec2(0.,.53))/vec2(.25,.093));
+    deck=mix(deck,vec3(.21,.29,.28),1.-smoothstep(.8,1.,hatch));
+    float engine=rectangle(p-vec2(0.,-.84),vec2(.22,.12),.08);
+    deck=mix(deck,vec3(.13,.17,.18),1.-smoothstep(-edge,edge,engine));
+    return mix(ocean,deck,1.-smoothstep(-edge,edge,hull));
 }
 void main() {
-    vec2 p=viewPlane();
-    float t=uTime+3.71;
-    p.y-=.61+.11*sin(.59*t);
-    p.x+=.11*p.y;
-    vec2 e=vec2(.002,0.);
-    vec2 grad=vec2(elevation(p+e,t)-elevation(p-e,t),
-                   elevation(p+e.yx,t)-elevation(p-e.yx,t))/.004;
-    vec3 n=normalize(vec3(-grad,1.));
-    vec3 water=mix(vec3(.033,.235,.295),vec3(.12,.42,.46),(.61*noise2(2.*p+vec2(0,.27*t))+.39*noise2(vec2(7.,24.)*p+vec2(0,.84*t))));
-    water+=vec3(.27,.35,.36)*max(0.,dot(n,normalize(vec3(-.84,.47,-.09))));
-    water+=vec3(.085,.18,.19)*smoothstep(-.45,.8,waveTrain(p));
-    water+=vec3(.95,.84,.63)*pow(max(dot(n,normalize(vec3(-.48,.29,.83))),0.),45.);
-    float aft=max(-p.y,0.);
-    float churn=exp(-abs(p.x)/(.013+.062*aft)-2.8*aft)*smoothstep(.03,.13,aft);
-    water=mix(water,vec3(.78,.90,.86),churn*(.4+.6*noise2(100.*p+vec2(0,4.*t))));
-    float hull=length(vec2(p.x/(.041-.013*clamp(p.y/.13,-1.,1.)),p.y/.135))-1.;
-    float aa=max(.001,fwidth(hull));
-    vec3 deck=mix(vec3(.80,.78,.66),vec3(.14,.21,.24),
-                  (1.-smoothstep(.014,.022,abs(p.x)))*(1.-smoothstep(.035,.055,abs(p.y+.017))));
-    fragColor=vec4(mix(water,deck,1.-smoothstep(-aa,aa,hull)),1.);
+    vec2 uv=frame(); float t=uTime+3.18;
+    vec2 q=mat2(.88,.475,-.475,.88)*(uv-vec2(.27,.56+.055*sin(.71*t)));
+    float aa=2./min(uResolution.x,uResolution.y);
+    vec2 e=vec2(max(.002,aa*.63),0.);
+    vec2 g=vec2(sea(q+e,t)-sea(q-e,t),sea(q+e.yx,t)-sea(q-e.yx,t))/(2.*e.x);
+    vec3 n=normalize(vec3(-g,1.)),refl=reflect(normalize(vec3(-.08,.20,-.98)),n);
+    vec2 moving=q+vec2(0.,.42*t);
+    float shoal=terrain(moving*vec2(1.8,2.6));
+    vec3 col=mix(vec3(.046,.19,.21),vec3(.17,.42,.39),shoal);
+    float sky=smoothstep(-.72,.83,refl.y+.48*refl.x);
+    col+=vec3(.11,.18,.20)*sky;
+    col+=vec3(.43,.46,.40)*pow(max(dot(refl,normalize(vec3(-.49,.53,.69))),0.),26.);
+    float aft=max(0.,-q.y-.15);
+    float churnWidth=.025+.078*sqrt(aft);
+    float swirl=q.x+.034*sqrt(aft)*sin(12.*aft-2.8*t);
+    float stirred=exp(-swirl*swirl/(churnWidth*churnWidth))*exp(-1.3*aft)*smoothstep(.0,.065,aft);
+    vec2 f=vec2(q.x*48.,aft*24.-4.*t);
+    float turbulent=terrain(f+2.2*vec2(noise2(f*.28),noise2(f*.24+3.)));
+    float bow=exp(-abs(abs(q.x)-(.055+.26*max(0.,.10-q.y)))/(.008+.006*aft))
+             *smoothstep(-.70,-.13,q.y)*(1.-smoothstep(.04,.15,q.y));
+    float foam=stirred*smoothstep(.25,.66,turbulent)+bow*(.30+.62*turbulent);
+    col=mix(col,vec3(.83,.91,.84),clamp(foam*1.30,0.,.97));
+    fragColor=vec4(vessel(q,col,aa),1.);
 }

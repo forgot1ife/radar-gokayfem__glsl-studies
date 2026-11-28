@@ -219,3 +219,147 @@ The study subjects came from the first 50 rows of the project’s `glsl-study-un
 ## Liquid behavior, snow and ice, plant and animal structures, and additional wear studies
 
 Rows 51–100 of the same list supplied seven more wear studies, 15 liquid studies, 11 snow and ice studies, 15 plant studies and two animal surface studies. Each uses original procedural geometry and shading. The previews show the default WebGL2 frame, with time and any optional controls at zero. The README's [subject references](README.md#references) include field observations and research on the forms depicted.
+
+## Study reference index
+
+The following sources informed the forms, construction details, material appearance and motion of studies 1–100. The shaders generate their geometry, surface patterns and previews procedurally.
+
+### Mechanical parts
+
+| Study | Visual and technical references |
+| --- | --- |
+| [Mating screw threads](mechanical/lib/01_mating_screw_threads.glsl) | [Thomson lead screws](https://www.thomsonlinear.com/downloads/screws/Lead_Screws_cten.pdf) |
+| [Involute gear pair](mechanical/lib/02_involute_gear_pair.glsl) | [KHK gear fundamentals](https://khkgears.net/wp-content/uploads/2015/10/gearabc_a1.pdf) |
+| [Ratchet and pawl](mechanical/lib/03_ratchet_and_pawl.glsl) | [507 Mechanical Movements, movement 225](https://507movements.com/mm_225.html) |
+| [Roller-chain links](mechanical/lib/04_roller_chain_links.glsl) | [Tsubaki roller-chain guide](https://tsubaki.eu/assets/Installation%20and%20Maintenance%20Guide_ENG%20logo.pdf) |
+| [Toothed timing belt](mechanical/lib/05_toothed_timing_belt.glsl) | [Gates PowerGrip drive design manual](https://www.gates.com/content/dam/documents-library/catalogs/powergrip-gt3-drive-design-manual-en.pdf) |
+| [Closed-end compression spring](mechanical/lib/06_closed_end_compression_spring.glsl) | [Lee Spring heavy-duty series](https://www.leespring.com/learn-about-heavy-duty-springs) · [end grinding](https://www.leespring.com/squareness-parallelism-grinding) |
+| [Caged ball bearing](mechanical/lib/07_caged_ball_bearing.glsl) | [NSK deep-groove bearings](https://www.nsk.com/content/dam/nsk/am/en_us/documents/bearings-americas/Deep-Groove-Ball-Bearings.pdf) · [SKF riveted cages](https://cdn.skfmediahub.skf.com/api/public/0901d196802809de/pdf_preview_medium/0901d196802809de_pdf_preview_medium.pdf) |
+| [Universal joint](mechanical/lib/08_universal_joint.glsl) | [Spicer U-joint identification drawings](https://spicerparts.com/resources/measuring-u-joints) |
+| [Telescoping tube with collar](mechanical/lib/09_telescoping_tube_with_collar.glsl) | [DragonPlate telescoping collet](https://dragonplate.com/telescoping-collet-set-connects-10-id-to-1125-id) |
+| [Cam and follower](mechanical/lib/10_cam_and_follower.glsl) | [THK cam followers](https://www.thk.com/us/en/products/other_rotary_guides/cam_follower/) |
+| [Interleaved hinge knuckles](mechanical/lib/11_interleaved_hinge_knuckles.glsl) | [Hinge fittings](https://www.simonswerk.com/en/service/technical-information/fitting-features) |
+
+### Construction, joinery and masonry
+
+| Study | Visual and technical references |
+| --- | --- |
+| [Dovetail joint](construction/lib/01_dovetail_joint.glsl) | [Center for Furniture Craftsmanship demonstration](https://www.rockler.com/learn/how-to-hand-cut-through-dovetails-video-by-cfc) |
+| [Mortise and tenon](construction/lib/02_mortise_and_tenon.glsl) | [Mortise and tenon](https://woodworkersinstitute.com/mortise-and-tenon-joint/) · [Drawboring](https://woodworkersinstitute.com/drawbore-mortise-and-tenons/) |
+| [Scarf joint](construction/lib/03_scarf_joint.glsl) | [Stop-splayed tabled scarf](https://timberframehq.com/stop-splayed-tabled-scarf/) |
+| [Tongue-and-groove boards](construction/lib/04_tongue_and_groove_boards.glsl) | [Tongue-and-groove joint](https://woodworkersinstitute.com/tongue-and-groove-joint/) |
+| [Exposed plywood plies](construction/lib/05_exposed_plywood_plies.glsl) | [Artek bent plywood](https://www.artek.fi/en/products/armchair-42) · [Cross-grain construction](https://woodworkersinstitute.com/the-mechanics-of-joinery-part-one/) |
+| [Lapped corrugated sheet](construction/lib/06_lapped_corrugated_sheet.glsl) | [CUSTOM ORB installation guide](https://cdn.dcs.lysaght.com/download/custom-orb-and-custom-blue-orb-brochure) |
+| [Standing-seam metal fold](construction/lib/07_standing_seam_metal_fold.glsl) | [Double lock on a nail base](https://www.vmzinc.com/en-us/standing-seam-on-a-nail-base) · [Technical drawings](https://www.vmzinc.com/en-us/technical-support/technical-drawings) |
+| [Brick bond with recessed mortar, including Flemish bond](construction/lib/08_flemish_brick_bond.glsl) | [Bonds and Patterns in Brickwork](https://www.gobrick.com/media/file/30-bonds-and-patterns-in-brickwork.pdf) |
+| [Wedge-shaped arch stones](construction/lib/09_wedge_shaped_arch_stones.glsl) | [Masonry arches](https://www.gobrick.com/media/file/31-brick-masonry-arches.pdf) |
+| [Overlapping slate shingles](construction/lib/10_overlapping_slate_shingles.glsl) | [CUPA PIZARRAS](https://www.cupapizarras.com/int/natural-slate-roofing/slates/cupa2/) |
+| [Lead strips joining stained glass](construction/lib/11_lead_strips_joining_stained_glass.glsl) | [Victoria and Albert Museum](https://www.vam.ac.uk/articles/stained-glass-an-introduction) |
+| [Dry-stone wall](construction/lib/12_dry_stone_wall.glsl) | [The Stone Trust](https://thestonetrust.org/resource-information/how-to/) |
+| [Clay roof tiles](construction/lib/13_clay_roof_tiles.glsl) | [Ludowici installation manual](https://ludowici.com/wp-content/uploads/LRT-435-Ludowici-Barrel-Tile-Installation-Manual.pdf) |
+| [Cobblestones](construction/lib/14_cobblestones.glsl) | [CED Stone](https://www.cedstone.co.uk/landscape/product-range/setts-italian-porphyry) |
+| [Glass curtain wall](construction/lib/15_glass_curtain_wall.glsl) | [Kawneer 1600 SS](https://www.kawneer.com/products/curtain-wall/1600-ss-curtain-wall-system/) |
+
+### Textiles
+
+| Study | Visual and technical references |
+| --- | --- |
+| [Stockinette knit loops](textiles/lib/01_stockinette_knit_loops.glsl) | [Craft Yarn Council](https://www.craftyarncouncil.com/files/DiscoverPDFs/017_KStSt.pdf) |
+| [Cable-knit crossings](textiles/lib/02_cable_knit_crossings.glsl) | [Knit Picks](https://blog.knitpicks.com/podcast-283-cable-couture/) |
+| [Crochet chain](textiles/lib/03_crochet_chain.glsl) | [MIT Center for Bits and Atoms](https://akaspar.pages.cba.mit.edu/textiles-recitation/background.html) |
+| [Bobbin-lace junctions](textiles/lib/04_bobbin_lace_junctions.glsl) | [Metropolitan Museum of Art](https://www.metmuseum.org/perspectives/gertrude-whiting-bobbin-lace-sampler) |
+| [Terry-cloth loop pile](textiles/lib/05_terry_cloth_loop_pile.glsl) | [CottonWorks](https://cottonworks.com/encyclopedia-item/pile-fabric/) |
+| [Satin-stitch embroidery following a contour](textiles/lib/06_satin_stitch_embroidery_following_a_contour.glsl) | [Royal School of Needlework](https://rsnstitchbank.org/stitch/turned-satin-stitch) |
+| [Zipper teeth and slider](textiles/lib/07_zipper_teeth_and_slider.glsl) | [YKK’s construction diagrams](https://www.ykk.com/english/ykk/tech/01.html) |
+| [Two-thread lockstitch seam](textiles/lib/08_two_thread_lockstitch_seam.glsl) | [American & Efird’s seam guide](https://www.amefird.com/wp-content/uploads/2010/01/seam_quality_defects.pdf) |
+| [Quilted batting between stitches](textiles/lib/09_quilted_batting_between_stitches.glsl) | [The Quilters’ Guild](https://www.quiltersguild.org.uk/pages/quilt-making-faq/layering-your-quilt) |
+| [Woven selvedge](textiles/lib/10_woven_selvedge.glsl) | [Canadian Conservation Institute’s illustrated textile guide](https://www.canada.ca/en/conservation-institute/services/preventive-conservation-guidelines-collections/textiles-costumes.html) |
+| [Unraveling knit with a dropped stitch](textiles/lib/11_unraveling_knit_with_a_dropped_stitch.glsl) | [Brooklyn Tweed’s dropped-stitch demonstration](https://brooklyntweed.com/pages/how-to-knit-dropped-stitch-video-tutorial) |
+| [Velvet](textiles/lib/12_velvet.glsl) | [Kvadrat’s velours handling notes](https://www.kvadrat.dk/en/products/upholstery/8076-byram) |
+| [Corduroy](textiles/lib/13_corduroy.glsl) | [CottonWorks](https://cottonworks.com/encyclopedia-item/corduroy/) |
+| [Chainmail](textiles/lib/14_chainmail.glsl) | [Metropolitan Museum’s Mamluk or Ottoman mail shirt](https://resources.metmuseum.org/resources/metpublications/pdf/Islamic_Arms_and_Armor_in_The_Metropolitan_Museum_of_Art.pdf) |
+| [Sequins](textiles/lib/15_sequins.glsl) | [Royal School of Needlework](https://rsnstitchbank.org/ajax/modal_stitchbasic/spangles-held-on-with-purls-goldwork) |
+
+### Wear, deposits and ageing
+
+| Study | Visual and technical references |
+| --- | --- |
+| [Directional scuff scratches](wear/lib/01_directional_scuff_scratches.glsl) | [Single-grit SEM and cross sections](https://scienceofsharp.com/2019/10/02/grit-scratches-and-sub-surface-damage-part-1/) |
+| [Contact wear on handled high spots](wear/lib/02_contact_wear_on_handled_high_spots.glsl) | [Canadian Conservation Institute](https://www.canada.ca/en/conservation-institute/services/conservation-preservation-publications/canadian-conservation-institute-notes/care--brass-copper.html) |
+| [Fretting marks around a joint](wear/lib/03_fretting_marks_around_a_joint.glsl) | [SKF bearing failure guide, pp. 71–72](https://cdn.skfmediahub.skf.com/api/public/093168a92d25cc46/pdf_preview_medium/14219_3_EN_-_Bearing_failures_LOW_pdf_preview_medium.pdf) |
+| [Pitting corrosion](wear/lib/04_pitting_corrosion.glsl) | [AMPP’s description of localized cavities](https://www.ampp.org/technical-research/impact/corrosion-basics/group-1/eight-forms-of-corrosion) |
+| [Copper verdigris runoff](wear/lib/05_copper_verdigris_runoff.glsl) | [Copper Development Association](https://archive.copper.org/applications/architecture/water_runoff_overview.php) |
+| [Salt efflorescence on masonry](wear/lib/06_salt_efflorescence_on_masonry.glsl) | [Brick Industry Association Technical Note 23A](https://www.gobrick.com/media/file/23a-tn23a.pdf) |
+| [Hard-water rings](wear/lib/07_hard_water_rings.glsl) | [Experimental tap-water deposits](https://pubs.rsc.org/en/content/articlehtml/2020/an/c9an01624d) |
+| [Greasy fingerprint ridges](wear/lib/08_greasy_fingerprint_ridges.glsl) | [NIST friction-ridge feature guidance](https://nvlpubs.nist.gov/nistpubs/specialpublications/nist.sp.1151.pdf) |
+| [Rain-cleaned tracks through dust](wear/lib/09_rain_cleaned_tracks_through_dust.glsl) | [Rolling-drop dust-removal experiments](https://pmc.ncbi.nlm.nih.gov/articles/PMC9060284/) |
+| [Soot spreading above a vent](wear/lib/10_soot_spreading_above_a_vent.glsl) | [Building Science Corporation, *Up in Smoke*](https://buildingscience.com/sites/default/files/document/bsi-114_up_in_smoke_c.pdf) |
+| [Lint trapped along a seam](wear/lib/11_lint_trapped_along_a_seam.glsl) | [CottonWorks, *Understanding and Overcoming Pilling*](https://cottonworks.com/wp-content/uploads/2021/08/Fabric-Defects-101-Understanding-Overcoming-Pilling.pdf) |
+| [Rust spread](wear/lib/12_rust_spread.glsl) | [Canadian Conservation Institute, *Caring for metal objects*](https://www.canada.ca/en/conservation-institute/services/preventive-conservation/guidelines/metal-objects.html) |
+| [Lichen growth](wear/lib/13_lichen_growth.glsl) | [New Zealand Plant Conservation Network field photographs and species account](https://www.nzpcn.org.nz/site/assets/files/0/57/703/rhizocarpon-geographicum-subsp-geographicum.pdf) |
+| [Melting](wear/lib/14_melting.glsl) | [Oregon State University’s ice experiments](https://news.oregonstate.edu/news/bursting-air-bubbles-may-play-key-role-how-glacier-ice-melts-oregon-state-research-suggests) |
+| [Charring front](wear/lib/15_charring_front.glsl) | [USDA Forest Products Laboratory, chapter 5](https://www.fpl.fs.usda.gov/documnts/fplgtr/fpl_gtr299.pdf) |
+| [Water staining](wear/lib/16_water_staining.glsl) | [Hillingdon’s damp fact sheet](https://www.hillingdon.gov.uk/media/11849/Mould-and-moisture-factfile/pdf/1214265_Condensation_and_damp_leaflet_WEB.pdf) |
+
+### Liquid behavior and water surfaces
+
+| Study | Visual and technical references |
+| --- | --- |
+| [Impact splash crown](liquids/lib/01_impact_splash_crown.glsl) | [APS Gallery of Fluid Motion, *Anatomy of a Crown Splash*](https://assets.gfm.aps.org/64ff2e12199e4c1bbe72580c/poster/original/GFM_2023.pdf) |
+| [Expanding capillary-wave packet](liquids/lib/02_expanding_capillary_wave_packet.glsl) | [Bacot et al., water-bath experiment](https://blog.espci.fr/aeddi/files/2014/06/1510.01277.pdf) |
+| [Coalescing droplet neck](liquids/lib/03_coalescing_droplet_neck.glsl) | [Hernández-Sánchez et al., side-view experiments](https://ris.utwente.nl/ws/files/6663069/PRL109_2012_e184502.pdf) |
+| [Rivulet splitting around an obstacle](liquids/lib/04_rivulet_splitting_around_an_obstacle.glsl) | [Daerr’s wetting experiments](https://labo.msc.u-paris.fr/~daerr/research/wetting.html) |
+| [Pinned drop slipping down a surface](liquids/lib/05_pinned_drop_slipping_down_a_surface.glsl) | [Daerr’s drop and leaf photographs](https://labo.msc.u-paris.fr/~daerr/research/wetting.html) · [Sliding-drop measurements](https://www.cambridge.org/core/journals/journal-of-fluid-mechanics/article/abs/shape-and-motion-of-drops-sliding-down-an-inclined-plane/7AEF7AF42BC3311BB42A193FE6F44FE5) |
+| [Capillary bridge between solids](liquids/lib/06_capillary_bridge_between_solids.glsl) | [Boston University Fluid Lab, figure 1](https://www.bu.edu/fluidlab/files/2016/01/Asymmetric-capillary-bridges-between-contacting-spheres.pdf) |
+| [Kelvin ship wake behind a moving point](liquids/lib/07_kelvin_ship_wake_behind_a_moving_point.glsl) | [NUS Centre for Remote Imaging](https://crisp.nus.edu.sg/~research/shipwakes/shipwakes.htm) |
+| [Shoreline swash and retreat](liquids/lib/08_shoreline_swash_and_retreat.glsl) | [USGS Sand Key CoastCam](https://www.usgs.gov/data/usgs-coastcam-sand-key-florida-timestack-imagery-and-coordinate-data) |
+| [Circular hydraulic jump](liquids/lib/09_circular_hydraulic_jump.glsl) | [APS hydraulic-jump experiment](https://engage.aps.org/dfd/resources/virtual-pressroom/2010-pressroom/2010-image-gallery/image-descriptions-2010) |
+| [Liquid sheet breaking into ligaments](liquids/lib/10_liquid_sheet_breaking_into_ligaments.glsl) | [APS impinging-jet imagery](https://engage.aps.org/dfd/resources/virtual-pressroom/2014-pressroom/2014-image-gallery/image-descriptions-2014) · [NASA impingement diagram](https://ntrs.nasa.gov/api/citations/19950017225/downloads/19950017225.pdf) |
+| [Draining vortex funnel](liquids/lib/11_draining_vortex_funnel.glsl) | [DTU vortex experiments](https://physics.dtu.dk/research/sections/fluids/research-groups/complex-motion-in-fluids/research/instabilities) |
+| [Deep-water swell](liquids/lib/12_deep_water_swell.glsl) | [Woods Hole Oceanographic Institution](https://www.whoi.edu/ocean-learning-hub/ocean-facts/what-causes-ocean-waves/) |
+| [Shore break](liquids/lib/13_shore_break.glsl) | [Duncan’s breaker profiles](https://gfm.aps.org/meetings/dfd-2023/6511c170199e4c13335f635a) · [Plunging-breaker sequence](https://www.cambridge.org/core/journals/journal-of-fluid-mechanics/article/plunging-breakers-part-2-droplet-generation/81DF5A0E35A738127B5F4FB7413F126C) |
+| [Rain rings on a pond](liquids/lib/14_rain_rings_on_a_pond.glsl) | [Liu et al., figures 5–6](https://agupubs.onlinelibrary.wiley.com/doi/full/10.1002/2015JC010975) |
+| [River riffle over cobbles](liquids/lib/15_river_riffle_over_cobbles.glsl) | [River Habitat Survey field manual, section C](https://www.riverhabitatsurvey.org/RHSfiles/RHSmanual/SectionCRifflesPoolsPointBars.html) |
+
+### Snow and ice formations
+
+| Study | Visual and technical references |
+| --- | --- |
+| [Ribbed icicle growth](ice/lib/01_ribbed_icicle_growth.glsl) | [Chen and Morris, figure 1](https://www.physics.utoronto.ca/nonlinear/preprints/CM13.pdf) · [University of Toronto Icicle Atlas](https://www.physics.utoronto.ca/Icicle_Atlas/) |
+| [Windward rime accretion](ice/lib/02_windward_rime_accretion.glsl) | [Podolskiy et al., figure 1](https://doi.org/10.1029/2011JD017042) |
+| [Clear glaze around a wire](ice/lib/03_clear_glaze_around_a_wire.glsl) | [NASA, figure 8](https://ntrs.nasa.gov/api/citations/19840012422/downloads/19840012422.pdf) |
+| [Needle ice lifting soil](ice/lib/04_needle_ice_lifting_soil.glsl) | [HopsonRoad, original field photograph](https://commons.wikimedia.org/wiki/File:Anatomy_of_a_Frost_Heave-Numbered.jpg) |
+| [Buried ice lenses](ice/lib/05_buried_ice_lenses.glsl) | [Rempel, Wettlaufer and Worster, figure 2](https://pages.uoregon.edu/rempel/jfm04re.pdf) |
+| [Pancake ice with raised rims](ice/lib/06_pancake_ice_with_raised_rims.glsl) | [Mario Hoppmann, EGU Imaggeo](https://imaggeo.egu.eu/view/3991/) |
+| [Snowmelt sun cups](ice/lib/07_snowmelt_sun_cups.glsl) | [Betterton, figure 2 and discussion of surface dirt](https://arxiv.org/abs/physics/0007099) |
+| [Penitente spikes](ice/lib/08_penitente_spikes.glsl) | [Babak Tafreshi, ESO](https://www.hq.eso.org/public/images/uhd_01_aec_166/) |
+| [Refrozen granular crust](ice/lib/09_refrozen_granular_crust.glsl) | [Avalanche.org melt-freeze crust field examples](https://avalanche.org/avalanche-encyclopedia/snowpack/snow-metamorphism/melt-freeze-processes/melt-freeze-crust/) |
+| [Compressed footprint with displaced snow](ice/lib/10_compressed_footprint_with_displaced_snow.glsl) | [Floyer and Jamieson’s snow penetration experiments](https://arc.lib.montana.edu/snow-science/objects/issw-2006-555-561.pdf) |
+| [Meltwater channels incised into ice](ice/lib/11_meltwater_channels_incised_into_ice.glsl) | [Gleason et al.’s Greenland field measurements](https://pubs.usgs.gov/publication/70170667) |
+
+### Plant structures
+
+| Study | Visual and technical references |
+| --- | --- |
+| [Bark lenticels](plants/lib/01_bark_lenticels.glsl) | [University of Florida IFAS field guide](https://ask.ifas.ufl.edu/publication/FR296/pdf) |
+| [Overlapping bud scales](plants/lib/02_overlapping_bud_scales.glsl) | [Virginia Tech horsechestnut field sheet](https://web.uri.edu/wp-content/uploads/sites/2078/Aesculus-hippocastanum.pdf) |
+| [Pine cone opening with scale angle](plants/lib/03_pine_cone_opening_with_scale_angle.glsl) | [Eger et al., especially Figure 1](https://advanced.onlinelibrary.wiley.com/doi/10.1002/advs.202200458) |
+| [Tendril coiling around a support](plants/lib/04_tendril_coiling_around_a_support.glsl) | [Harvard’s cucumber tendril observations](https://seas.harvard.edu/news/uncoiling-cucumbers-enigma) |
+| [Buttress-root flare](plants/lib/05_buttress_root_flare.glsl) | [rainforest buttress loading experiments](https://www.cambridge.org/core/books/abs/wind-and-trees/development-of-buttresses-in-rainforest-trees-the-influence-of-mechanical-stress/50E17983E112D32506417F67776CC4F1) |
+| [Hanging aerial roots](plants/lib/06_hanging_aerial_roots.glsl) | [CMC Vellore’s photographed banyan](https://www.cmch-vellore.edu/wp-content/uploads/2023/11/Banyan.pdf) |
+| [Recurved stem prickles](plants/lib/07_recurved_stem_prickles.glsl) | [the Rosa arvensis mechanical and morphological study](https://pmc.ncbi.nlm.nih.gov/articles/PMC4667892/) |
+| [Winged samara seed](plants/lib/08_winged_samara_seed.glsl) | [Arnold Arboretum specimen](https://arboretum.harvard.edu/stories/samaras-in-the-sun/) · [Maple drawing](https://lmpublicsearch.lm.doe.gov/lmsites/112377.pdf) |
+| [Packed pomegranate arils](plants/lib/09_packed_pomegranate_arils.glsl) | [UPOV cross-section photographs, attributes 25 and 29](https://www.upov.int/edocs/mdocs/upov/en/tc_edc_jan13/tg_pgran_proj_4.pdf) |
+| [Seed pod splitting along a seam](plants/lib/10_seed_pod_splitting_along_a_seam.glsl) | [Colorado State University fruit key](https://cmg.extension.colostate.edu/wp-content/uploads/sites/59/2020/01/GN-170-Identifying-Trees-and-Shrubs.pdf) |
+| [Sunflower seed-head packing](plants/lib/11_sunflower_seed_head_packing.glsl) | [Saint John’s University flower dissection](https://faculty.csbsju.edu/SSAUPE/biol308/Lecture/flower_lab.htm) |
+| [Birch bark](plants/lib/12_birch_bark.glsl) | [WSU Extension bark photographs](https://s3.wp.wsu.edu/uploads/sites/2073/2020/09/Learn-to-Identify-Trees-by-Their-Bark.pdf) |
+| [Pine bark plates](plants/lib/13_pine_bark_plates.glsl) | [WSU Extension bark identification](https://s3.wp.wsu.edu/uploads/sites/2073/2020/09/Learn-to-Identify-Trees-by-Their-Bark.pdf) |
+| [Rose petals](plants/lib/14_rose_petals.glsl) | [Rose petal mechanics](https://pubmed.ncbi.nlm.nih.gov/40310914/) · [Petal reflectance microscopy](https://pubmed.ncbi.nlm.nih.gov/25912473/) |
+| [Strawberry](plants/lib/15_strawberry.glsl) | [Cal Poly Strawberry Center specimen](https://strawberry.calpoly.edu/news/test-your-strawberry-anatomy-skills-part-2) |
+
+### Animal surface structures
+
+| Study | Visual and technical references |
+| --- | --- |
+| [Human iris fibres responding to pupil dilation](animal/lib/01_human_iris_fibres_responding_to_pupil_dilation.glsl) | [AAO Color Atlas of Gonioscopy, iris anatomy and slit-lamp photograph](https://www.aao.org/Assets/9f280c06-1725-428e-a633-8417000b112d/636451561934030000/gonioscopy-2008-01p001-114-final-pdf) |
+| [Compound-eye facets](animal/lib/02_compound_eye_facets.glsl) | [AFM study of Drosophila corneal surfaces](https://pmc.ncbi.nlm.nih.gov/articles/PMC3141020/) · [Fly anatomy atlas](https://academic.oup.com/genetics/article/228/2/iyae129/7750380) |

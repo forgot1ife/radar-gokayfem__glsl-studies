@@ -1,68 +1,111 @@
 #version 300 es
-// A clear liquid neck between two lapped steel contact pads.
-// Set uResolution to the framebuffer size. Optional uTime is elapsed seconds.
+// A pendular water bridge between two glazed ceramic beads.
+// uResolution: framebuffer dimensions in pixels. Optional uTime: seconds (default 0).
 precision highp float;
 uniform vec2 uResolution;
 uniform float uTime;
 out vec4 fragColor;
-vec2 viewPlane() {
+const float PI=3.14159265;
+vec2 frame() {
     return (2.*gl_FragCoord.xy-uResolution)/min(uResolution.x,uResolution.y);
 }
 
 float hash(vec2 p) {
-    vec3 h = fract(p.xyx * vec3(.1031,.1030,.0973));
-    h += dot(h,h.yzx+33.33);
-    return fract((h.x+h.y)*h.z);
+    vec3 q=fract(p.xyx*vec3(.1031,.1030,.0973));
+    q+=dot(q,q.yzx+33.33);
+    return fract((q.x+q.y)*q.z);
 }
 float noise2(vec2 p) {
-    vec2 i=floor(p), f=fract(p);
+    vec2 i=floor(p),f=fract(p);
     f=f*f*(3.-2.*f);
     return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),
                mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);
 }
+float terrain(vec2 p) {
+    mat2 m=mat2(1.62,1.19,-1.19,1.62);
+    return .54*noise2(p)+.27*noise2(m*p+7.1)+.13*noise2(m*m*p+19.)+
+           .06*noise2(m*m*m*p-8.3);
+}
 
-float radiusAt(float y,float gap) {
-    return .205+.078*(cosh(1.7*y/gap)-1.);
+vec3 studio(vec3 d) {
+    vec3 c=mix(vec3(.055,.093,.102),vec3(.48,.61,.62),smoothstep(-.76,.87,d.y));
+    float panel=smoothstep(-.8,-.76,d.x)*(1.-smoothstep(-.33,-.28,d.x))
+               *smoothstep(-.1,-.04,d.y)*(1.-smoothstep(.88,.93,d.y));
+    float strip=exp(-20.*abs(d.x-.68-.13*d.y))*smoothstep(-.55,.20,d.y);
+    return c+vec3(1.,.94,.79)*panel+vec3(.65,.81,.91)*strip;
 }
-vec3 studio(vec2 p) {
-    return .038*exp(-11.*abs(p.x+.28*p.y-.28))+mix(vec3(.085,.14,.19),vec3(.60,.70,.72),
-               .17+.47*smoothstep(-1.4,1.2,p.y)+.29*exp(-3.*abs(p.x+.53)));
+
+const float ballRadius=.70;
+vec3 background(vec2 p) {
+    float glow=exp(-1.8*dot(p-vec2(-.43,.15),p-vec2(-.43,.15)));
+    float bands=.17*exp(-5.*abs(p.x-.40*p.y-.37))+.13*exp(-7.*abs(p.x+.60));
+    return mix(vec3(.16,.13,.12),vec3(.59,.47,.31),.22+.55*glow+bands);
 }
-vec3 pad(vec2 p,float gap,float direction,vec3 bg) {
-    vec2 q=vec2(p.x,direction*p.y-gap);
-    float rim=sqrt(max(0.,1.-pow(clamp(abs(q.x)/.80,0.,1.),2.)));
-    float d=max(abs(q.x)-.80,max(-q.y-.082*rim,q.y-.29-.082*rim));
-    float front=smoothstep(-.082*rim,.082*rim+.0001,q.y);
-    float turn=rim;
-    float metal=.22+.34*turn+.28*exp(-13.*abs(q.x+.40))-.16*exp(-9.*abs(q.x-.29));
-    vec3 side=vec3(.75,.84,.86)*metal;
-    side+=.027*(noise2(vec2(q.x*6.,q.y*430.))-.5);
-    vec3 face=mix(vec3(.35,.42,.46),vec3(.63,.70,.69),.5+.5*q.x);
-    vec3 col=mix(face,side,front);
-    float aa=max(fwidth(d),.001);
-    col+=.21*exp(-abs(q.y-.082*rim)/max(.003,aa));
-    return mix(bg,col,1.-smoothstep(-aa,aa,d));
+vec3 porcelain(vec3 n,vec3 view,float seed,float wet) {
+    float grain=.54+.37*(terrain(n.xy*20.+seed)-.5);
+    vec3 base=mix(vec3(.70,.67,.56),vec3(.91,.87,.72),grain);
+    float dust=smoothstep(.77,.92,noise2(n.xy*161.+seed));
+    base*=1.-.14*dust;
+    vec3 light=normalize(vec3(-.48,.64,.60));
+    float diffuse=.48+.53*max(dot(n,light),0.)+.08*n.y;
+    vec3 refl=reflect(-view,n);
+    return base*diffuse*(1.-.15*wet)+studio(refl)*(.055+.15*wet)+
+           vec3(.55,.52,.41)*pow(max(dot(refl,light),0.),52.);
+}
+float ballHit(vec3 ro,vec3 rd,vec3 center) {
+    vec3 q=ro-center;
+    float b=dot(rd,q), h=b*b-dot(q,q)+ballRadius*ballRadius;
+    if(h<=0.) return 100.;
+    float root=sqrt(h);
+    if(-b-root>.0001) return -b-root;
+    return -b+root>.0001?-b+root:100.;
+}
+float neckRadius(float y,float gap) {
+    // An even meridian with a finite waist; the wetted contact radius broadens
+    // until the interface enters the two sphere surfaces.
+    float waist=.146+.26*(.18-gap);
+    float s=abs(y)/(.17+gap);
+    return waist+.20*s*s+.027*s*s*s*s;
+}
+vec3 render(vec2 p) {
+    float t=uTime+2.41;
+    float gap=.12+.048*sin(.90*t);
+    vec3 top=vec3(0.,ballRadius+gap,0.),bottom=-top;
+    vec3 ro=vec3(p,2.4), rd=vec3(0.,0.,-1.);
+    float a=ballHit(ro,rd,top),b=ballHit(ro,rd,bottom);
+    float solid=min(a,b); vec3 col=background(p);
+    if(solid<10.) {
+        vec3 n=normalize(ro+solid*rd-(a<b?top:bottom));
+        float wet=1.-smoothstep(.24,.45,abs(p.y));
+        col=porcelain(n,-rd,a<b?12.:5.,wet);
+        col*=.94+.06*smoothstep(.01,.4,abs(p.y)-gap);
+    }
+    float r=neckRadius(p.y,gap);
+    float z=sqrt(max(0.,r*r-p.x*p.x));
+    if(abs(p.y)<gap+.125 && abs(p.x)<r && ro.z-z<solid) {
+        float slope=(neckRadius(p.y+.001,gap)-neckRadius(p.y-.001,gap))/.002;
+        vec3 n=normalize(vec3(p.x,-r*slope,z));
+        vec3 point=vec3(p,z),ray=refract(rd,n,1./1.333);
+        float t1=ballHit(point+.001*ray,ray,top),t2=ballHit(point+.001*ray,ray,bottom);
+        float travel=min(t1,t2);
+        vec3 through=background(p+ray.xy*1.55);
+        if(travel<2.) {
+            vec3 hit=point+ray*(travel+.001);
+            vec3 ballNormal=normalize(hit-(t1<t2?top:bottom));
+            float grazing=smoothstep(0.,.63,abs(dot(ballNormal,ray)));
+            through=mix(through,porcelain(ballNormal,-ray,2.,1.),grazing);
+        }
+        float thick=2.*z;
+        through*=exp(-vec3(3.4,.67,.46)*thick);
+        vec3 reflection=studio(reflect(rd,n));
+        float fres=.036+.86*pow(1.-max(0.,n.z),4.);
+        float strip=exp(-13.*abs(reflect(rd,n).x-.62));
+        col=mix(through,reflection,fres)+.09*reflection+vec3(.30,.40,.37)*strip;
+    }
+    return col;
 }
 void main() {
-    vec2 p=viewPlane(); float t=uTime+2.26;
-    float gap=.36+.045*sin(.85*t);
-    vec3 col=pad(p,gap,-1.,studio(p));
-    float r=radiusAt(clamp(p.y,-gap,gap),gap);
-    float front=sqrt(max(0.,1.-pow(clamp(abs(p.x)/r,0.,1.),2.)));
-    float slope=.078*1.7/gap*sinh(1.7*clamp(p.y/gap,-1.,1.));
-    vec3 n=normalize(vec3(p.x/r,-slope,front));
-    vec3 refl=reflect(vec3(0.,0.,-1.),n);
-    float strip=exp(-8.*abs(refl.x+.64))*smoothstep(-.2,.4,refl.z);
-    float fres=.035+.87*pow(1.-max(n.z,0.),3.);
-    vec2 back=vec2(-p.x*1.8,p.y*1.3)-n.xy*.16;
-    vec3 glass=studio(back)*vec3(.81,1.,.97);
-    float reflectedPad=smoothstep(gap-.065,gap+.025,abs(back.y));
-    glass=mix(glass,vec3(.17,.25,.28)+.12*exp(-7.*abs(back.x)),.76*reflectedPad);
-    glass+=vec3(.29,.37,.38)*exp(-18.*abs(refl.x-.86))*(.6+.4*cos(p.y*3.));
-    glass=mix(glass,studio(refl.xy*1.8),fres)+vec3(.81,.92,.99)*strip;
-    float d=max(abs(p.x)-r,max(-gap-.029*front-p.y,p.y-gap-.029*front));
-    float aa=max(.001,fwidth(d));
-    col=mix(col,glass,1.-smoothstep(-aa,aa,d));
-    col=pad(p,gap,1.,col);
+    vec2 p=mat2(.985,.174,-.174,.985)*frame()*.76; vec2 dx=vec2(.64/min(uResolution.x,uResolution.y),0.);
+    vec3 col=(render(p-dx-dx.yx)+render(p+dx-dx.yx)+render(p-dx+dx.yx)+render(p+dx+dx.yx))*.25;
     fragColor=vec4(col,1.);
 }

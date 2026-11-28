@@ -1,75 +1,143 @@
 #version 300 es
-// Two sessile droplets draw together on a brushed copper surface.
-// uResolution: framebuffer size in pixels. Optional uTime: elapsed seconds (zero shows mid-process).
+// Coalescing sessile droplets on a brushed, ruled copper-alloy surface.
+// uResolution in framebuffer pixels. Optional uTime in seconds; zero shows an intermediate stage.
 precision highp float;
 uniform vec2 uResolution;
 uniform float uTime;
 out vec4 fragColor;
 
-float hash(vec2 p) {
-    vec3 q = fract(vec3(p.xyx) * vec3(.1031,.11369,.13787));
-    q += dot(q,q.yzx+19.19);
-    return fract((q.x+q.y)*q.z);
+float hash(vec2 v) {
+    vec3 p=fract(v.xyx*vec3(.1031,.1030,.0973));
+    p+=dot(p,p.yzx+33.33);
+    return fract((p.x+p.y)*p.z);
 }
+
 float noise2(vec2 p) {
     vec2 i=floor(p), f=fract(p);
     f=f*f*(3.0-2.0*f);
     return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),
                mix(hash(i+vec2(0,1)),hash(i+1.0),f.x),f.y);
 }
-float grain(vec2 p) {
-    return .56*noise2(p)+.28*noise2(p*2.07+12.1)+.16*noise2(p*4.13-8.7);
+
+float fbm(vec2 p) {
+    mat2 octave=mat2(1.73,1.12,-1.12,1.73);
+    float value=0.0, weight=.53;
+    for(int i=0;i<4;i++){
+        value+=weight*noise2(p); p=octave*p+vec2(9.4,17.1); weight*=.50;
+    }
+    return value;
 }
 
-float coverage(float distanceToEdge) {
-    float w=max(fwidth(distanceToEdge),.00001);
-    return 1.0-smoothstep(-.5*w,.5*w,distanceToEdge);
-}
-float box(vec2 p,vec2 halfSize,float radius) {
-    vec2 d=abs(p)-halfSize+radius;
-    return length(max(d,0.0))+min(max(d.x,d.y),0.0)-radius;
+float gauss(float v) { return exp(-v*v); }
+
+float pixel() { return 2.0/min(uResolution.x,uResolution.y); }
+
+vec2 screen() { return (gl_FragCoord.xy-.5*uResolution)*pixel(); }
+
+float inside(float d) { return 1.0-smoothstep(-.65*pixel(),.65*pixel(),d); }
+
+vec3 studio(vec3 r) {
+    // Softboxes, a dark flag and a warm bounce card seen in specular reflection.
+    vec3 c=mix(vec3(.067,.083,.096),vec3(.44,.57,.67),smoothstep(-.5,.85,r.y));
+    float left=dot(r,normalize(vec3(-.64,.72,.23)));
+    float back=dot(r,normalize(vec3(.41,.43,-.80)));
+    c+=vec3(.94,1.02,1.06)*smoothstep(.82,.90,left);
+    c+=vec3(1.01,.79,.51)*smoothstep(.92,.975,back);
+    c*=1.0-.66*smoothstep(.89,.97,dot(r,normalize(vec3(.89,.24,.30))));
+    return c;
 }
 
-float dropField(vec2 q,float stage) {
-    // Smooth union of spherical-cap footprints gives a saddle in the bridge.
-    float left=.36-length(q-vec2(-.359,.025));
-    float right=.292-length(q-vec2(.304,-.022));
-    float blend=.070+.51*stage;
-    float t=clamp(.5+.5*(left-right)/blend,0.0,1.0);
-    return mix(right,left,t)+blend*t*(1.0-t);
-}
-float dropHeight(vec2 q,float stage) {
-    float d=max(dropField(q,stage),0.0);
-    float radius=mix(.292,.36,smoothstep(-.10,.25,-q.x));
-    return .83*sqrt(max(d*(2.0*radius-d),0.0));
+vec3 cameraRay(vec2 uv,vec3 eye,vec3 target,float scale) {
+    vec3 f=normalize(target-eye), right=normalize(cross(f,vec3(0,1,0)));
+    return normalize(f+scale*(right*uv.x+cross(right,f)*uv.y));
 }
 
+vec4 finish(vec3 color) {
+    return vec4(clamp(color,0.0,1.0),1.0);
+}
+
+float liquid(vec3 p,float stage) {
+    // Two unequal spherical caps approach. The growing bridge first widens at
+    // the contact line and then rises between their upper surfaces.
+    vec3 a=vec3(-.378+.23*stage,-.098+.095*stage,.027);
+    vec3 b=vec3(.373-.26*stage,-.083+.084*stage,-.022);
+    float dA=length(p-a)-(.429-.007*stage);
+    float dB=length(p-b)-(.347+.015*stage);
+    float blend=.047+.275*stage;
+    float t=clamp(.5+.5*(dB-dA)/blend,0.0,1.0);
+    return mix(dB,dA,t)-blend*t*(1.0-t);
+}
+vec3 waterNormal(vec3 p,float stage) {
+    vec2 e=vec2(.00065,0);
+    return normalize(vec3(liquid(p+e.xyy,stage)-liquid(p-e.xyy,stage),
+                          liquid(p+e.yxy,stage)-liquid(p-e.yxy,stage),
+                          liquid(p+e.yyx,stage)-liquid(p-e.yyx,stage)));
+}
+vec3 plate(vec2 p,float stage) {
+    float milling=fbm(p*vec2(4.1,103.0)), patina=fbm(p*4.2);
+    vec3 col=mix(vec3(.385,.262,.191),vec3(.685,.508,.364),.18+.45*milling+.35*patina);
+    // Etched major/minor divisions supply scale and a feature to refract.
+    float mark=floor(p.x/.148+.50);
+    float tick=abs(p.x-.148*mark);
+    float height=(mod(mark,5.0)<.1)?.228:.112;
+    float line=max(tick-.0027,abs(p.y+.042-height*.5)-height*.5);
+    float rule=abs(p.y+.042)-.0026;
+    float engraving=min(line,rule);
+    col*=1.0-.57*inside(engraving);
+    col+=vec3(.065,.053,.037)*exp(-abs(engraving-.004)*290.0);
+    float footprint=liquid(vec3(p.x,.0,p.y),stage);
+    float shadow=liquid(vec3(p.x-.042,0,p.y+.028),stage);
+    col*=1.0-.16*exp(-abs(shadow)*12.0)-.36*exp(-abs(footprint)*63.0);
+    float contactLight=gauss((footprint-.018)/.010)*smoothstep(-.20,.48,p.x+.69*p.y);
+    col+=vec3(.18,.146,.092)*contactLight;
+    return col;
+}
+vec3 renderDrop(vec2 uv,float stage) {
+    vec3 eye=vec3(.32,1.30,3.22);
+    vec3 ray=cameraRay(uv,eye,vec3(-.035,.16,0),.274);
+    float floorT=-eye.y/min(ray.y,-.01);
+    vec3 floorP=eye+ray*floorT;
+    float t=max(0.0,length(eye)-1.04);
+    for(int i=0;i<68;i++){
+        float d=liquid(eye+ray*t,stage);
+        if(d<.0005 || t>=floorT) break;
+        t+=max(d*.90,.0004);
+    }
+    vec3 at=eye+t*ray;
+    if(t>=floorT || liquid(at,stage)>.0010) return plate(floorP.xz,stage);
+    vec3 n=waterNormal(at,stage);
+    vec3 rr=refract(ray,n,1.0/1.333);
+    vec3 substrate=at+rr*(-at.y/min(rr.y,-.001));
+    float path=length(substrate-at);
+    vec3 seen=plate(substrate.xz,stage)*exp(-vec3(.33,.16,.09)*path);
+    // At the far contact edge the refracted ray can leave the second interface.
+    if(liquid(substrate,stage)>.0){
+        float tr=.004;
+        for(int j=0;j<48;j++){
+            float depth=-liquid(at+tr*rr,stage);
+            if(depth<.0005 || tr>=path) break;
+            tr+=max(.001,depth*.90);
+        }
+        vec3 exitP=at+tr*rr, outN=waterNormal(exitP,stage);
+        vec3 away=refract(rr,-outN,1.333);
+        if(dot(away,away)<.01) away=reflect(rr,-outN);
+        if(away.y<-.018)
+            seen=plate((exitP+away*(-exitP.y/away.y)).xz,stage)*.91;
+        else seen=studio(away)*.85;
+    }
+    float f=.023+.95*pow(1.0-max(dot(-ray,n),0.0),4.8);
+    vec3 reflection=studio(reflect(ray,n));
+    vec3 reflectDir=reflect(ray,n);
+    float strip=gauss((reflectDir.x+.33*reflectDir.z+.29)/.125)*smoothstep(.41,.64,reflectDir.y);
+    float warm=gauss((reflectDir.x-.52*reflectDir.z-.63)/.17)*smoothstep(.03,.48,reflectDir.y);
+    vec3 body=mix(seen,reflection,f);
+    body+=vec3(.50,.56,.56)*strip+vec3(.27,.191,.114)*warm;
+    body+=vec3(.034,.046,.049)*path;
+    return body;
+}
 void main() {
-    vec2 p=(2.0*gl_FragCoord.xy-uResolution)/max(1.0,min(uResolution.x,uResolution.y));
-
-    float stage=.34+.65*(1.0-exp(-.89*max(uTime,0.0)));
-    vec2 q=vec2(p.x,p.y*1.19);
-    float h=dropHeight(q,stage);
-    float polish=grain(p*vec2(4.0,135.0));
-    vec3 metal=mix(vec3(.39,.211,.136),vec3(.74,.47,.31),.35+.4*polish+.16*sin(p.y*3.0));
-    vec3 col=metal;
-    float field=dropField(q,stage);
-    float contact=exp(-max(-dropField(q+vec2(.018,-.025),stage),0.0)*36.0);
-    col*=1.0-.31*contact;
-    float e=max(.001,1.0/min(uResolution.x,uResolution.y));
-    vec2 grad=vec2(dropHeight(q+vec2(e,0),stage)-dropHeight(q-vec2(e,0),stage),
-                   dropHeight(q+vec2(0,e),stage)-dropHeight(q-vec2(0,e),stage))/(2.0*e);
-    vec3 n=normalize(vec3(-grad,1.0));
-    vec3 ray=reflect(vec3(0,0,-1),n);
-    float fresnel=.035+.87*pow(1.0-n.z,4.0);
-    vec3 water=metal*vec3(.89,.94,.93)*(.86+.24*n.z);
-    water+=vec3(.10,.084,.045)*sin(4.1*q.x+.6)*h;
-    vec3 env=mix(vec3(.082,.099,.108),vec3(.77,.85,.86),smoothstep(.13,.87,ray.y));
-    water=mix(water,env,.17+.77*fresnel);
-    float window=box((ray.xy-vec2(-.36,.53))*vec2(1,1.4),vec2(.29,.087),.044);
-    water+=vec3(.79,.82,.79)*(1.0-smoothstep(-.026,.05,window))*smoothstep(-.20,.26,ray.z);
-    water+=vec3(.17,.19,.18)*exp(-pow(abs(ray.x+.62*ray.y-.80)/.064,2.0));
-    col=mix(col,water,coverage(-field));
-
-    fragColor=vec4(clamp(col,0.0,1.0),1.0);
+    float stage=.13+.87*(1.0-exp(-.42*max(0.0,uTime)));
+    vec2 p=screen();
+    vec3 c=.5*(renderDrop(p+vec2(.24,-.20)*pixel(),stage)+renderDrop(p-vec2(.24,-.20)*pixel(),stage));
+    fragColor=finish(c);
 }

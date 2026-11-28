@@ -565,6 +565,8 @@ Set `uTime` to elapsed seconds to see the splash crown develop, the Kelvin wake 
 
 ## Snow and ice formations
 
+The footprint shader accepts `uPressure` from −1 (untouched snow) to +1 (full compression). Zero shows a partly compressed print.
+
 <table>
   <tr>
     <td><a href="ice/lib/01_ribbed_icicle_growth.glsl"><img src="previews/ice/01_ribbed_icicle_growth.jpg" alt="Ribbed icicle growth render" width="300"><br>Ribbed icicle growth</a></td>
@@ -649,3 +651,5 @@ These references illustrate features visible in the new studies.
 | Windward rime and clear glaze | The World Meteorological Organization distinguishes rime, clear ice and glaze by the properties of the deposit. [International Cloud Atlas, Icing](https://cloudatlas.wmo.int/en/icing.html) |
 | Pine cone opening | Étienne Reyssat and L. Mahadevan measure how a cone scale bends as it dries and wets. [Hygromorphs](https://pmc.ncbi.nlm.nih.gov/articles/PMC2838359/) |
 | Compound-eye facets | Microscopy shows the packing of individual corneal lenses across the fruit fly eye. [Analysis of the corneal surface of Drosophila](https://pmc.ncbi.nlm.nih.gov/articles/PMC3141020/) |
+
+For sources on individual mechanical parts, joinery, textiles, wear, water, ice, plant and animal studies, see the [study reference index](credit.md#study-reference-index).

@@ -1,51 +1,84 @@
 #version 300 es
-// A paired maple samara. Only uResolution is required.
+// Paired Amur maple fruit under transmitted light. uResolution only.
 precision highp float;
 uniform vec2 uResolution;
 out vec4 fragColor;
-float cover(float d){return 1.0-smoothstep(-fwidth(d),fwidth(d)+0.00001,d);}
+
+float pixel(){ return 2.0 / min(uResolution.x, uResolution.y); }
+vec2 screen(){ return (gl_FragCoord.xy - 0.5*uResolution)*pixel(); }
+float sat(float x){ return clamp(x,0.0,1.0); }
+float hash(vec2 p){
+    vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
+    q+=dot(q,q.yzx+33.33);
+    return fract((q.x+q.y)*q.z);
+}
 float noise2(vec2 p){
     vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
-    vec4 n=fract(sin(dot(i,vec2(27.1,113.))+vec4(0,27.1,113.,140.1))*4375.12);
-    return mix(mix(n.x,n.y,f.x),mix(n.z,n.w,f.x),f.y);
+    return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),
+               mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);
+}
+float fbm(vec2 p){
+    return .56*noise2(p)+.28*noise2(p*2.07+11.)+.16*noise2(p*4.13-5.);
+}
+float cover(float d){
+    float aa=max(.00001,min(fwidth(d),.2))*.65;
+    return 1.-smoothstep(-aa,aa,d);
+}
+mat2 turn(float a){ float c=cos(a),s=sin(a); return mat2(c,s,-s,c); }
+float segment(vec2 p,vec2 a,vec2 b){
+    vec2 v=b-a; return length(p-a-v*clamp(dot(p-a,v)/dot(v,v),0.,1.));
+}
+
+// Project each wing into its own tilted local frame. The rounded tip and
+// thin neck share a continuous outline, independent of the vein pattern.
+vec3 mericarp(vec3 back,vec2 p,float lengthWing,float tilt,float width,float seed){
+    vec2 q=turn(-tilt)*p;
+    float t=clamp(q.x/lengthWing,0.,1.);
+    float curve=.07*sin(3.14159*t)-.032*t*t;
+    float chord=width*(.97+.037*sin(17.*t+seed)+.016*sin(41.*t))*(.10+.90*smoothstep(.03,.64,t))*sqrt(max(0.,1.-pow(t,4.4)));
+    float y=q.y-curve+.020*t*t*sin(8.*t+seed);
+    float d=max(abs(y+.68*chord)-chord,max(-q.x,q.x-lengthWing));
+    float crossWing=clamp((.32*chord-y)/max(.0005,2.*chord),0.,1.);
+    // Long, oblique veins branch out of the spar and run into the free margin.
+    float v=t-.56*crossWing*(.25+.75*t)+.072*crossWing*crossWing;
+    float capillary=fbm(vec2(v*103.,crossWing*8.7)+seed);
+    float mainVein=abs(fract(v*13.+.16*sin(21.*v)+.5)-.5);
+    float vein=exp(-10.*mainVein);
+    float fork=exp(-17.*abs(fract(v*13.+.47*smoothstep(.22,.85,crossWing)+.5)-.5));
+    float mesh=fbm(vec2(v*180.,crossWing*30.)+seed);
+    float pigment=sat(.19+.50*(1.-crossWing)-.18*sin(t*4.)+.22*mesh+.13*capillary);
+    vec3 membrane=mix(vec3(.94,.73,.34),vec3(.71,.255,.115),pigment);
+    membrane=mix(membrane,vec3(.93,.79,.43),.5*smoothstep(.65,.99,t));
+    float secondary=exp(-12.*abs(fract(v*26.+.37*sin(crossWing*3.+14.*t)+.5)-.5));
+    float camber=sin(3.14159*crossWing+.75*t);
+    membrane*=.77+.26*mesh+.12*capillary+.085*camber-.09*vein-.050*secondary-.055*fork*smoothstep(.2,.65,crossWing);
+    float radial=8.7*crossWing*(.7+.25*t)+1.30*t+1.6*t*t+.14*sin(4.*crossWing+8.*t);
+    float strand=exp(-16.*abs(fract(radial+.5)-.5));
+    membrane*=1.-.21*strand*(.35+.65*capillary);
+    float spar=exp(-abs(y-.30*chord)/(.004+.008*(1.-t)));
+    membrane=mix(membrane,vec3(.49,.29,.105),spar*.78);
+    vec3 col=mix(back,membrane,cover(d)*(.83+.15*vein));
+    vec2 e=turn(.28)*(q-vec2(.055,-.027))/vec2(.163,.098);
+    float r=dot(e,e),z=sqrt(max(.0001,1.-r));
+    float grooves=fbm(vec2(e.x*4.,e.y*14.+1.1*sin(3.*e.x))+seed);
+    vec3 n=normalize(vec3(turn(tilt)*e,z));
+    vec3 nut=mix(vec3(.31,.28,.11),vec3(.68,.59,.27),grooves);
+    nut*=.50+.58*max(0.,dot(n,normalize(vec3(-.48,.66,.63))));
+    float dimple=length((e-vec2(-.18,.21))*vec2(1.4,2.2));
+    nut*=1.-.25*exp(-4.*dimple*dimple);
+    nut+=vec3(.12,.09,.037)*pow(max(n.z,0.),5.);
+    return mix(col,nut,cover(r-1.));
 }
 void main(){
-    vec2 p=(2.*gl_FragCoord.xy-uResolution)/min(uResolution.x,uResolution.y);
-    vec3 col=mix(vec3(.08,.11,.105),vec3(.19,.22,.18),exp(-dot(p,p)));
-    // Each wing fans away from its own nutlet on one side of the stalk.
-    float side=sign(p.x);
-    vec2 q=vec2(abs(p.x),p.y+.28);
-    // The leading spar is almost straight. The thin trailing lamina widens
-    // towards the tip, with a scalloped margin and a narrow basal attachment.
-    float t=(q.x-.038)/(.82+.10*side);
-    float u=clamp(t,0.,1.);
-    float leading=.055+(.53+.13*side)*u+.067*sin(3.14159*u);
-    float width=.51*pow(u,.80)*pow(max(0.,1.-u),.30)
-                *(.92+.07*sin(8.*u)+.023*sin(43.*u+side));
-    float along=(leading-q.y)/max(.003,width);
-    float d=max(max(q.y-leading,leading-width-q.y),max(-t,t-1.));
-    float grain=noise2(q*98.);
-    // Longitudinal veins diverge from the nut and curve back to the margin.
-    float phase=along*(4.+2.5*u)+2.3*u*u+.26*sin(7.*u+3.*along);
-    float vein=abs(fract(phase+.5)-.5);
-    float rib=1.-smoothstep(.015,.075+min(.22,fwidth(phase)),vein);
-    float crossVein=.5+.5*cos(75.*u+5.*along+3.*noise2(q*15.));
-    float transmission=.37+.36*u+.10*grain+.10*sin(3.1*along);
-    vec3 wing=mix(vec3(.38,.23,.09),vec3(.96,.78,.46),transmission);
-    float fork=abs(fract(phase+.5+.5*smoothstep(.36,.86,u))-.5);
-    float twig=(1.-smoothstep(.012,.050+min(.22,fwidth(phase)),fork))*smoothstep(.32,.62,u);
-    wing*=1.-.33*rib-.14*twig-.035*pow(crossVein,5.);
-    wing=mix(col,wing,.76+.17*rib+.05*grain);
-    wing=mix(wing,vec3(.49,.34,.135),.77*exp(-90.*abs(q.y-leading)));
-    wing+=vec3(.13,.10,.047)*exp(-220.*abs(q.y-leading+.009));
-    col=mix(col,wing,cover(d));
-    vec2 stalk=vec2(p.x-.024*sin((p.y+.3)*9.),p.y+.16);
-    col=mix(col,vec3(.46,.44,.18),cover(max(abs(stalk.x)-.012,abs(stalk.y)-.17)));
-    vec2 nut=q-vec2(.083,.012);
-    vec2 e=vec2((nut.x+.45*nut.y)/.11,(nut.y-.35*nut.x)/.142);
-    float r=length(e);
-    vec3 n=normalize(vec3(e,sqrt(max(.001,1.-r*r))));
-    float light=max(0.,dot(n,normalize(vec3(-.45*side,.6,.7))));
-    col=mix(col,(vec3(.29,.24,.095)+vec3(.36,.32,.12)*light)*(.86+.18*grain+.045*sin(26.*e.x+4.*e.y)),cover(r-1.));
+    vec2 p=screen(), joint=vec2(-.08,-.21);
+    float grain=fbm(p*8.);
+    vec3 paper=mix(vec3(.78,.735,.615),vec3(.94,.91,.80),.51+.28*grain-.10*dot(p,p));
+    vec2 q=p-joint;
+    paper*=1.-.20*exp(-dot((q-vec2(.07,-.135))*vec2(2.6,6.),
+                            (q-vec2(.07,-.135))*vec2(2.6,6.)));
+    float stalk=segment(q,vec2(-.024,-.014),vec2(-.108,.28));
+    paper=mix(paper,vec3(.39,.33,.16),cover(stalk-.011));
+    vec3 col=mericarp(paper,q,.89,2.64,.133,9.);
+    col=mericarp(col,q,1.08,.57,.199,1.);
     fragColor=vec4(col,1);
 }
