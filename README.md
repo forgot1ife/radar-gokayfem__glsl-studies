@@ -1,16 +1,16 @@
 # GLSL Studies
 
-454 procedural graphics studies for GLSL ES 3.00 and WebGL2. The project’s GLSL source, documentation, and rendered previews are available under the [MIT License](LICENSE).
+467 procedural graphics studies for GLSL ES 3.00 and WebGL2. The project’s GLSL source, documentation, and rendered previews are available under the [MIT License](LICENSE).
 
 | Collection | Studies | Integration |
 | --- | ---: | --- |
 | [Sculpt](#sculpt-studies) | 28 | Function modules |
 | [Materials](#material-studies) | 19 | Function modules |
 | [Fur](#fur-studies) | 10 | Standalone fragment shaders |
-| [Fibres](#fibre-rendering-and-relighting-studies) | 10 | Standalone fragment shaders |
-| [Leaves](#leaf-studies) | 10 | Standalone fragment shaders |
-| [Terrain](#procedural-terrain-studies) | 30 | Standalone fragment shaders |
-| [Volumes](#volume-studies) | 40 | Participating media, transient transport and angular optics |
+| [Fibres](#fibre-rendering-and-relighting-studies) | 11 | Standalone fragment shaders |
+| [Leaves](#leaf-studies) | 11 | Standalone fragment shaders |
+| [Terrain](#procedural-terrain-studies) | 37 | Standalone fragment shaders |
+| [Volumes](#volume-studies) | 41 | Participating media, transient transport and angular optics |
 | [Interfaces](#interface-studies) | 10 | Scene modules with camera and caustic passes |
 | [Mechanical parts](#mechanical-parts) | 11 | Standalone fragment shaders |
 | [Construction, joinery and masonry](#construction-joinery-and-masonry) | 15 | Standalone fragment shaders |
@@ -18,7 +18,7 @@
 | [Wear, deposits and ageing](#wear-deposits-and-ageing) | 16 | Standalone fragment shaders |
 | [Liquid behavior and water surfaces](#liquid-behavior-and-water-surfaces) | 15 | Standalone fragment shaders |
 | [Snow and ice formations](#snow-and-ice-formations) | 11 | Standalone fragment shaders |
-| [Plant structures](#plant-structures) | 15 | Standalone fragment shaders |
+| [Plant structures](#plant-structures) | 16 | Standalone fragment shaders |
 | [Animal surface structures](#animal-surface-structures) | 13 | Standalone fragment shaders |
 | [Minerals and crystals](#minerals-and-crystals) | 14 | Standalone fragment shaders |
 | [Paper, pigment, and print](#paper-pigment-and-print) | 11 | Standalone fragment shaders |
@@ -36,7 +36,7 @@
 | [Urban paving and architectural finishes](#urban-paving-and-architectural-finishes) | 10 | Standalone fragment shaders |
 | [Consistent-palette game VFX](#consistent-palette-game-vfx) | 10 | Standalone fragment shaders |
 | [Stylized multi-color game VFX](#stylized-multi-color-game-vfx) | 10 | Standalone fragment shaders |
-| [Realistic physically-based VFX](#realistic-physically-based-vfx) | 10 | Standalone fragment shaders |
+| [Realistic physically-based VFX](#realistic-physically-based-vfx) | 11 | Standalone fragment shaders |
 | [Choreographed animated game VFX](#choreographed-animated-game-vfx) | 10 | Standalone fragment shaders |
 
 ## Running a study
@@ -130,7 +130,7 @@ Keep existing IDs stable. Use `<collection>/lib/NN_name.glsl` and `previews/<col
 
 ## Fibre rendering and relighting studies
 
-Ten fibre architectures with analytic fibre shading and matched-camera relighting presets, each one standalone GLSL ES 3.00 fragment shader. Uniforms, reference cameras, approximations, QA record and limitations are in [fibres/README.md](fibres/README.md). For matched-camera lighting comparisons, see [fibres/review/relighting_comparison.png](fibres/review/relighting_comparison.png).
+Eleven fibre architectures with analytic fibre shading and matched-camera relighting presets, each one standalone GLSL ES 3.00 fragment shader. Uniforms, reference cameras, approximations, QA record and limitations are in [fibres/README.md](fibres/README.md). For matched-camera lighting comparisons, see [fibres/review/relighting_comparison.png](fibres/review/relighting_comparison.png).
 
 | [Milkweed seed tuft](fibres/lib/01_milkweed_seed.glsl) | [Dew on spider web](fibres/lib/02_spider_web_dew.glsl) | [Translucent silk membrane](fibres/lib/03_silk_membrane.glsl) |
 | :---: | :---: | :---: |
@@ -139,8 +139,8 @@ Ten fibre architectures with analytic fibre shading and matched-camera relightin
 | [![Torn paper edge render](previews/fibres/04_torn_paper_edge.jpg)](fibres/lib/04_torn_paper_edge.glsl) | [![Bent glass-fibre bundle render](previews/fibres/05_glass_fibre_bundle.jpg)](fibres/lib/05_glass_fibre_bundle.glsl) | [![Copper wire wool render](previews/fibres/06_copper_wire_wool.jpg)](fibres/lib/06_copper_wire_wool.glsl) |
 | **[Splayed carbon-fibre tow](fibres/lib/07_carbon_fibre_tow.glsl)** | **[Dry grass awns](fibres/lib/08_dry_grass_awns.glsl)** | **[Frayed hemp rope end](fibres/lib/09_hemp_rope_end.glsl)** |
 | [![Splayed carbon-fibre tow render](previews/fibres/07_carbon_fibre_tow.jpg)](fibres/lib/07_carbon_fibre_tow.glsl) | [![Dry grass awns render](previews/fibres/08_dry_grass_awns.jpg)](fibres/lib/08_dry_grass_awns.glsl) | [![Frayed hemp rope end render](previews/fibres/09_hemp_rope_end.jpg)](fibres/lib/09_hemp_rope_end.glsl) |
-| **[Hyphal mat](fibres/lib/10_hyphal_mat.glsl)** |  |  |
-| [![Hyphal mat render](previews/fibres/10_hyphal_mat.jpg)](fibres/lib/10_hyphal_mat.glsl) |  |  |
+| **[Hyphal mat](fibres/lib/10_hyphal_mat.glsl)** | **[Dandelion seed dispersal](fibres/lib/11_dandelion_seed_dispersal.glsl)** |  |
+| [![Hyphal mat render](previews/fibres/10_hyphal_mat.jpg)](fibres/lib/10_hyphal_mat.glsl) | [![Dandelion seed dispersal render](previews/fibres/11_dandelion_seed_dispersal.jpg)](fibres/lib/11_dandelion_seed_dispersal.glsl) |  |
 
 ## Shared wind deformation
 
@@ -156,6 +156,8 @@ The grass blade accepts the same wind-strength and time controls. Its three-gust
 
 The fern uses the grass wind controls and 15-second cycle. The central stalk carries all leaflet attachments through the bend. Each leaflet adds a smaller flex that grows toward its free end. Leave `uWindStrength` at zero for the original still frond. [Fern shader](leaves/lib/07_fern_frond.glsl)
 
+The curled leaf study demonstrates relightable order-2 spherical-harmonics transfer across a deeply folded blade: neighboring curled walls cast self-shadows across the midrib crease, exchange chlorophyll-green indirect bounce light, and transmit backlit illumination through thin mesophyll. The lamp rotates smoothly over a three-second cycle (`uTime`, hero at `1.2`). Use `uTransportMode` 0–3 (`0` transfer reconstruction, `1` direct-only, `2` indirect-only, `3` directly integrated reference), `uLightMode` 0–3, `uCamMode` 0–1, and `uOpen` 0–1, or inspect interactively in the [paired curled-leaf viewer](leaves/curled_leaf_viewer.html). [Curled leaf shader](leaves/lib/11_curled_leaf.glsl)
+
 | [Ginkgo](leaves/lib/01_ginkgo.glsl) | [Japanese maple](leaves/lib/02_japanese_maple.glsl) | [English oak](leaves/lib/03_english_oak.glsl) |
 | :---: | :---: | :---: |
 | [![Ginkgo render](previews/leaves/01_ginkgo.jpg)](leaves/lib/01_ginkgo.glsl) | [![Japanese maple render](previews/leaves/02_japanese_maple.jpg)](leaves/lib/02_japanese_maple.glsl) | [![English oak render](previews/leaves/03_english_oak.jpg)](leaves/lib/03_english_oak.glsl) |
@@ -163,12 +165,12 @@ The fern uses the grass wind controls and 15-second cycle. The central stalk car
 | [![Mature Monstera render](previews/leaves/04_monstera.jpg)](leaves/lib/04_monstera.glsl) | [![Lotus render](previews/leaves/05_lotus.jpg)](leaves/lib/05_lotus.glsl) | [![Southern magnolia render](previews/leaves/06_southern_magnolia.jpg)](leaves/lib/06_southern_magnolia.glsl) |
 | **[Fern frond](leaves/lib/07_fern_frond.glsl)** | **[Olive](leaves/lib/08_olive.glsl)** | **[Pine needle fascicle](leaves/lib/09_pine_fascicle.glsl)** |
 | [![Fern frond render](previews/leaves/07_fern_frond.jpg)](leaves/lib/07_fern_frond.glsl) | [![Olive render](previews/leaves/08_olive.jpg)](leaves/lib/08_olive.glsl) | [![Pine needle fascicle render](previews/leaves/09_pine_fascicle.jpg)](leaves/lib/09_pine_fascicle.glsl) |
-| **[Grass blade](leaves/lib/10_grass_blade.glsl)** |  |  |
-| [![Grass blade render](previews/leaves/10_grass_blade.jpg)](leaves/lib/10_grass_blade.glsl) |  |  |
+| **[Grass blade](leaves/lib/10_grass_blade.glsl)** | **[Curled leaf transfer](leaves/lib/11_curled_leaf.glsl)** |  |
+| [![Grass blade render](previews/leaves/10_grass_blade.jpg)](leaves/lib/10_grass_blade.glsl) | [![Curled leaf transfer render](previews/leaves/11_curled_leaf.jpg)](leaves/lib/11_curled_leaf.glsl) |  |
 
 ## Procedural terrain studies
 
-Thirty standalone WebGL2 fragment shaders across three series. See the [terrain guide](terrain/README.md) for controls.
+Thirty-seven standalone WebGL2 fragment shaders. See the [terrain guide](terrain/README.md) for controls.
 
 ### Series I
 
@@ -206,6 +208,26 @@ Thirty standalone WebGL2 fragment shaders across three series. See the [terrain 
 | **[Winter corniced ridge](terrain/lib/28_corniced_ridge.glsl)** | **[Winter spruce basin and frozen lake](terrain/lib/29_spruce_ice_lake.glsl)** | **[Winter sea-ice pressure ridge](terrain/lib/30_pressure_ice.glsl)** |
 | [![Winter corniced ridge](previews/terrain/28_corniced_ridge.jpg)](terrain/lib/28_corniced_ridge.glsl) | [![Winter spruce basin and frozen lake](previews/terrain/29_spruce_ice_lake.jpg)](terrain/lib/29_spruce_ice_lake.glsl) | [![Winter sea-ice pressure ridge](previews/terrain/30_pressure_ice.jpg)](terrain/lib/30_pressure_ice.glsl) |
 
+### Cutaway studies
+
+| [Tidal breach cutaway & sluice weir](terrain/lib/31_tidal_breach_cutaway.glsl) |  |  |
+| :---: | :---: | :---: |
+| [![Tidal breach cutaway and sluice weir](previews/terrain/31_tidal_breach_cutaway.jpg)](terrain/lib/31_tidal_breach_cutaway.glsl) |  |  |
+
+### Series IV — Temporal and LOD reference studies
+
+| [Backlit upland tree stand](terrain/lib/32_backlit_tree_stand.glsl) | [Wet slate and reed bank](terrain/lib/33_wet_slate_reed_bank.glsl) |  |
+| :---: | :---: | :---: |
+| [![Backlit upland tree stand](previews/terrain/32_backlit_tree_stand.jpg)](terrain/lib/32_backlit_tree_stand.glsl) | [![Wet slate and reed bank](previews/terrain/33_wet_slate_reed_bank.jpg)](terrain/lib/33_wet_slate_reed_bank.glsl) |  |
+| **[Snow ridge crossing a patch boundary](terrain/lib/34_snow_ridge_patch_boundary.glsl)** |  |  |
+| [![Snow ridge crossing a patch boundary](previews/terrain/34_snow_ridge_patch_boundary.jpg)](terrain/lib/34_snow_ridge_patch_boundary.glsl) |  |  |
+
+### Series IV — Salt-marsh topology fixtures
+
+| [Salt-marsh creek fork](terrain/lib/35_marsh_creek_fork.glsl) | [Salt-marsh blocked levee](terrain/lib/36_marsh_blocked_levee.glsl) | [Salt-marsh submerged bank](terrain/lib/37_marsh_submerged_bank.glsl) |
+| :---: | :---: | :---: |
+| [![Salt-marsh creek fork](previews/terrain/35_marsh_creek_fork.jpg)](terrain/lib/35_marsh_creek_fork.glsl) | [![Salt-marsh blocked levee](previews/terrain/36_marsh_blocked_levee.jpg)](terrain/lib/36_marsh_blocked_levee.glsl) | [![Salt-marsh submerged bank](previews/terrain/37_marsh_submerged_bank.jpg)](terrain/lib/37_marsh_submerged_bank.glsl) |
+
 ## Volume studies
 
 [Running the collection, research and validation](volumes/README.md)
@@ -237,8 +259,8 @@ Thirty standalone WebGL2 fragment shaders across three series. See the [terrain 
 | [![Fogbow to rainbow render](previews/volumes/34_fogbow_to_rainbow.jpg)](volumes/lib/34_fogbow_to_rainbow.glsl) | [![Polarized skylight render](previews/volumes/35_polarized_skylight.jpg)](volumes/lib/35_polarized_skylight.glsl) | [![Milk pencil beam render](previews/volumes/36_milk_pencil_beam.jpg)](volumes/lib/36_milk_pencil_beam.glsl) |
 | **[Marble relief](volumes/lib/37_marble_relief.glsl)** | **[Nebula pair](volumes/lib/38_nebula_pair.glsl)** | **[Zodiacal dust disk](volumes/lib/39_zodiacal_dust_disk.glsl)** |
 | [![Marble relief render](previews/volumes/37_marble_relief.jpg)](volumes/lib/37_marble_relief.glsl) | [![Nebula pair render](previews/volumes/38_nebula_pair.jpg)](volumes/lib/38_nebula_pair.glsl) | [![Zodiacal dust disk render](previews/volumes/39_zodiacal_dust_disk.jpg)](volumes/lib/39_zodiacal_dust_disk.glsl) |
-| **[Night limb airglow](volumes/lib/40_night_limb_airglow.glsl)** |  |  |
-| [![Night limb airglow render](previews/volumes/40_night_limb_airglow.jpg)](volumes/lib/40_night_limb_airglow.glsl) |  |  |
+| **[Night limb airglow](volumes/lib/40_night_limb_airglow.glsl)** | **[Sparse fog sun shaft](volumes/lib/41_sparse_fog_sun_shaft.glsl)** |  |
+| [![Night limb airglow render](previews/volumes/40_night_limb_airglow.jpg)](volumes/lib/40_night_limb_airglow.glsl) | [![Sparse fog sun shaft render](previews/volumes/41_sparse_fog_sun_shaft.jpg)](volumes/lib/41_sparse_fog_sun_shaft.glsl) |  |
 
 ## Interface studies
 
@@ -342,7 +364,7 @@ The footprint shader accepts `uPressure` from −1 (untouched snow) to +1 (full 
 
 ## Plant structures
 
-The pine cone opens as `uOpen` moves from −1 to +1. Its default value of zero shows the scales partway open.
+The pine cone opens as `uOpen` moves from −1 to +1. Its default value of zero shows the scales partway open. In the weathered hollow seed capsule, `uOpen` widens the split-shell cutaway and enables a thin-wall diagnostic slice; optional `uDiagMode` (`0`–`4`), `uGridRes` (`32`/`64`/`128`), `uNaiveStep`, and `uSubvoxelOffset` compare analytic geometry against a virtual 3D trilinear voxel-grid distance field.
 
 | [Bark lenticels](plants/lib/01_bark_lenticels.glsl) | [Overlapping bud scales](plants/lib/02_overlapping_bud_scales.glsl) | [Pine cone opening with scale angle](plants/lib/03_pine_cone_opening_with_scale_angle.glsl) |
 | :---: | :---: | :---: |
@@ -355,6 +377,10 @@ The pine cone opens as `uOpen` moves from −1 to +1. Its default value of zero 
 | [![Seed pod splitting along a seam render](previews/plants/10_seed_pod_splitting_along_a_seam.jpg)](plants/lib/10_seed_pod_splitting_along_a_seam.glsl) | [![Sunflower seed-head packing render](previews/plants/11_sunflower_seed_head_packing.jpg)](plants/lib/11_sunflower_seed_head_packing.glsl) | [![Birch bark render](previews/plants/12_birch_bark.jpg)](plants/lib/12_birch_bark.glsl) |
 | **[Pine bark plates](plants/lib/13_pine_bark_plates.glsl)** | **[Rose petals](plants/lib/14_rose_petals.glsl)** | **[Strawberry](plants/lib/15_strawberry.glsl)** |
 | [![Pine bark plates render](previews/plants/13_pine_bark_plates.jpg)](plants/lib/13_pine_bark_plates.glsl) | [![Rose petals render](previews/plants/14_rose_petals.jpg)](plants/lib/14_rose_petals.glsl) | [![Strawberry render](previews/plants/15_strawberry.jpg)](plants/lib/15_strawberry.glsl) |
+| **[Sedge tussock](plants/lib/16_sedge_tussock.glsl)** |  |  |
+| [![Sedge tussock render](previews/plants/16_sedge_tussock.jpg)](plants/lib/16_sedge_tussock.glsl) |  |  |
+| **[Weathered hollow seed capsule](plants/lib/17_weathered_hollow_seed_capsule.glsl)** |  |  |
+| [![Weathered hollow seed capsule render](previews/plants/17_weathered_hollow_seed_capsule.jpg)](plants/lib/17_weathered_hollow_seed_capsule.glsl) |  |  |
 
 ## Animal surface structures
 
@@ -575,8 +601,8 @@ In the iris study, vary `uDilation` from 0 to 1 to widen the pupil and compress 
 | [![Napalm ground fire wall render](previews/vfx_realistic/04_napalm_ground_fire_wall.jpg)](vfx_realistic/lib/04_napalm_ground_fire_wall.glsl) | [![Smoke grenade volumetric plume render](previews/vfx_realistic/05_smoke_grenade_volumetric_plume.jpg)](vfx_realistic/lib/05_smoke_grenade_volumetric_plume.glsl) | [![Thermite molten spark shower render](previews/vfx_realistic/06_thermite_molten_spark_shower.jpg)](vfx_realistic/lib/06_thermite_molten_spark_shower.glsl) |
 | **[Artillery dirt geyser impact](vfx_realistic/lib/07_artillery_dirt_geyser_impact.glsl)** | **[Underwater depth charge plume](vfx_realistic/lib/08_underwater_depth_charge_plume.glsl)** | **[Jet afterburner Mach diamonds](vfx_realistic/lib/09_jet_afterburner_mach_diamonds.glsl)** |
 | [![Artillery dirt geyser impact render](previews/vfx_realistic/07_artillery_dirt_geyser_impact.jpg)](vfx_realistic/lib/07_artillery_dirt_geyser_impact.glsl) | [![Underwater depth charge plume render](previews/vfx_realistic/08_underwater_depth_charge_plume.jpg)](vfx_realistic/lib/08_underwater_depth_charge_plume.glsl) | [![Jet afterburner Mach diamonds render](previews/vfx_realistic/09_jet_afterburner_mach_diamonds.jpg)](vfx_realistic/lib/09_jet_afterburner_mach_diamonds.glsl) |
-| **[Phosphorus airburst tendrils](vfx_realistic/lib/10_phosphorus_airburst_tendrils.glsl)** |  |  |
-| [![Phosphorus airburst tendrils render](previews/vfx_realistic/10_phosphorus_airburst_tendrils.jpg)](vfx_realistic/lib/10_phosphorus_airburst_tendrils.glsl) |  |  |
+| **[Phosphorus airburst tendrils](vfx_realistic/lib/10_phosphorus_airburst_tendrils.glsl)** | **[Bent duct smoke](vfx_realistic/lib/11_bent_duct_smoke.glsl)** |  |
+| [![Phosphorus airburst tendrils render](previews/vfx_realistic/10_phosphorus_airburst_tendrils.jpg)](vfx_realistic/lib/10_phosphorus_airburst_tendrils.glsl) | [![Bent duct smoke render](previews/vfx_realistic/11_bent_duct_smoke.jpg)](vfx_realistic/lib/11_bent_duct_smoke.glsl) |  |
 
 ## Choreographed animated game VFX
 

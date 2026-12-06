@@ -31,7 +31,7 @@ Inigo Quilez documents the signed distance to a box and its use in rounded boxes
 
 | Method | Credit | File |
 |---|---|---|
-| Value noise with analytic gradients (`noised`) | The project interpolates lattice rows and differentiates each axis. Earlier versions followed Inigo Quilez’s [value noise derivatives](https://iquilezles.org/articles/morenoise/). | [material common layer](materials/lib/00_common.glsl) and [sculpt common layer](sculpt/lib/00_common.glsl) |
+| Value noise with analytic gradients (`noised`) | The project interpolates lattice rows and differentiates each axis. Earlier versions followed Inigo Quilez’s [value noise derivatives](https://iquilezles.org/articles/morenoise/). | [material common layer](materials/lib/00_common.glsl), [sculpt common layer](sculpt/lib/00_common.glsl), and [`terrain/lib/34_snow_ridge_patch_boundary.glsl`](terrain/lib/34_snow_ridge_patch_boundary.glsl) |
 | Tapered disc sweep (`taperedDiscDistance`) | The project minimizes distance to a moving disc with linearly varying radius. Earlier versions used Inigo Quilez’s [uneven capsule](https://iquilezles.org/articles/distfunctions2d/). | [shared helper](materials/lib/00_common.glsl), [citrus](materials/lib/05_citrus.glsl), [kelp](materials/lib/12_kelp.glsl), [rosette](materials/lib/16_rosette.glsl) |
 | CIE 1931 colour matching | Chris Wyman, Peter-Pike Sloan, and Peter Shirley published the [Gaussian fit in Equation 4 and Table 1](https://jcgt.org/published/0002/02/01/paper.pdf#page=4). Thin film integrates the fit across 16 wavelength bands to compute its own linear RGB weights. Opal evaluates the lobes directly with widths rounded to 0.1 nm. | [thin film](materials/lib/06_thinfilm.glsl), [opal](materials/lib/10_opal.glsl) |
 | `bias`, `gain` | Christophe Schlick, "Fast Alternatives to Perlin's Bias and Gain Functions", Graphics Gems IV, 1994 | [material common layer](materials/lib/00_common.glsl) and [sculpt common layer](sculpt/lib/00_common.glsl) |
@@ -41,8 +41,8 @@ Inigo Quilez documents the signed distance to a box and its use in rounded boxes
 | Single-fibre scattering lobes R, TT, TRT | Marschner, Jensen, Cammarano, Worley, Hanrahan, "Light Scattering from Human Hair Fibers", 2003 | [material fibre layer](materials/lib/00_fibre.glsl) and [sculpt fibre layer](sculpt/lib/00_fibre.glsl) |
 | Pigment absorption from a target colour | Chiang, Bitterli, Tappan, Burley, "A Practical and Controllable Hair and Fur Model for Production Path Tracing", 2016 | [material fibre layer](materials/lib/00_fibre.glsl) and [sculpt fibre layer](sculpt/lib/00_fibre.glsl) |
 | Curve interpolation | Edwin Catmull and Raphael Rom, 1974 | [material fibre layer](materials/lib/00_fibre.glsl) and [sculpt fibre layer](sculpt/lib/00_fibre.glsl), `materials/lib/08_ferrofluid.glsl` |
-| Tetrahedral SDF gradient (`calcNormal`) | Inigo Quilez, ["Normals for an SDF"](https://iquilezles.org/articles/normalsSDF/) | 128 standalone studies across the expansion collections (listed per file below) |
-| Interleaved Gradient Noise (IGN) | Jorge Jimenez, ["Next Generation Post Processing in Call of Duty: Advanced Warfare"](http://www.iryoku.com/next-generation-post-processing-in-call-of-duty-advanced-warfare), SIGGRAPH 2014 | 10 standalone studies across the expansion collections ([notices](THIRD_PARTY_NOTICES.md#jorge-jimenez--interleaved-gradient-noise)) |
+| Tetrahedral SDF gradient (`calcNormal`) | Inigo Quilez, ["Normals for an SDF"](https://iquilezles.org/articles/normalsSDF/) | Standalone studies listed per file below |
+| Interleaved Gradient Noise (IGN) | Jorge Jimenez, ["Next Generation Post Processing in Call of Duty: Advanced Warfare"](http://www.iryoku.com/next-generation-post-processing-in-call-of-duty-advanced-warfare), SIGGRAPH 2014 | 11 standalone studies across the expansion collections ([notices](THIRD_PARTY_NOTICES.md#jorge-jimenez--interleaved-gradient-noise)) |
 | GGX microfacet specular (Trowbridge–Reitz / Smith) | T. S. Trowbridge and K. P. Reitz, 1975; Bruce Walter, Stephen R. Marschner, Hongsong Li and Kenneth E. Torrance, "Microfacet Models for Refraction through Rough Surfaces", EGSR 2007 | Standalone PBR studies across `deformation/`, `skin/`, `ceramics/`, `food/`, `granular/`, `thermal/`, `metals/`, `foams/`, `electronics/`, `fungi_marine/`, `urban/`, and `vfx_*` |
 | Oren–Nayar rough diffuse reflectance | Michael Oren and Shree K. Nayar, "Generalization of Lambert's Reflectance Model", SIGGRAPH 1994 | Matte mineral, soil, concrete, ceramic, and ballistic-debris studies (listed per file below) |
 | Schlick Fresnel approximation | Christophe Schlick, "An Inexpensive BRDF Model for Physically-based Rendering", Computer Graphics Forum, 1994 | Used across dielectric, metallic, liquid, and VFX studies |
@@ -495,7 +495,7 @@ All 10 standalone files under `fur/lib/` use David Hoskins' "Hash without Sine" 
 
 ## Fibre studies
 
-All 10 standalone files under `fibres/lib/` use David Hoskins' "Hash without Sine" ([Shadertoy 4djSRW](https://www.shadertoy.com/view/4djSRW)) for hashing. They implement Marschner et al. (2003) R/TT/TRT single-fibre lobes (with Chiang et al. 2016 roughness conventions) or Kajiya–Kay (1989) anisotropic highlights, plus ACES filmic tone mapping (Narkowicz fit). Two techniques come from Yuri Artiukh's [Cocoon](https://akella.github.io/codevember-2026/20/) ([notes](https://akella.github.io/codevember-2026/20/notes.html)): fibres never drawn thinner than a pixel, with opacity scaled instead, and outside and inside light kept separate until composited. Cocoon is a technique and look reference only; no code, data or trained weights were taken. Approximations, QA and limitations are in [fibres/README.md](fibres/README.md).
+All 11 standalone files under `fibres/lib/` use David Hoskins' "Hash without Sine" ([Shadertoy 4djSRW](https://www.shadertoy.com/view/4djSRW)) for hashing. They implement Marschner et al. (2003) R/TT/TRT single-fibre lobes (with Chiang et al. 2016 roughness conventions) or Kajiya–Kay (1989) anisotropic highlights, plus ACES filmic tone mapping (Narkowicz fit). Two techniques come from Yuri Artiukh's [Cocoon](https://akella.github.io/codevember-2026/20/) ([notes](https://akella.github.io/codevember-2026/20/notes.html)): fibres never drawn thinner than a pixel, with opacity scaled instead, and outside and inside light kept separate until composited. Cocoon is a technique and look reference only; no code, data or trained weights were taken. Approximations, QA and limitations are in [fibres/README.md](fibres/README.md).
 
 #### Shader `fibres-lib-01-milkweed-seed`
 
@@ -577,9 +577,16 @@ All 10 standalone files under `fibres/lib/` use David Hoskins' "Hash without Sin
 - **Local helper or formula** [David Hoskins, hash](THIRD_PARTY_NOTICES.md#david-hoskins--hash-without-sine) · [Krzysztof Narkowicz, filmic curve](THIRD_PARTY_NOTICES.md#krzysztof-narkowicz--aces-filmic-tone-mapping-curve) · [Inigo Quilez, quadratic distance blend](THIRD_PARTY_NOTICES.md#quadratic-distance-blends)
 - **First commit** [e421a96](https://github.com/gokayfem/glsl-studies/commit/e421a96597169f3ac1ab040c243eb2f1ae48dbec)
 
+#### Shader `fibres-lib-11-dandelion-seed-dispersal`
+
+- **Study** [11 dandelion seed dispersal](fibres/lib/11_dandelion_seed_dispersal.glsl)
+- **Method or model it implements** Exact Bézier pappus filaments vs. 2D projected anisotropic Gaussian covariance splats (Zwicker et al. 2001 EWA Splatting; Kerbl et al. 2023 3DGS) with finite positive eigenvalue checks, minimum screen-footprint opacity compensation, and near-plane guard inspired by Michael Moroz ([`VRChatGaussianSplatting/GSMath.cginc#L74`](https://github.com/MichaelMoroz/VRChatGaussianSplatting/blob/main/Assets/GaussianSplatting/Shaders/GSMath.cginc#L74)); Marschner R/TT/TRT with hollow-lumen TT boost; seamless 3.0 s wind dispersal over dark Fresnel-reflected water
+- **Look or physical reference** Dandelion (*Taraxacum officinale*) seed head and drifting diaspore; Cummins et al. 2018 (pappus vortex flight); Yan et al. 2015 (medullated fibre scattering)
+- **Local helper or formula** [David Hoskins, hash](THIRD_PARTY_NOTICES.md#david-hoskins--hash-without-sine) · [Krzysztof Narkowicz, filmic curve](THIRD_PARTY_NOTICES.md#krzysztof-narkowicz--aces-filmic-tone-mapping-curve) · [Inigo Quilez, tetrahedral SDF gradient](THIRD_PARTY_NOTICES.md#inigo-quilez--box-and-capped-cylinder-distance-functions) · [Inigo Quilez, quadratic distance blend](THIRD_PARTY_NOTICES.md#quadratic-distance-blends)
+
 ## Leaf studies
 
-The ten previews are renders of the linked shaders, not photographs. The shaders use David Hoskins’ [Hash without Sine](https://www.shadertoy.com/view/4djSRW) for procedural variation and Krzysztof Narkowicz’s [ACES filmic fit](https://knarkowicz.wordpress.com/2016/01/06/aces-filmic-tone-mapping-curve/) for display. Shared lighting methods include GGX highlights, Schlick’s Fresnel approximation and Beer–Lambert attenuation through an estimated blade thickness.
+The eleven previews are renders of the linked shaders, not photographs. The shaders use David Hoskins’ [Hash without Sine](https://www.shadertoy.com/view/4djSRW) for procedural variation and Krzysztof Narkowicz’s [ACES filmic fit](https://knarkowicz.wordpress.com/2016/01/06/aces-filmic-tone-mapping-curve/) for display. Shared lighting methods include GGX highlights, Schlick’s Fresnel approximation and Beer–Lambert attenuation through an estimated blade thickness.
 
 #### Shader `leaves-lib-01-ginkgo`
 
@@ -661,11 +668,18 @@ The ten previews are renders of the linked shaders, not photographs. The shaders
 - **Local helper or formula** [David Hoskins, hash](THIRD_PARTY_NOTICES.md#david-hoskins--hash-without-sine) · [Krzysztof Narkowicz, filmic curve](THIRD_PARTY_NOTICES.md#krzysztof-narkowicz--aces-filmic-tone-mapping-curve) · [Inigo Quilez, distance formulation](#distance-formulas) · [Inigo Quilez, quadratic distance blend](THIRD_PARTY_NOTICES.md#quadratic-distance-blends)
 - **First commit** [0fd1e1b](https://github.com/gokayfem/glsl-studies/commit/0fd1e1b0770d2450cbcfc5bc81260cbafc53e5c1)
 
+#### Shader `leaves-lib-11-curled-leaf`
+
+- **Study** [Curled leaf transfer](leaves/lib/11_curled_leaf.glsl) · [Paired viewer](leaves/curled_leaf_viewer.html)
+- **Botanical reference** Conduplicate curled botanical leaf blade with pinnate camptodromous secondary venation and polygonal areole veinlets
+- **Structure represented** Deeply folded concave leaf trough with involute rolled margins and tubular rim bead, 3-tier sculpted venation (twin-grooved midrib, pinnate secondary ridges with convex interveinal pillows, polygonal Voronoi areole micro-relief), self-shadowing curled walls, chlorophyll-green diffuse interreflection across the crease, front/back thin-leaf transmission, and real order-2 spherical-harmonics transfer reconstruction baked from a directly integrated procedural reference
+- **Local helper or formula** [David Hoskins, hash](THIRD_PARTY_NOTICES.md#david-hoskins--hash-without-sine) · [Krzysztof Narkowicz, filmic curve](THIRD_PARTY_NOTICES.md#krzysztof-narkowicz--aces-filmic-tone-mapping-curve) · [Inigo Quilez, distance formulation & tetrahedral SDF gradient](#distance-formulas) · [Inigo Quilez, quadratic distance blend](THIRD_PARTY_NOTICES.md#quadratic-distance-blends) · [Inigo Quilez, Voronoi edges](THIRD_PARTY_NOTICES.md#voronoi-edges)
+
 The ginkgo wind study draws on wind-tunnel studies by Tadrist and colleagues and broad-leaf drag measurements by Steven Vogel. The GLSL deformation and timing were developed for this study. [Research references and implementation details](leaves/GINKGO_WIND.md)
 
 ## Terrain studies
 
-The 30 studies use David Hoskins’s hash and Stephen Hill’s matrix-based display transform. The following records identify the field account or photograph used to study the landform. [Shader notices](THIRD_PARTY_NOTICES.md)
+The terrain collection uses David Hoskins’s hash and Stephen Hill’s matrix-based display transform. The following records identify the field account, photograph, or procedural method used to study the landform. [Shader notices](THIRD_PARTY_NOTICES.md)
 
 ### Field references for Series I and II
 
@@ -881,11 +895,64 @@ The 30 studies use David Hoskins’s hash and Stephen Hill’s matrix-based disp
 - **Credited creator or organization** Evgenii Salganik
 - **First commit** [3d29df4](https://github.com/gokayfem/glsl-studies/commit/3d29df4f72b86ef29ec46a361069c11494696918)
 
+#### Shader `terrain-lib-31-tidal-breach-cutaway`
+
+- **Study** [31 tidal breach cutaway](terrain/lib/31_tidal_breach_cutaway.glsl)
+- **Method or model it implements** Canonical `inletBed(p)` tidal marsh & ashlar sluice weir cutaway; subsurface strata & phreatic saturation curve; Beer–Lambert absorption and single-scattering suspended-sediment plume; Quilez box/cylinder/torus SDFs & tetrahedral normals; Stephen Hill ACES transform; David Hoskins hash
+- **Look reference** Coastal tidal marsh sluice weir and hydraulic flume geological cutaway ([NOAA salt-marsh and tidal-creek guide](https://repository.library.noaa.gov/view/noaa/42007/noaa_42007_DS1.pdf))
+- **Local helper or formula** [David Hoskins, hash](THIRD_PARTY_NOTICES.md#david-hoskins--hash-without-sine) · [Stephen Hill, ACES](THIRD_PARTY_NOTICES.md#stephen-hill--aces-fitted-transform) · [Inigo Quilez, primitives & normals](THIRD_PARTY_NOTICES.md#inigo-quilez--box-and-capped-cylinder-distance-functions)
+
+#### Shader `terrain-lib-34-snow-ridge-patch-boundary`
+
+- **Study** [Snow ridge crossing a patch boundary](terrain/lib/34_snow_ridge_patch_boundary.glsl)
+- **Method or model it implements** Quintic $C^2$ value-noise analytic gradients (`noised` / `heightD`) blended with overhanging cornice SDF; 2:1 balanced quadtree patch and edge-stitching diagnostic overlay (`uOpen`)
+- **Look reference** High-alpine wind-sculpted corniced snow ridge and sastrugi divide crossing a 2:1 LOD patch boundary (inspired by Kenny Pirman's 2:1 quadtree terrain seams and SimonDev's cross-patch normal continuity problem)
+- **Local helper or formula** [David Hoskins, hash](THIRD_PARTY_NOTICES.md#david-hoskins--hash-without-sine) · [Stephen Hill, ACES fitted transform](THIRD_PARTY_NOTICES.md#stephen-hill--aces-fitted-transform) · [Inigo Quilez, quadratic distance blend](THIRD_PARTY_NOTICES.md#quadratic-distance-blends) · [Inigo Quilez, tetrahedral SDF normal](https://iquilezles.org/articles/normalsSDF/) · [Inigo Quilez, value noise derivatives](https://iquilezles.org/articles/morenoise/)
+
+### Salt-marsh topology fixtures (Series IV)
+
+#### Shader `terrain-lib-35-marsh-creek-fork`
+
+- **Study** [Salt-marsh creek fork](terrain/lib/35_marsh_creek_fork.glsl)
+- **Landform or feature** Bifurcating intertidal creek fixture (`outlet` to paired `inlet` sockets and `mudbank` divider) with C² analytic cross-sections and interior-windowed breakup noise on `[-16, +16]²` m
+- **Adapted helpers** David Hoskins, Hash without Sine (`hash`, MIT); Stephen Hill, ACES fitted transform (`aces`, MIT); Inigo Quilez, quadratic smooth minimum (`smin`, MIT). See [Third-party notices](THIRD_PARTY_NOTICES.md)
+- **Field reference** [NOAA salt-marsh and tidal-creek guide](https://repository.library.noaa.gov/view/noaa/42007/noaa_42007_DS1.pdf) · Companion visual target [08 tidal marsh](terrain/lib/08_tidal_marsh.glsl)
+
+#### Shader `terrain-lib-36-marsh-blocked-levee`
+
+- **Study** [Salt-marsh blocked levee](terrain/lib/36_marsh_blocked_levee.glsl)
+- **Landform or feature** Continuous raised dry earthen levee (`+1.48` m crest) across `levee` sockets blocking drainage between `outlet` and `inlet` dead-end tidal creek basins, staying strictly dry above test and flood tides
+- **Adapted helpers** David Hoskins, Hash without Sine (`hash`, MIT); Stephen Hill, ACES fitted transform (`aces`, MIT). See [Third-party notices](THIRD_PARTY_NOTICES.md)
+- **Field reference** [NOAA salt-marsh and tidal-creek guide](https://repository.library.noaa.gov/view/noaa/42007/noaa_42007_DS1.pdf) · Companion visual target [08 tidal marsh](terrain/lib/08_tidal_marsh.glsl)
+
+#### Shader `terrain-lib-37-marsh-submerged-bank`
+
+- **Study** [Salt-marsh submerged bank](terrain/lib/37_marsh_submerged_bank.glsl)
+- **Landform or feature** Intertidal ebb-tidal submerged mudbank shoal (`-0.10` m) transitioning between a narrow `inlet` channel and a broad `open-water` estuary socket alongside a continuous curved deep thalweg
+- **Adapted helpers** David Hoskins, Hash without Sine (`hash`, MIT); Stephen Hill, ACES fitted transform (`aces`, MIT). See [Third-party notices](THIRD_PARTY_NOTICES.md)
+- **Field reference** [NOAA salt-marsh and tidal-creek guide](https://repository.library.noaa.gov/view/noaa/42007/noaa_42007_DS1.pdf) · Companion visual target [08 tidal marsh](terrain/lib/08_tidal_marsh.glsl)
+
 The series also used  three photographs to compare tree stands and foliage.
 
 - Markus Säynevirta, [autumn foliage in Heinola](https://commons.wikimedia.org/wiki/File:Autumn_colours_in_Heinola%2C_Finland_%28October_2018%29.jpg).
 - Ximonic, Simo Räsänen, [boreal lake and snowy relief](https://commons.wikimedia.org/wiki/File:Skjomtinden_%26_Kongsbakktinden_from_Bogen%2C_2010_September.JPG).
 - kallerna, [mountain birch at Saana](https://commons.wikimedia.org/wiki/File:Betula_pubescens_subsp._tortuosa_Saana.jpg).
+
+### Series IV — Temporal and LOD reference studies
+
+#### Shader `terrain-lib-32-backlit-tree-stand`
+
+- **Study** [31 backlit tree stand](terrain/lib/32_backlit_tree_stand.glsl)
+- **Landform or feature** Sparse stand of three wind-sculpted upland trees on a heather-and-moorgrass slope with visible sky gaps, low golden backlight, and reference silhouette/normal/part diagnostics
+- **Method and reference** Inlined spring-gust deformation from [wind deformation](common/WIND.md); benchmark silhouette and shared-lighting problem framing informed by SamG-Coder ([`SmartImposter-WebGPU`](https://github.com/SamG-Coder/SmartImposter-WebGPU) and [`LawnGrass`](https://github.com/SamG-Coder/LawnGrass)), all geometry and shading written independently in GLSL ES 3.00
+- **Local helper or formula** [David Hoskins, hash](THIRD_PARTY_NOTICES.md#david-hoskins--hash-without-sine) · [Stephen Hill, ACES fitted transform](THIRD_PARTY_NOTICES.md#stephen-hill--aces-fitted-transform)
+
+#### Shader `terrain-lib-33-wet-slate-reed-bank`
+
+- **Study** [32 wet slate reed bank](terrain/lib/33_wet_slate_reed_bank.glsl)
+- **Landform or feature** Wet dark cleaved slate bank beside reflective water showing a bright sky break, with wind-swaying reeds crossing the reflection and temporal diagnostic views
+- **Method and reference** Inlined spring-gust deformation from [wind deformation](common/WIND.md); virtual reflection hit depth diagnostic (`tPrimary + reflVirtDepth`) informed by 0beqz ([`realism-effects`](https://github.com/0beqz/realism-effects), MIT), and camera shot presets (`still`, `strafe`, `wind-only`, `disocclusion`, `cut`) informed by SamG-Coder ([`SmartImposter-WebGPU`](https://github.com/SamG-Coder/SmartImposter-WebGPU)), all geometry and shading written independently in GLSL ES 3.00
+- **Local helper or formula** [David Hoskins, hash](THIRD_PARTY_NOTICES.md#david-hoskins--hash-without-sine) · [Stephen Hill, ACES fitted transform](THIRD_PARTY_NOTICES.md#stephen-hill--aces-fitted-transform)
 
 ## Volume and interface studies
 
@@ -1172,6 +1239,13 @@ The first two series use the volume rendering equation described by Matt Pharr, 
 - **Physical model or feature** Line-of-sight emission from two airglow layers
 - **Method, data or observation** [European Southern Observatory, zodiacal light and airglow](https://www.hq.eso.org/public/images/potw1614a/)
 - **First commit** [59edae8](https://github.com/gokayfem/glsl-studies/commit/59edae8fe5afd2966f449296cb4ee51f249495cc)
+
+#### Shader `volumes-lib-41-sparse-fog-sun-shaft`
+
+- **Study** [Sparse fog sun shaft](volumes/lib/41_sparse_fog_sun_shaft.glsl)
+- **Physical model or feature** Standalone analytical sparse participating medium: collimated sun shaft crossing two narrow curling fog strands separated by a strictly zero-density empty gap, with an optical-depth diagnostic view (`uOpen >= 0.5`)
+- **Method, data or observation** [Pharr, Jakob and Humphreys, volume transport](https://pbr-book.org/4ed/Light_Transport_II_Volume_Rendering/The_Equation_of_Transfer) · [Henyey and Greenstein, phase function (PBRT)](https://pbr-book.org/4ed/Volume_Scattering/Phase_Functions) · [Jarzynski and Olano, `pcg3d` hash (JCGT 2020)](https://jcgt.org/published/0009/03/02/) · [Inigo Quilez, gradient noise](https://iquilezles.org/articles/gradientnoise/)
+- **Local helper or formula** [David Hoskins, hash](THIRD_PARTY_NOTICES.md#david-hoskins--hash-without-sine) · [Krzysztof Narkowicz, filmic curve](THIRD_PARTY_NOTICES.md#krzysztof-narkowicz--aces-filmic-tone-mapping-curve) · [Inigo Quilez, distance formulation](#distance-formulas) · [Inigo Quilez, tetrahedral SDF normal](https://iquilezles.org/articles/normalsSDF/) · [Jarzynski and Olano, `pcg3d` hash](THIRD_PARTY_NOTICES.md#mark-jarzynski-and-marc-olano--pcg3d-hash)
 
 ### Interface studies
 
@@ -1934,6 +2008,20 @@ These studies follow the first 150 subjects in the project’s GLSL study union 
 - **Feature and reference** Receptacle, achenes, calyx and pedicel. [Cal Poly Strawberry Center specimen](https://strawberry.calpoly.edu/news/test-your-strawberry-anatomy-skills-part-2)
 - **Local helper or formula** [David Hoskins, hash](THIRD_PARTY_NOTICES.md#david-hoskins--hash-without-sine)
 - **First commit** [c3a6f6c](https://github.com/gokayfem/glsl-studies/commit/c3a6f6c708fc2b2c2a74247e426fe0e7d000842b)
+
+#### Shader `plants-lib-16-sedge-tussock`
+
+- **Study** [Sedge tussock](plants/lib/16_sedge_tussock.glsl)
+- **Feature and reference** *Carex* sedge tussock with V-keeled arching blades, trigonous culms with alternate spikelets, contact-responsive ground cover, contact shadows, and critically damped spring recovery integrated with the rest-pose wind model (`common/wind.glsl`).
+- **Local helper or formula** [David Hoskins, hash](THIRD_PARTY_NOTICES.md#david-hoskins--hash-without-sine) · [Krzysztof Narkowicz, filmic curve](THIRD_PARTY_NOTICES.md#krzysztof-narkowicz--aces-filmic-tone-mapping-curve) · [Inigo Quilez, quadratic distance blend](THIRD_PARTY_NOTICES.md#quadratic-distance-blends) · [Inigo Quilez, tetrahedral SDF gradient](THIRD_PARTY_NOTICES.md#inigo-quilez--box-and-capped-cylinder-distance-functions) · [Project wind model](common/WIND.md)
+
+#### Shader `plants-lib-17-weathered-hollow-seed-capsule`
+
+- **Study** [Weathered hollow seed capsule](plants/lib/17_weathered_hollow_seed_capsule.glsl)
+- **Method or model it implements** Pentamerous weathered hollow seed capsule with split-shell cutaway and tapered sub-voxel thin wall; virtual uniform 3D voxel-grid trilinear SDF sampling with conservative stepping and binary bisection refinement; GGX microfacet specular (Trowbridge–Reitz 1975; Walter et al. 2007); Schlick Fresnel reflectance (1994); Beer–Lambert thin-wall subsurface transmittance.
+- **Look reference** Dried woody dehiscent botanical seed capsules (*Hibiscus* / *Lilium* / *Papaver* pentamerous carpels, fibrous longitudinal ribs, papery endocarp, central columella, and nestled seeds).
+- **Local helper or formula** [David Hoskins, hash](THIRD_PARTY_NOTICES.md#david-hoskins--hash-without-sine) · [Krzysztof Narkowicz, filmic curve](THIRD_PARTY_NOTICES.md#krzysztof-narkowicz--aces-filmic-tone-mapping-curve) · [Inigo Quilez, quadratic distance blends](THIRD_PARTY_NOTICES.md#quadratic-distance-blends) · [Inigo Quilez, capsule and ellipsoid distance bounds](THIRD_PARTY_NOTICES.md#round-cone-and-ellipsoid) · [Inigo Quilez, tetrahedral SDF normal](https://iquilezles.org/articles/normalsSDF/) · [Inigo Quilez, clearance-to-travel soft shadow](https://iquilezles.org/articles/rmshadows/)
+- **Repository history** [File history](https://github.com/gokayfem/glsl-studies/commits/main/plants/lib/17_weathered_hollow_seed_capsule.glsl)
 
 ### Animal surface structures
 
@@ -3338,7 +3426,7 @@ All 10 standalone shaders in this collection are 100% procedural GLSL ES 3.00 wi
 
 ### Realistic physically-based VFX
 
-All 10 standalone shaders in this collection are 100% procedural GLSL ES 3.00 with zero external textures, meshes, or model weights. Non-bundled visual moodboard stills generated via ByteDance Seedream v4.5 (`fal.ai`) were used strictly as look-development references during authoring and are not distributed in this repository.
+The first 10 standalone shaders in this collection are 100% procedural GLSL ES 3.00 with zero external textures, meshes, or model weights; non-bundled visual moodboard stills generated via ByteDance Seedream v4.5 (`fal.ai`) were used strictly as look-development references for studies 01–10 and are not distributed in this repository. Study 11 (`11_bent_duct_smoke.glsl`) is 100% standalone procedural GLSL ES 3.00 authored directly from analytical fluid/optics principles.
 
 #### Shader `vfx_realistic-lib-01-fuel-air-fireball-explosion`
 
@@ -3419,6 +3507,13 @@ All 10 standalone shaders in this collection are 100% procedural GLSL ES 3.00 wi
 - **Look reference** Non-bundled ByteDance Seedream v4.5 (`fal.ai`) photorealistic film/AAA VFX visual moodboard reference (zero generated assets included in repository)
 - **Local helper or formula** [David Hoskins, hash](THIRD_PARTY_NOTICES.md#david-hoskins--hash-without-sine) · [Krzysztof Narkowicz, filmic curve](THIRD_PARTY_NOTICES.md#krzysztof-narkowicz--aces-filmic-tone-mapping-curve) · [Jorge Jimenez, Interleaved Gradient Noise](THIRD_PARTY_NOTICES.md#jorge-jimenez--interleaved-gradient-noise)
 - **First commit** [afde0bc](https://github.com/gokayfem/glsl-studies/commit/afde0bc34706372920956266f4f5a221d6676ed6)
+
+#### Shader `vfx_realistic-lib-11-bent-duct-smoke`
+
+- **Study** [Bent duct smoke](vfx_realistic/lib/11_bent_duct_smoke.glsl)
+- **Method or model it implements** GGX microfacet specular (Trowbridge–Reitz 1975; Walter et al. 2007); Schlick Fresnel reflectance (1994); Beer–Lambert volumetric absorption/attenuation; Henyey–Greenstein scattering phase function (1941); analytical divergence-free streamfunction & dual-phase curl-warped advection in a 90-degree elbow duct with an interior baffle
+- **Look reference** Procedural extension of [Self shadowed plume](volumes/lib/02_self_shadowed_plume.glsl) into a transparent borosilicate elbow duct rig, sharing canonical geometry with the paired staggered-grid multigrid solver study (inspired by [vassvik/vertex-grid-multigrid](https://github.com/vassvik/vertex-grid-multigrid))
+- **Local helper or formula** [David Hoskins, hash](THIRD_PARTY_NOTICES.md#david-hoskins--hash-without-sine) · [Krzysztof Narkowicz, filmic curve](THIRD_PARTY_NOTICES.md#krzysztof-narkowicz--aces-filmic-tone-mapping-curve) · [Inigo Quilez, distance formulation](#distance-formulas) · [Inigo Quilez, quadratic distance blend](THIRD_PARTY_NOTICES.md#quadratic-distance-blends) · [Inigo Quilez, tetrahedral SDF normal](https://iquilezles.org/articles/normalsSDF/) · [Jorge Jimenez, Interleaved Gradient Noise](THIRD_PARTY_NOTICES.md#jorge-jimenez--interleaved-gradient-noise)
 
 ### Choreographed animated game VFX
 
