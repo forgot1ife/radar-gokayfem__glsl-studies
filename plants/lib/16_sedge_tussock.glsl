@@ -10,8 +10,9 @@ precision highp int;
 
 // =============================================================================
 // 16 · sedge_tussock — Carex sedge tussock with bending V-keeled blades,
-//                      trigonous culms, contact-responsive ground cover, and
-//                      critically damped spring recovery in rest-pose wind
+//                      trigonous culms with layered spikelets, fibrous
+//                      contact-responsive ground cover, and critically damped
+//                      spring recovery integrated with rest-pose wind
 // =============================================================================
 // Standard standalone uniforms:
 //   uResolution : viewport dimensions in pixels
@@ -35,11 +36,17 @@ const float PI  = 3.14159265359;
 const float TAU = 6.28318530718;
 
 // -----------------------------------------------------------------------------
-// Hash, Noise & SDF Primitives
+// Hash, 2D/3D Noise & SDF Primitives
 // -----------------------------------------------------------------------------
 float hash12(vec2 p) {
     vec3 p3 = fract(vec3(p.xyx) * 0.1031);
     p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+}
+
+float hash13(vec3 p3) {
+    p3 = fract(p3 * 0.1031);
+    p3 += dot(p3, p3.zyx + 31.32);
     return fract((p3.x + p3.y) * p3.z);
 }
 
@@ -54,16 +61,39 @@ float noise2(vec2 p) {
     return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
 }
 
-float fbm2(vec2 p) {
+float noise3(vec3 p) {
+    vec3 i = floor(p);
+    vec3 f = p - i;
+    vec3 u = f * f * (3.0 - 2.0 * f);
+    float n000 = hash13(i);
+    float n100 = hash13(i + vec3(1.0, 0.0, 0.0));
+    float n010 = hash13(i + vec3(0.0, 1.0, 0.0));
+    float n110 = hash13(i + vec3(1.0, 1.0, 0.0));
+    float n001 = hash13(i + vec3(0.0, 0.0, 1.0));
+    float n101 = hash13(i + vec3(1.0, 0.0, 1.0));
+    float n011 = hash13(i + vec3(0.0, 1.0, 1.0));
+    float n111 = hash13(i + vec3(1.0, 1.0, 1.0));
+    float nx00 = mix(n000, n100, u.x);
+    float nx10 = mix(n010, n110, u.x);
+    float nx01 = mix(n001, n101, u.x);
+    float nx11 = mix(n011, n111, u.x);
+    return mix(mix(nx00, nx10, u.y), mix(nx01, nx11, u.y), u.z);
+}
+
+float fbm3(vec2 p) {
     float v = 0.0;
     float a = 0.5;
     mat2 rot = mat2(0.8, 0.6, -0.6, 0.8);
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 3; i++) {
         v += a * noise2(p);
         p = rot * p * 2.04 + vec2(13.7, 29.3);
         a *= 0.5;
     }
     return v;
+}
+
+float fbm2(vec2 p) {
+    return fbm3(p) + 0.0625 * noise2(p * 8.49 + vec2(31.2, 11.7));
 }
 
 float smin(float a, float b, float k) {
@@ -176,7 +206,7 @@ vec3 windRestPoint(vec3 point, vec3 anchor, mat3 frame, float span, vec2 pose) {
 // -----------------------------------------------------------------------------
 const float CYCLE_LEN    = 3.0;
 const float PROBE_RAD    = 0.122;
-const float SPRING_OMEGA = 2.15; // critically damped recovery rate (rad/s)
+const float SPRING_OMEGA = 2.15;
 
 const vec2 PASS1_A = vec2(-0.84,  0.10);
 const vec2 PASS1_B = vec2( 0.88, -0.08);
@@ -229,15 +259,14 @@ vec3 evalPassContact(vec2 q, vec2 A, vec2 B, float t0, float t1, float tNow, flo
     vec2 velDir = normalize(ab);
     vec2 delta = q - pEff;
     float dist = length(delta);
-    float wPeak = smoothstep(rEff, 0.03, dist);
+    float wPeak = smoothstep(rEff, 0.02, dist);
     if (wPeak <= 1e-4) return vec3(0.0);
 
     vec2 perp = delta - velDir * dot(delta, velDir);
     float perpLen = length(perp);
-    vec2 sideFallback = vec2(-velDir.y, velDir.x);
-    vec2 perpDir = (perpLen > 1e-4) ? (perp / perpLen) : sideFallback;
-    float sideFade = smoothstep(0.0, 0.06, perpLen);
-    vec2 pushDir = normalize(perpDir * (1.15 * sideFade) + velDir * 0.55);
+    vec2 perpDir = (perpLen > 1e-4) ? (perp / perpLen) : vec2(0.0);
+    float sideFade = smoothstep(0.0, 0.14, perpLen);
+    vec2 pushDir = normalize(perpDir * (1.10 * sideFade) + velDir * 0.58);
 
     float dt = max(0.0, tNow - tEff);
     float x = SPRING_OMEGA * dt;
@@ -250,7 +279,6 @@ vec3 evalPassContact(vec2 q, vec2 A, vec2 B, float t0, float t1, float tNow, flo
 
 // Combined contact displacement field shared across 3D stems AND surrounding ground cover
 vec3 evalContactField(vec2 q, float tNow, float rEff) {
-    // Fast AABB cull around the dual-pass probe corridor
     if (tNow <= 0.05 || abs(q.x) > 0.90 + rEff || abs(q.y) > 0.12 + rEff) return vec3(0.0);
     vec3 c1 = evalPassContact(q, PASS1_A, PASS1_B, 0.05, 0.85, tNow, rEff);
     vec3 c2 = evalPassContact(q, PASS2_A, PASS2_B, 0.88, 1.68, tNow, rEff);
@@ -263,7 +291,7 @@ vec3 evalContactField(vec2 q, float tNow, float rEff) {
 }
 
 // -----------------------------------------------------------------------------
-// Ground Terrain, Hummock Mound & Fibrous Contact-Responsive Ground Cover
+// Ground Terrain, Hummock Mound & Crisp Fibrous Contact-Responsive Ground Cover
 // -----------------------------------------------------------------------------
 float groundBaseHeight(vec2 xz) {
     float r2 = dot(xz, xz);
@@ -274,50 +302,99 @@ float groundBaseHeight(vec2 xz) {
     return -0.015 + 0.020 * micro + hummock;
 }
 
-// Organic multi-scale meadow moss & contact-combed turf cover (zero grid rectangles)
+// Natural dense meadow moss & long soft directional turf sward + golden chaff litter
 float groundCoverFibers(vec2 xz, vec2 disp, float weight, out float macroH, out float litterMask) {
-    float warp = fbm2(xz * 2.8) * 0.28;
-    vec2 qw = xz + vec2(warp, -warp * 0.68) - disp * 0.03;
-    float patchMound = fbm2(qw * 4.4 + vec2(2.1, 7.3));
-    float mossTufts  = noise2(qw * 15.0 + vec2(patchMound * 1.15));
-    float fineMat    = noise2(qw * 34.0);
-    macroH = clamp(0.56 * patchMound + 0.44 * mossTufts, 0.0, 1.0);
+    float rDist = length(xz);
+    float microFade = smoothstep(3.8, 1.0, rDist);
+    float warp = noise2(xz * 2.4) * 0.22;
+    vec2 qw = xz + vec2(warp, -warp * 0.64);
+    float patchMound = fbm3(qw * 4.2 + vec2(2.1, 7.3));
+    float mossTufts  = mix(0.5, noise2(qw * 14.0 + vec2(patchMound * 1.1)), smoothstep(4.4, 1.2, rDist));
+    macroH = clamp(0.55 * patchMound + 0.45 * mossTufts, 0.0, 1.0);
 
-    // Velvety organic sward + subtle directional combing along the probe wake
-    float sward = clamp(0.42 * patchMound + 0.36 * mossTufts + 0.22 * fineMat, 0.0, 1.0);
-    float combed = fbm2(vec2(qw.x * 5.0 - disp.x * 0.25, qw.y * 16.0 - disp.y * 0.25));
-    float fibers = mix(sward, combed, weight * 0.58);
+    // Long, soft, domain-warped 2x2 turf sward streaks (zero short confetti dashes or far-ground stipple)
+    vec2 grid = qw * 28.0;
+    vec2 baseCell = floor(grid - 0.5);
+    float dLen = length(disp);
+    vec2 wakeDir = (dLen > 0.03) ? (disp / dLen) : vec2(1.0, 0.0);
+    float bladeSum = 0.0;
+    for (int iy = 0; iy <= 1; iy++) {
+        for (int ix = 0; ix <= 1; ix++) {
+            vec2 cell = baseCell + vec2(float(ix), float(iy));
+            float h0 = hash12(cell);
+            float h1 = hash12(cell + vec2(17.3, 9.1));
+            vec2 anchor = cell + 0.20 + 0.60 * vec2(h0, h1);
+            float ang = h0 * TAU;
+            vec2 restDir = vec2(cos(ang), sin(ang));
+            vec2 mixDir = mix(restDir, wakeDir, weight * 0.85);
+            vec2 bDir = (dot(mixDir, mixDir) > 1e-4) ? normalize(mixDir) : wakeDir;
+            vec2 rel = grid - anchor;
+            float maxL = 1.35 + 0.55 * h1;
+            float proj = clamp(dot(rel, bDir), 0.0, maxL);
+            float perp = abs(rel.x * bDir.y - rel.y * bDir.x);
+            float w = mix(0.32, 0.14, proj / maxL);
+            float stroke = smoothstep(w + 0.34, 0.02, perp)
+                         * smoothstep(0.0, 0.35, proj)
+                         * smoothstep(maxL, maxL * 0.38, proj);
+            bladeSum = max(bladeSum, stroke * (0.65 + 0.35 * h1));
+        }
+    }
 
-    litterMask = smoothstep(0.64, 0.90, noise2(xz * 19.0 + vec2(7.1, -3.4)));
+    float fineMoss = mix(0.5, noise2(qw * 24.0), microFade);
+    float fibers = clamp(0.46 * mossTufts + 0.28 * fineMoss + 0.26 * (bladeSum * microFade), 0.0, 1.0);
+
+    // Subtle distance-faded dried sedge chaff flecks
+    float chaff1 = smoothstep(0.75, 0.92, noise2(qw * 20.0 + 5.1));
+    float chaff2 = smoothstep(0.78, 0.94, noise2(xz * 32.0 + vec2(7.1, -3.4)));
+    litterMask = clamp(0.50 * chaff1 + 0.50 * chaff2, 0.0, 1.0) * smoothstep(3.2, 0.8, rDist);
     return fibers;
 }
 
 float groundCoverRelief(vec2 xz, float tNow, out vec3 contactOut, out float fiberOut, out float litterOut) {
     float r = length(xz);
-    contactOut = evalContactField(xz, tNow, 0.34);
+    contactOut = evalContactField(xz, tNow, 0.36);
     float coverMask = smoothstep(0.15, 0.40, r) * smoothstep(5.8, 2.4, r);
     float macroH;
     fiberOut = groundCoverFibers(xz, contactOut.xy, contactOut.z, macroH, litterOut) * coverMask;
-    float compress = 1.0 - 0.52 * contactOut.z;
-    return 0.024 * coverMask * (0.42 + 0.58 * macroH) * compress;
+    // Soft C1 wake compression so depressed trail has zero shelf or stepping ridge
+    float wSmooth = contactOut.z * contactOut.z * (3.0 - 2.0 * contactOut.z);
+    float compress = 1.0 - 0.46 * wSmooth;
+    return 0.015 * coverMask * (0.45 + 0.55 * macroH) * compress;
+}
+
+// Fast height-only ground cover evaluation for raymarch / calcAO / calcNormal (zero fiber/chaff loop)
+float groundCoverHeightOnly(vec2 xz, float tNow) {
+    float r = length(xz);
+    float coverMask = smoothstep(0.15, 0.40, r) * smoothstep(5.8, 2.4, r);
+    if (coverMask <= 0.001) return 0.0;
+    vec3 contactOut = evalContactField(xz, tNow, 0.36);
+    float warp = noise2(xz * 2.4) * 0.22;
+    vec2 qw = xz + vec2(warp, -warp * 0.64);
+    float patchMound = fbm3(qw * 4.2 + vec2(2.1, 7.3));
+    float mossTufts  = mix(0.5, noise2(qw * 14.0 + vec2(patchMound * 1.1)), smoothstep(4.4, 1.2, r));
+    float macroH = clamp(0.55 * patchMound + 0.45 * mossTufts, 0.0, 1.0);
+    float wSmooth = contactOut.z * contactOut.z * (3.0 - 2.0 * contactOut.z);
+    float compress = 1.0 - 0.46 * wSmooth;
+    return 0.015 * coverMask * (0.45 + 0.55 * macroH) * compress;
+}
+
+float groundFullHeight(vec2 xz, float tNow) {
+    float hBase = groundBaseHeight(xz);
+    float sward = groundCoverHeightOnly(xz, tNow);
+    float moundMask = smoothstep(0.42, 0.10, length(xz));
+    float peat = (noise2(xz * 22.0) - 0.5) * 0.011 * moundMask;
+    return hBase + sward + peat;
 }
 
 float sdGround(vec3 p, float tNow) {
     float hBase = groundBaseHeight(p.xz);
-    float dApprox = p.y - hBase - 0.035;
+    float dApprox = p.y - hBase - 0.032;
     if (dApprox > 0.08) return dApprox * 0.88;
-
-    vec3 gc;
-    float fo, lo;
-    float sward = groundCoverRelief(p.xz, tNow, gc, fo, lo);
-    float r = length(p.xz);
-    float moundMask = smoothstep(0.42, 0.10, r);
-    float peat = (noise2(p.xz * 22.0) - 0.5) * 0.013 * moundMask;
-    return (p.y - (hBase + sward + peat)) * 0.78;
+    return (p.y - groundFullHeight(p.xz, tNow)) * 0.72;
 }
 
 // -----------------------------------------------------------------------------
-// Sedge Tussock Geometry (28 Arching V-Keeled Blades & 2 Trigonous Culms)
+// Sedge Tussock Geometry (24 Full-Ring Stems: Zero Sector Clipping)
 // -----------------------------------------------------------------------------
 struct SedgeEval {
     float dist;
@@ -352,7 +429,7 @@ float evalBladeRestSDF(vec3 rp, vec3 anchor, float az, float height, float sprea
     vec3 rel = rp - anchor;
     vec3 lp = vec3(ca * rel.x - sa * rel.z, rel.y, sa * rel.x + ca * rel.z);
 
-    // 4-sample coarse bracket + 3 Newton iterations for crease-free curve projection
+    // 4-sample coarse bracket + 3 Newton iterations
     float s = 0.0;
     float bestD2 = 1e9;
     for (int i = 0; i < 4; i++) {
@@ -364,7 +441,7 @@ float evalBladeRestSDF(vec3 rp, vec3 anchor, float az, float height, float sprea
             s = si;
         }
     }
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < 2; i++) {
         vec3 c = sedgeCurveLocal(s, height, spread, droop, latAmp, seed);
         vec3 t = sedgeCurveDerivLocal(s, height, spread, droop, latAmp, seed);
         float den = max(dot(t, t), 1e-4);
@@ -391,33 +468,49 @@ float evalBladeRestSDF(vec3 rp, vec3 anchor, float az, float height, float sprea
     spikeOut = 0.0;
 
     if (isCulm) {
-        float rCulm = mix(0.013, 0.0030, s * s) * widthScale;
+        // Crisp trigonous 3-angled Carex culm with fine edge flutes
+        float rCulm = mix(0.013, 0.0032, s * s) * widthScale;
         float tri = max(abs(u) * 0.866025 + v * 0.5, -v) - rCulm;
         float dAxial = max(0.0, abs(wAlong) - mix(0.012, 0.0025, smoothstep(0.90, 1.0, s)));
         float dCulm = (length(vec2(max(tri, 0.0), dAxial)) + min(max(tri, dAxial), 0.0)) * 0.72;
 
-        if (s > 0.70) {
+        // Layered imbricated Carex spikelets (3 alternate heads + subtending bract leaf)
+        float glumePattern = 0.0;
+        if (s > 0.68) {
             float dSpikes = 1e5;
             for (int k = 0; k < 3; k++) {
-                float sk = 0.78 + 0.09 * float(k);
+                float sk = 0.76 + 0.095 * float(k);
                 vec3 ck = sedgeCurveLocal(sk, height, spread, droop, latAmp, seed);
                 float sideK = (k == 1) ? -1.0 : 1.0;
-                vec3 spCenter = ck + vec3(sideK * 0.008 * float(2 - k), 0.011, 0.006);
+                vec3 spCenter = ck + vec3(sideK * 0.009 * float(2 - k), 0.013, 0.006);
                 vec3 spRel = lp - spCenter;
-                float tilt = sideK * 0.24;
+                float tilt = sideK * 0.25;
                 float cti = cos(tilt), sti = sin(tilt);
                 vec3 qk = vec3(cti * spRel.x - sti * spRel.y, sti * spRel.x + cti * spRel.y, spRel.z);
-                float rSp = (k == 2) ? 0.010 : 0.0125;
-                float dK = length(qk * vec3(1.0, 0.34, 1.0)) - rSp;
-                dK += 0.0007 * sin(qk.y * 220.0 + float(k));
-                dSpikes = min(dSpikes, dK * 0.66);
+
+                // Cylindrical-ovoid spikelet body shingled with spiral pointed glume scales
+                float hNorm = clamp(qk.y / 0.028, -1.0, 1.0);
+                float rEnv = (k == 2 ? 0.0085 : 0.0105) * sqrt(max(1.0 - hNorm * hNorm * 0.78, 0.06));
+                float angS = atan(qk.z, qk.x);
+                // Phyllotactic overlapping glume shingles (spiral tiers)
+                float tierPhase = qk.y * 145.0 + angS * 0.477 + float(k) * 1.7;
+                float scaleLift = fract(tierPhase); // sawtooth overlapping shingle
+                float scaleTip = 0.5 + 0.5 * cos(angS * 3.0 + floor(tierPhase) * 2.39996);
+                float glumeBump = 0.0024 * scaleLift * (0.45 + 0.55 * scaleTip);
+                float dBody = length(qk.xz) - (rEnv + glumeBump);
+                float dCap = abs(qk.y) - 0.026;
+                float dK = max(dBody, dCap) * 0.58;
+                if (dK < dSpikes) {
+                    dSpikes = dK;
+                    glumePattern = clamp(scaleLift * 0.7 + scaleTip * 0.3, 0.0, 1.0);
+                }
             }
             if (dSpikes < dCulm) {
                 spikeOut = 1.0;
-                dCulm = smin(dCulm, dSpikes, 0.003);
+                dCulm = smin(dCulm, dSpikes, 0.0025);
             }
         }
-        veinOut = 0.4 + 0.4 * sin(s * 60.0);
+        veinOut = (spikeOut > 0.5) ? glumePattern : (0.4 + 0.4 * sin(s * 60.0));
         sideOut = (v >= 0.0) ? 1.0 : -1.0;
         return dCulm;
     }
@@ -454,7 +547,7 @@ float evalBladeRestSDF(vec3 rp, vec3 anchor, float az, float height, float sprea
 }
 
 float evalSingleStem(vec3 p, int tier, int sectorIdx, int nSectors, float tNow,
-                     vec3 probeC, bool computeRestNormal, out SedgeEval res, inout float minBound) {
+                     bool computeRestNormal, out SedgeEval res, inout float minBound) {
     float fIdx = float(sectorIdx);
     float fTier = float(tier);
     float seed = hash12(vec2(fIdx + 1.0, fTier * 17.0 + 3.0));
@@ -467,46 +560,117 @@ float evalSingleStem(vec3 p, int tier, int sectorIdx, int nSectors, float tNow,
     bool isCulm = false;
     if (tier == 0) {
         rRoot = mix(0.035, 0.11, seed2);
-        isCulm = (sectorIdx == 0 || sectorIdx == 4);
+        isCulm = (sectorIdx == 0 || sectorIdx == 3);
         height = isCulm ? mix(0.64, 0.74, seed) : mix(0.54, 0.66, seed);
         spread = isCulm ? mix(0.16, 0.24, seed2) : mix(0.32, 0.46, seed2);
         droop  = isCulm ? 0.24 : 0.52;
         widthScale = isCulm ? 1.02 : 0.96;
     } else if (tier == 1) {
         rRoot = mix(0.11, 0.20, seed2);
-        height = mix(0.48, 0.62, seed);
+        height = mix(0.51, 0.64, seed);
         spread = mix(0.48, 0.68, seed2);
-        droop  = mix(0.58, 0.74, seed);
+        droop  = mix(0.52, 0.66, seed);
         widthScale = mix(0.96, 1.18, seed2);
     } else {
-        rRoot = mix(0.18, 0.27, seed2);
-        height = mix(0.40, 0.52, seed);
+        rRoot = mix(0.21, 0.30, seed2);
+        height = mix(0.36, 0.46, seed);
         spread = mix(0.56, 0.80, seed2);
-        droop  = mix(0.62, 0.76, seed);
+        droop  = mix(0.62, 0.74, seed);
         widthScale = mix(0.92, 1.15, seed);
     }
 
     float latAmp = (seed2 - 0.5) * 0.14;
-    vec3 dirRad = vec3(-sa, 0.0, ca);
+    vec3 dirRad = vec3(sa, 0.0, ca);
     vec3 anchorXZ = dirRad * rRoot;
-    float anchorY = groundBaseHeight(anchorXZ.xz) - 0.018;
+    float anchorY = -0.020 + 0.118 * exp(-(rRoot * rRoot) * 13.0);
     vec3 anchor = vec3(anchorXZ.x, anchorY, anchorXZ.z);
 
     vec3 tipRest = anchor + dirRad * spread + vec3(0.0, height * (1.36 - droop), 0.0);
     float chordLen = length(tipRest - anchor);
-    // Upright-biased flexural axis keeps horizontal contact bends horizontal above the ground cover
-    vec3 flexAxis = dirRad * (spread * 0.36) + vec3(0.0, max(height * 0.95, 0.35), 0.0);
-    float span = max(length(flexAxis), 0.1);
 
-    // Tight conservative bounding sphere around stem chord + max bend allowance
-    vec3 approxMid = 0.5 * (anchor + tipRest) + vec3(0.0, 0.12 * height, 0.0);
-    float approxRad = 0.52 * chordLen + 0.18 * height + 0.36;
-    float dSphere = length(p - approxMid) - approxRad;
-    if (dSphere > 0.065) {
-        minBound = min(minBound, dSphere);
-        res.dist = dSphere;
-        return dSphere;
+    vec3 approxMid = anchor + dirRad * (spread * 0.36) + vec3(0.0, height * 0.45, 0.0);
+    vec2 ab = dirRad.xz * spread;
+    float hProj = clamp(dot(p.xz - anchor.xz, ab) / max(dot(ab, ab), 1e-4), 0.0, 1.0);
+    float dXZ = length(p.xz - (anchor.xz + ab * hProj));
+    float zDist = max(0.0, abs(approxMid.z) - 0.35 * spread);
+    bool inProbeCorridor = (tNow > 0.05 && zDist < 0.66);
+
+    // Conservative vertical & rest-XZ segment bounds before contact/wind sampling
+    float maxStemY = anchorY + (inProbeCorridor ? max(chordLen, height * 1.15) + 0.08 : (isCulm ? 1.12 : 0.88) * height + 0.05);
+    float dTop = p.y - maxStemY;
+    if (dTop > 0.065) {
+        minBound = min(minBound, dTop);
+        res.dist = dTop;
+        return dTop;
     }
+
+    float maxXZReach = inProbeCorridor
+                     ? (0.24 + 0.72 * smoothstep(0.66, 0.02, zDist))
+                     : 0.24;
+    if (dXZ > maxXZReach + 0.065) {
+        float dLo = dXZ - maxXZReach;
+        minBound = min(minBound, dLo);
+        res.dist = dLo;
+        return dLo;
+    }
+
+    // Contact field first so we can cull with a deformed sphere BEFORE windInstanceSample
+    vec3 contact = vec3(0.0);
+    vec3 contactDisp = vec3(0.0);
+    float probeLift = 0.0;
+    if (inProbeCorridor) {
+        vec2 sXZ1 = anchor.xz + dirRad.xz * (spread * 0.28);
+        vec2 sXZ2 = anchor.xz + dirRad.xz * (spread * 0.62);
+        vec3 cA = evalContactField(sXZ1, tNow, 0.46);
+        vec3 cB = evalContactField(sXZ2, tNow, 0.46);
+        contact = (cA.z >= cB.z) ? mix(cA, cB, 0.22) : mix(cB, cA, 0.22);
+
+        float stemSide = (seed > 0.5) ? 1.0 : -1.0;
+        vec2 pathOrtho = vec2(-0.0933, -0.9956);
+        float centerProximity = smoothstep(0.32, 0.02, abs(dot(sXZ2, pathOrtho)));
+        vec2 partingBias = pathOrtho * (stemSide * 0.40 * centerProximity * contact.z);
+        contactDisp = vec3(contact.x + partingBias.x, 0.0, contact.y + partingBias.y)
+                    * mix(0.76, 0.96, float(tier) * 0.5);
+
+        // Live probe clearance in stem-displacement space (zero 3D shell balloon, zero sphere pierce)
+        vec3 probeC = getProbeCenter(tNow);
+        if (probeC.y < maxStemY + 0.05) {
+            vec2 mid1 = sXZ1 + contactDisp.xz * 0.19;
+            vec2 mid2 = sXZ2 + contactDisp.xz * 0.68;
+            vec2 mid3 = anchor.xz + dirRad.xz * (spread * 0.88) + contactDisp.xz * 0.96;
+            vec2 dP1 = mid1 - probeC.xz;
+            vec2 dP2 = mid2 - probeC.xz;
+            vec2 dP3 = mid3 - probeC.xz;
+            float r1 = length(dP1);
+            float r2 = length(dP2);
+            float r3 = length(dP3);
+            float clearR = PROBE_RAD + 0.15;
+            float rNear = min(r1, min(r2, r3));
+            if (rNear < clearR) {
+                float clearW = smoothstep(clearR, 0.02, rNear);
+                vec2 dNear = (r1 <= r2 && r1 <= r3) ? dP1 : ((r2 <= r3) ? dP2 : dP3);
+                vec2 sideDir = pathOrtho * stemSide;
+                vec2 radDir = (rNear > 1e-4) ? (dNear / rNear) : sideDir;
+                vec2 pushDir = normalize(mix(sideDir, radDir, 0.45));
+                contactDisp.xz += pushDir * (clearW * 0.28);
+                contact.z = max(contact.z, clearW);
+                probeLift = 0.115 * clearW;
+            }
+        }
+    }
+
+    float cMag = length(contactDisp);
+    vec3 defMidPre = approxMid + contactDisp * 0.45;
+    float defRadPre = 0.66 * chordLen + 0.20 * height + 0.28 + 0.46 * cMag;
+    float dSpherePre = length(p - defMidPre) - defRadPre;
+    if (dSpherePre > 0.065) {
+        minBound = min(minBound, dSpherePre);
+        res.dist = dSpherePre;
+        return dSpherePre;
+    }
+
+    vec3 flexAxis = tipRest - anchor;
+    float span = max(chordLen, 0.1);
 
     // Rest-pose wind sample (common/wind.glsl)
     highp uint stemID = uint(tier * 32 + sectorIdx + 1);
@@ -514,26 +678,9 @@ float evalSingleStem(vec3 p, int tier, int sectorIdx, int nSectors, float tNow,
     vec2 windDirXZ = normalize(vec2(0.88, 0.47));
     vec3 windDisp = vec3(windDirXZ.x, 0.0, windDirXZ.y) * (0.12 * height * gust.x);
 
-    // Sample critically damped contact field at 3 stations along the blade (0.18, 0.45, 0.72)
-    vec2 sXZ1 = anchor.xz + dirRad.xz * (spread * 0.18);
-    vec2 sXZ2 = anchor.xz + dirRad.xz * (spread * 0.45);
-    vec2 sXZ3 = anchor.xz + dirRad.xz * (spread * 0.72);
-    vec3 cA = evalContactField(sXZ1, tNow, 0.46);
-    vec3 cB = evalContactField(sXZ2, tNow, 0.46);
-    vec3 cC = evalContactField(sXZ3, tNow, 0.46);
-    vec3 contact = (cA.z >= cB.z && cA.z >= cC.z) ? mix(cA, cB, 0.20)
-                 : (cB.z >= cC.z) ? mix(cB, max(cA, cC), 0.20) : mix(cC, cB, 0.20);
-
-    // Deterministic per-stem lateral parting bias so centerline stems part left/right around probe
-    float stemSide = (seed > 0.5) ? 1.0 : -1.0;
-    vec2 pathOrtho = normalize(vec2(-0.18, -1.92)); // perpendicular to PASS1/PASS2 line
-    float centerProximity = smoothstep(0.26, 0.02, abs(dot(sXZ2, pathOrtho)));
-    vec2 partingBias = pathOrtho * (stemSide * 0.48 * centerProximity * contact.z);
-    vec3 contactDisp = vec3(contact.x + partingBias.x, 0.0, contact.y + partingBias.y)
-                     * mix(0.76, 1.04, float(tier) * 0.5);
-
     vec3 totalDisp = windDisp * (1.0 - 0.45 * contact.z) + contactDisp;
     float dispMag = length(totalDisp);
+
     vec3 bendDir = (dispMag > 1e-4) ? (totalDisp / dispMag) : vec3(1.0, 0.0, 0.0);
     mat3 wFrame = windFrame(flexAxis, bendDir);
     float load = windTransverseLoad(wFrame, bendDir);
@@ -541,12 +688,16 @@ float evalSingleStem(vec3 p, int tier, int sectorIdx, int nSectors, float tNow,
 
     vec3 rp = windRestPoint(p, anchor, wFrame, span, wPose);
     float station = clamp(dot(rp - anchor, wFrame[2]), 0.0, span);
-    float groundLiftFade = smoothstep(0.04, 0.24, p.y - groundBaseHeight(p.xz));
-    rp.y += 0.12 * contact.z * smoothstep(0.0, span, station) * groundLiftFade;
+    float sFrac = smoothstep(0.0, span, station);
+    float groundLiftFade = smoothstep(0.04, 0.24, p.y - anchorY);
+    rp.y += 0.07 * contact.z * sFrac * groundLiftFade - probeLift * sFrac;
 
     float sAlong, veinMask, sideSign, spikeOut;
     float d = evalBladeRestSDF(rp, anchor, az, height, spread, droop, latAmp, widthScale, seed,
                                isCulm, sAlong, veinMask, sideSign, spikeOut);
+    if (dispMag > 0.10) {
+        d /= (1.0 + 0.55 * (dispMag / max(span, 0.30)));
+    }
 
     res.dist = d;
     res.matId = (spikeOut > 0.5) ? 3.0 : 1.0;
@@ -574,6 +725,7 @@ float evalSingleStem(vec3 p, int tier, int sectorIdx, int nSectors, float tNow,
     return d;
 }
 
+// Evaluates all 24 tussock stems with zero sector-boundary clipping
 SedgeEval evalTussock(vec3 p, float tNow, bool computeRestNormal) {
     SedgeEval best;
     best.dist = 1e5;
@@ -587,51 +739,31 @@ SedgeEval evalTussock(vec3 p, float tNow, bool computeRestNormal) {
     best.contact = vec3(0.0);
 
     float rXZ = length(p.xz);
-    float dBox = max(rXZ - 1.45, max(-0.08 - p.y, p.y - 1.02));
+    float dBox = max(rXZ - 1.54, max(-0.08 - p.y, p.y - 0.98));
     if (dBox > 0.08) {
         best.dist = dBox;
         return best;
     }
 
-    vec3 probeC = getProbeCenter(tNow);
-    float pAng = atan(-p.x, p.z);
-    if (pAng < 0.0) pAng += TAU;
     float minBound = 1e5;
 
-    // Tier 0: 7 inner upright blades & 2 trigonous flowering culms (check +/-2 -> 5 covering 257 deg)
-    {
-        const int N0 = 7;
-        int baseIdx = int(floor(pAng * (float(N0) / TAU)));
-        for (int j = -2; j <= 2; j++) {
-            int idx = (baseIdx + j + N0) % N0;
+    // Height tier pruning (conservative vertical bounds; zero horizontal/sector cuts)
+    for (int idx = 0; idx < 6; idx++) {
+        SedgeEval cur;
+        float d = evalSingleStem(p, 0, idx, 6, tNow, computeRestNormal, cur, minBound);
+        if (d < best.dist) best = cur;
+    }
+    if (p.y < 0.88) {
+        for (int idx = 0; idx < 8; idx++) {
             SedgeEval cur;
-            float d = evalSingleStem(p, 0, idx, N0, tNow, probeC, computeRestNormal, cur, minBound);
+            float d = evalSingleStem(p, 1, idx, 8, tNow, computeRestNormal, cur, minBound);
             if (d < best.dist) best = cur;
         }
     }
-
-    // Tier 1: 10 mid-canopy arching blades (subtract tier offset 0.37 rad before sector index!)
-    {
-        const int N1 = 10;
-        float a1 = mod(pAng - 0.37 + TAU, TAU);
-        int baseIdx = int(floor(a1 * (float(N1) / TAU)));
-        for (int j = -2; j <= 2; j++) {
-            int idx = (baseIdx + j + N1) % N1;
+    if (p.y < 0.78) {
+        for (int idx = 0; idx < 10; idx++) {
             SedgeEval cur;
-            float d = evalSingleStem(p, 1, idx, N1, tNow, probeC, computeRestNormal, cur, minBound);
-            if (d < best.dist) best = cur;
-        }
-    }
-
-    // Tier 2: 11 outer drooping skirt blades (subtract tier offset 0.74 rad before sector index!)
-    {
-        const int N2 = 11;
-        float a2 = mod(pAng - 0.74 + TAU, TAU);
-        int baseIdx = int(floor(a2 * (float(N2) / TAU)));
-        for (int j = -2; j <= 2; j++) {
-            int idx = (baseIdx + j + N2) % N2;
-            SedgeEval cur;
-            float d = evalSingleStem(p, 2, idx, N2, tNow, probeC, computeRestNormal, cur, minBound);
+            float d = evalSingleStem(p, 2, idx, 10, tNow, computeRestNormal, cur, minBound);
             if (d < best.dist) best = cur;
         }
     }
@@ -661,32 +793,36 @@ float mapDist(vec3 p, float tNow) {
     return mapScene(p, tNow, dg, dt, dp);
 }
 
-// Unit-sign tetrahedral SDF normals (prompt.md H.2)
+// Unit-sign tetrahedral SDF normals on hero tussock + probe (prompt.md H.2)
 vec3 calcNormal(vec3 p, float tNow, float eps) {
     const vec2 k = vec2(1.0, -1.0);
     return normalize(
-        k.xyy * mapDist(p + k.xyy * eps, tNow) +
-        k.yyx * mapDist(p + k.yyx * eps, tNow) +
-        k.yxy * mapDist(p + k.yxy * eps, tNow) +
-        k.xxx * mapDist(p + k.xxx * eps, tNow)
+        k.xyy * mapHeroOnly(p + k.xyy * eps, tNow) +
+        k.yyx * mapHeroOnly(p + k.yyx * eps, tNow) +
+        k.yxy * mapHeroOnly(p + k.yxy * eps, tNow) +
+        k.xxx * mapHeroOnly(p + k.xxx * eps, tNow)
     );
 }
 
-vec3 calcGroundNormal(vec3 p, float tNow, out vec3 restGroundNormal) {
+vec3 calcGroundNormal(vec3 p, float tNow, bool needRestNormal, out vec3 restGroundNormal) {
     float e = 0.008;
     float hC = groundBaseHeight(p.xz);
     float hX = groundBaseHeight(p.xz + vec2(e, 0.0));
     float hZ = groundBaseHeight(p.xz + vec2(0.0, e));
 
-    float coverMask = smoothstep(0.15, 0.40, length(p.xz)) * smoothstep(5.8, 2.4, length(p.xz));
-    float mR0, mRX, mRZ, l0, lX, lZ;
-    float fR0 = groundCoverFibers(p.xz, vec2(0.0), 0.0, mR0, l0);
-    float fRX = groundCoverFibers(p.xz + vec2(e, 0.0), vec2(0.0), 0.0, mRX, lX);
-    float fRZ = groundCoverFibers(p.xz + vec2(0.0, e), vec2(0.0), 0.0, mRZ, lZ);
-    float rC = 0.026 * coverMask * (0.42 + 0.58 * mix(mR0, fR0, 0.42));
-    float rX = 0.026 * coverMask * (0.42 + 0.58 * mix(mRX, fRX, 0.42));
-    float rZ = 0.026 * coverMask * (0.42 + 0.58 * mix(mRZ, fRZ, 0.42));
-    restGroundNormal = normalize(vec3((hC + rC) - (hX + rX), e, (hC + rC) - (hZ + rZ)));
+    if (needRestNormal) {
+        float coverMask = smoothstep(0.15, 0.40, length(p.xz)) * smoothstep(5.8, 2.4, length(p.xz));
+        float mR0, mRX, mRZ, l0, lX, lZ;
+        float fR0 = groundCoverFibers(p.xz, vec2(0.0), 0.0, mR0, l0);
+        float fRX = groundCoverFibers(p.xz + vec2(e, 0.0), vec2(0.0), 0.0, mRX, lX);
+        float fRZ = groundCoverFibers(p.xz + vec2(0.0, e), vec2(0.0), 0.0, mRZ, lZ);
+        float rC = 0.015 * coverMask * (0.45 + 0.55 * mix(mR0, fR0, 0.45));
+        float rX = 0.015 * coverMask * (0.45 + 0.55 * mix(mRX, fRX, 0.45));
+        float rZ = 0.015 * coverMask * (0.45 + 0.55 * mix(mRZ, fRZ, 0.45));
+        restGroundNormal = normalize(vec3((hC + rC) - (hX + rX), e, (hC + rC) - (hZ + rZ)));
+    } else {
+        restGroundNormal = vec3(0.0, 1.0, 0.0);
+    }
 
     vec3 gc;
     float fC, fX, fZ, lo;
@@ -695,39 +831,49 @@ vec3 calcGroundNormal(vec3 p, float tNow, out vec3 restGroundNormal) {
     float sX = groundCoverRelief(p.xz + vec2(e, 0.0), tNow, dummy, fX, lo);
     float sZ = groundCoverRelief(p.xz + vec2(0.0, e), tNow, dummy, fZ, lo);
 
-    float microBumpC = 0.0022 * (fC - 0.5);
-    float microBumpX = 0.0022 * (fX - 0.5);
-    float microBumpZ = 0.0022 * (fZ - 0.5);
+    float microBumpC = 0.0038 * (fC - 0.5);
+    float microBumpX = 0.0038 * (fX - 0.5);
+    float microBumpZ = 0.0038 * (fZ - 0.5);
 
     vec3 n = normalize(vec3((hC + sC + microBumpC) - (hX + sX + microBumpX), e,
                             (hC + sC + microBumpC) - (hZ + sZ + microBumpZ)));
-    float tiltAmt = gc.z * 0.58 * smoothstep(0.16, 0.40, length(p.xz));
-    return normalize(mix(n, normalize(vec3(gc.x, 0.62, gc.y)), tiltAmt));
+    float tiltAmt = gc.z * 0.22 * smoothstep(0.16, 0.40, length(p.xz));
+    return normalize(mix(n, normalize(vec3(gc.x, 1.15, gc.y)), tiltAmt));
 }
 
-// Soft shadow without ph zebra banding (prompt.md H.4)
-float softShadow(vec3 p, vec3 N, vec3 L, float tNow, float kSoft, float maxT) {
+// Soft shadow: excludes self-sphere when shading probe; fast early-out if ray cannot hit tussock
+float softShadow(vec3 p, vec3 N, vec3 L, float tNow, float kSoft, float maxT, bool isProbeSurf) {
+    // Ray-cylinder miss check against tussock+probe shadow cylinder (r=1.54)
+    float b = dot(p.xz, L.xz);
+    float c = dot(p.xz, p.xz) - 1.54 * 1.54;
+    if (c > 0.0 && (b >= 0.0 || (c - b * b / max(dot(L.xz, L.xz), 1e-5)) > 0.0)) return 1.0;
+
     float res = 1.0;
-    vec3 ro = p + N * 0.012;
-    float t = 0.016;
+    vec3 ro = p + (isProbeSurf ? N * 0.005 : vec3(0.0, 0.006, 0.0) + L * 0.006);
+    float t = isProbeSurf ? 0.008 : 0.012;
+    int maxSteps = isProbeSurf ? 32 : 20;
     for (int i = 0; i < 32; i++) {
+        if (i >= maxSteps) break;
         vec3 sp = ro + L * t;
-        if ((sp.y > 0.92 && L.y > 0.0) || length(sp.xz) > 1.32) break;
-        float h = mapHeroOnly(sp, tNow);
-        if (h < 0.0006) return 0.0;
+        if ((sp.y > 0.96 && L.y > 0.0) || (length(sp.xz) > 1.54 && dot(sp.xz, L.xz) > 0.0)) break;
+        float h = isProbeSurf ? evalTussock(sp, tNow, false).dist : mapHeroOnly(sp, tNow);
+        if (h < 0.00035) return 0.0;
         res = min(res, kSoft * h / t);
-        t += max(h * 0.60, 0.008);
+        float minS = isProbeSurf ? 0.0016 : ((t < 0.75) ? 0.0065 : 0.018);
+        t += max(h * (isProbeSurf ? 0.58 : 0.78), minS);
         if (t > maxT) break;
     }
     return clamp(res, 0.0, 1.0);
 }
 
 float calcAO(vec3 p, vec3 N, float tNow) {
+    bool nearHero = (length(p.xz) < 1.24 && p.y < 0.96);
     float occ = 0.0;
     float w = 1.0;
     for (int i = 1; i <= 3; i++) {
         float hr = 0.018 * float(i);
-        float d = mapDist(p + N * hr, tNow);
+        vec3 q = p + N * hr;
+        float d = nearHero ? mapDist(q, tNow) : min(sdGround(q, tNow), sdProbe(q, tNow));
         occ += (hr - d) * w;
         w *= 0.52;
     }
@@ -840,40 +986,39 @@ vec3 shadeSurface(vec3 p, vec3 V, float tNow, float dg, float dt, float dp, vec2
 
     if (isGround) {
         matId = 0.0;
-        N = calcGroundNormal(p, tNow, N_rest);
+        N = calcGroundNormal(p, tNow, uOpen > 0.5, N_rest);
 
         float fiber, litter;
         groundCoverRelief(p.xz, tNow, contact, fiber, litter);
 
         float r = length(p.xz);
+        float microFade = smoothstep(3.8, 1.0, r);
         float moundMask = smoothstep(0.42, 0.14, r);
         float coverMask = smoothstep(0.15, 0.42, r);
-        float micro = fbm2(p.xz * 12.0);
-        float cell  = noise2(p.xz * 52.0);
+        float micro = fbm2(p.xz * 10.0);
+        float cell  = mix(0.5, noise2(p.xz * 32.0), microFade);
 
         // Rich fibrous peat/loam crown with golden dried sedge chaff litter
-        vec3 peatBase = mix(vec3(0.058, 0.044, 0.028), vec3(0.135, 0.100, 0.062), micro * 0.60 + cell * 0.40);
-        vec3 chaffCol = vec3(0.28, 0.21, 0.09);
-        vec3 soilCol  = mix(peatBase, chaffCol, litter * 0.48 * (0.4 + 0.6 * moundMask));
+        vec3 peatBase = mix(vec3(0.056, 0.042, 0.026), vec3(0.132, 0.098, 0.060), micro * 0.60 + cell * 0.40);
+        vec3 chaffCol = vec3(0.29, 0.22, 0.09);
+        vec3 soilCol  = mix(peatBase, chaffCol, litter * 0.55 * (0.45 + 0.55 * moundMask));
 
-        // Fibrous meadow turf sward: deep moss cushion + distinct grassy fiber blades + dry wisps
-        vec3 coverMoss  = vec3(0.068, 0.148, 0.038);
-        vec3 coverBlade = vec3(0.210, 0.335, 0.072);
-        vec3 coverDry   = vec3(0.245, 0.195, 0.078);
-        vec3 coverCol = mix(coverMoss, coverBlade, smoothstep(0.25, 0.80, fiber));
-        coverCol = mix(coverCol, coverDry, litter * 0.38);
+        // Fibrous meadow turf sward: deep moss cushion + woven sward strands + dry wisps
+        vec3 coverMoss  = vec3(0.062, 0.138, 0.036);
+        vec3 coverBlade = vec3(0.218, 0.340, 0.072);
+        vec3 coverDry   = vec3(0.255, 0.205, 0.082);
+        vec3 coverCol = mix(coverMoss, coverBlade, smoothstep(0.18, 0.88, fiber));
+        coverCol = mix(coverCol, coverDry, litter * 0.34);
 
-        // Ground cover responds visibly to contact displacement via orientation & brightness shift:
-        // Matte-satin directional grass response without wet-plastic specular rim
-        float contactShade = mix(1.0, 0.74, contact.z * 0.80);
+        float contactShade = mix(1.0, 0.84, contact.z * 0.70);
         vec3 bentAxis = normalize(vec3(contact.x, 0.42, contact.y) + vec3(1e-4, 0.0, 0.0));
-        float alignBright = 1.0 + 0.24 * contact.z * max(dot(bentAxis, keyDir), 0.0);
+        float alignBright = 1.0 + 0.22 * contact.z * max(dot(bentAxis, keyDir), 0.0);
         coverCol *= contactShade * alignBright;
 
-        albedo = mix(soilCol, coverCol, coverMask * (0.52 + 0.48 * (1.0 - moundMask)));
+        albedo = mix(soilCol, coverCol, coverMask * (0.54 + 0.46 * (1.0 - moundMask)));
 
-        roughness = mix(0.76, 0.48, coverMask * (0.25 + 0.75 * contact.z));
-        F0 = mix(0.025, 0.036, coverMask);
+        roughness = mix(0.84, 0.64, coverMask * (0.25 + 0.75 * contact.z));
+        F0 = mix(0.025, 0.035, coverMask);
         sssTint = vec3(0.32, 0.55, 0.12);
         sssGain = 0.16 * coverMask;
     } else if (isProbe) {
@@ -883,10 +1028,11 @@ vec3 shadeSurface(vec3 p, vec3 V, float tNow, float dg, float dt, float dp, vec2
         N = normalize(q * vec3(1.0, 1.2544, 1.0));
         N_rest = N;
         contact = vec3(0.0, 0.0, 1.0);
-        float grain = 0.5 * fbm2(q.xy * 18.0) + 0.5 * fbm2(q.yz * 18.0 + 3.7);
-        albedo = mix(vec3(0.080, 0.088, 0.095), vec3(0.148, 0.156, 0.162), grain);
-        roughness = mix(0.20, 0.34, grain);
-        F0 = 0.055;
+        // Clean 3D micro-basalt mineral grain (zero 2D planar woodgrain swirls)
+        float grain = 0.60 * noise3(q * 34.0) + 0.40 * noise3(q * 88.0 + 5.3);
+        albedo = mix(vec3(0.075, 0.082, 0.090), vec3(0.138, 0.145, 0.152), grain);
+        roughness = mix(0.22, 0.32, grain);
+        F0 = 0.052;
     } else {
         SedgeEval se = evalTussock(p, tNow, uOpen > 0.5);
         matId = se.matId;
@@ -896,11 +1042,14 @@ vec3 shadeSurface(vec3 p, vec3 V, float tNow, float dg, float dt, float dp, vec2
 
         float fine = noise2(se.restPos.xz * 65.0 + se.sAlong * 22.0);
         if (matId > 2.5) {
-            albedo = mix(vec3(0.24, 0.20, 0.085), vec3(0.40, 0.30, 0.115), se.veinMask * 0.65 + fine * 0.35);
-            roughness = 0.50;
-            F0 = 0.034;
-            sssTint = vec3(0.55, 0.45, 0.14);
-            sssGain = 0.22;
+            // Layered Carex spikelet glumes: mahogany-brown scale margins + olive-gold centers
+            vec3 glumeDark = vec3(0.19, 0.13, 0.06);
+            vec3 glumeGold = vec3(0.42, 0.31, 0.11);
+            albedo = mix(glumeDark, glumeGold, se.veinMask * 0.78 + fine * 0.22);
+            roughness = mix(0.56, 0.42, se.veinMask);
+            F0 = 0.036;
+            sssTint = vec3(0.58, 0.46, 0.14);
+            sssGain = 0.24;
         } else {
             vec3 sheathCol = vec3(0.26, 0.21, 0.10);
             vec3 topGreen  = mix(vec3(0.082, 0.228, 0.046), vec3(0.182, 0.342, 0.066), se.sAlong);
@@ -938,7 +1087,11 @@ vec3 shadeSurface(vec3 p, vec3 V, float tNow, float dg, float dt, float dp, vec2
 
     vec3 Nf = faceforward(N, -V, N);
     float ao = calcAO(p, Nf, tNow);
-    float sh = softShadow(p, Nf, keyDir, tNow, 9.5, 2.2);
+    float wrap = (matId > 0.5 && matId < 1.5) ? 0.28 : 0.08;
+    float ndlKey  = max(0.0, (dot(Nf, keyDir)  + wrap) / (1.0 + wrap));
+    float sh = (ndlKey > 0.001 || sssGain > 0.001)
+             ? softShadow(p, Nf, keyDir, tNow, 9.5, 2.2, isProbe)
+             : 1.0;
 
     vec3 probeC = getProbeCenter(tNow);
     float dProbeXZ = length(p.xz - probeC.xz);
@@ -946,8 +1099,6 @@ vec3 shadeSurface(vec3 p, vec3 V, float tNow, float dg, float dt, float dp, vec2
     float crownContactAO = 1.0 - 0.34 * contact.z * smoothstep(0.20, 0.0, p.y);
     float totalAO = ao * probeContactAO * (isProbe ? 1.0 : crownContactAO);
 
-    float wrap = (matId > 0.5 && matId < 1.5) ? 0.28 : 0.08;
-    float ndlKey  = max(0.0, (dot(Nf, keyDir)  + wrap) / (1.0 + wrap));
     float ndlFill = max(0.0, (dot(Nf, fillDir) + wrap) / (1.0 + wrap));
     float ndlBack = max(0.0, (dot(Nf, backDir) + wrap) / (1.0 + wrap));
 
@@ -1002,9 +1153,9 @@ vec3 shadeSurface(vec3 p, vec3 V, float tNow, float dg, float dt, float dp, vec2
 // -----------------------------------------------------------------------------
 void getCamera(int camMode, out vec3 ro, out vec3 ta, out float fov) {
     if (camMode == 1) {
-        ro  = vec3(0.24, 0.56, 0.94);
-        ta  = vec3(0.04, 0.20, 0.00);
-        fov = 1.68;
+        ro  = vec3(-0.24, 0.68, 1.14);
+        ta  = vec3(0.10, 0.18, 0.00);
+        fov = 1.46;
     } else {
         ro  = vec3(0.18, 0.96, 1.88);
         ta  = vec3(0.00, 0.22, 0.00);
@@ -1033,26 +1184,35 @@ void main() {
     bool hit = false;
     float dg = 1e5, dt = 1e5, dp = 1e5;
     const float HIT_EPS = 0.0008;
-    const float MIN_STEP = 0.00032;
+    const float MIN_STEP = 0.00035;
 
-    for (int i = 0; i < 140; i++) {
+    // Early sky-ray skip when ray points upward and misses the tussock bounding sphere
+    vec3 oc = ro - vec3(0.0, 0.36, 0.0);
+    float bSky = dot(oc, rd);
+    bool skyMiss = (rd.y > 0.005) && (dot(oc, oc) - bSky * bSky > 2.25);
+
+    for (int i = 0; i < 200; i++) {
+        if (skyMiss) break;
         vec3 p = ro + rd * t;
-        if (p.y > 1.35 && rd.y > 0.0) break;
+        if (p.y > 1.04 && rd.y > 0.0) break;
         float d = mapScene(p, tNow, dg, dt, dp);
         if (d < HIT_EPS) {
             hit = true;
             break;
         }
         prevT = t;
-        bool inWake = (abs(p.z) < 0.50 && abs(p.x) < 1.25 && p.y < 0.20);
-        float stepScale = ((dt < 0.030 && dt <= dg) || inWake) ? 0.50 : 0.90;
+        float stepScale = (dt < 0.014 && dt <= dg) ? 0.70 : 0.98;
         t += max(d * stepScale, MIN_STEP);
         if (t > tMax) break;
     }
 
-    if (!hit && rd.y < -0.002 && t < tMax) {
-        t = max(t, (0.16 - ro.y) / rd.y);
-        for (int i = 0; i < 32; i++) {
+    if (!hit && rd.y < -0.002) {
+        vec3 pCur = ro + rd * t;
+        // Only fast-forward to ground plane if ray is already clear of the tussock/probe cylinder
+        if (length(pCur.xz) > 1.45 && dot(pCur.xz, rd.xz) >= 0.0) {
+            t = max(t, (0.06 - ro.y) / rd.y);
+        }
+        for (int i = 0; i < 40; i++) {
             float d = sdGround(ro + rd * t, tNow);
             if (d < HIT_EPS) {
                 hit = true;
@@ -1062,8 +1222,8 @@ void main() {
                 break;
             }
             prevT = t;
-            t += max(d * 0.95, MIN_STEP);
-            if (t > tMax) break;
+            t += max(d * 0.96, MIN_STEP);
+            if (t > 24.0) break;
         }
     }
 
@@ -1078,6 +1238,14 @@ void main() {
             }
             t = 0.5 * (lo + hi);
             mapScene(ro + rd * t, tNow, dg, dt, dp);
+        }
+        // Exact surface height projection on ground hits eliminates grazing contour stepping
+        if (dg <= dt + 0.001 && dg <= dp + 0.001 && rd.y < -0.01) {
+            for (int r = 0; r < 2; r++) {
+                vec3 pg = ro + rd * t;
+                float dh = pg.y - groundFullHeight(pg.xz, tNow);
+                t += dh / (-rd.y);
+            }
         }
         vec3 p = ro + rd * t;
         col = shadeSurface(p, -rd, tNow, dg, dt, dp, uv);
