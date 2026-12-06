@@ -29,8 +29,8 @@ const float H_BANK        = 0.86;  // salt-marsh plain elevation (m)
 const float W_TEST        = 0.18;  // reference test-tide water elevation (m)
 const float W_AMP         = 0.42;  // tide swing for uTide in [-1, 1]
 
-const float UNIT = 23.0, FAR = 900.0, SLOPE = 2.8, HAZE = 1150.0, WAVE = 0.78, WDEPTH = 0.46;
-const vec3 WATERC  = vec3(0.044, 0.098, 0.092);
+const float UNIT = 23.0, FAR = 900.0, SLOPE = 2.8, HAZE = 1150.0, WAVE = 0.78, WDEPTH = 0.48;
+const vec3 WATERC  = vec3(0.036, 0.088, 0.084);
 const vec3 EYE     = vec3(-15.5, 9.2, -26.5);
 const vec3 LOOK    = vec3(0.8, 0.4, 8.0);
 const vec3 CLOSE   = vec3(-6.2, 2.9, -11.5);
@@ -68,7 +68,10 @@ float fb(vec2 p) {
   return 0.54 * n(p) + 0.27 * n(R * p * 2.03 + 17.0) + 0.13 * n(p * 4.19 - 8.0) +
          0.06 * n(R * p * 8.37);
 }
-float ridge(vec2 p) { return 1.0 - abs(2.0 * fb(p) - 1.0); }
+float fb2(vec2 p) {
+  return 0.67 * n(p) + 0.33 * n(R * p * 2.07 + 13.0);
+}
+float ridge2(vec2 p) { return 1.0 - abs(2.0 * fb2(p) - 1.0); }
 
 // Unsigned distance to the perimeter of the canonical tile [-TILE_HALF, +TILE_HALF]^2.
 // Strictly 0 on all four tile edges so breakupWindow vanishes with C2 smoothness at every boundary.
@@ -119,7 +122,6 @@ float forkDist(vec2 p) {
   float winIn = tileInteriorWindow(p);
   vec2 q = p;
   if (winIn > 0.0001) {
-    // Subtle organic meander strictly inside the tile interior (zero on & near tile boundary)
     vec2 warp = vec2(fb(p * 0.095 + vec2(3.1, 7.4)) - 0.5,
                      fb(p * 0.095 + vec2(11.7, 2.3)) - 0.5) * 1.9;
     q += winIn * warp;
@@ -139,7 +141,6 @@ float forkDist(vec2 p) {
   }
 
   float d = dTile;
-  // Seamless exterior continuations beyond [-16, +16]^2 (straight at seam, naturally meandering afar)
   if (p.y < -TILE_HALF) {
     float sOut = smoother(TILE_HALF, TILE_HALF + 8.0, -p.y);
     float sAxis = (3.4 * sin(0.062 * (p.y + TILE_HALF)) + 1.8 * sin(0.13 * (p.y + TILE_HALF)) +
@@ -159,7 +160,6 @@ float forkDist(vec2 p) {
     d = min(d, abs(p.y - eAxis));
   }
 
-  // Organic distant estuarine tidal creek far behind the North mudbank (starts cleanly at z > 36 m)
   if (p.y > 34.0) {
     float northFar = smoother(34.0, 52.0, p.y);
     float farAxis = 56.0 + 10.5 * sin(0.036 * p.x + 1.1) + 5.0 * sin(0.082 * p.x) +
@@ -183,48 +183,104 @@ float height(vec2 p) {
   if (bWin <= 0.0001) return base;
 
   float delta = 0.0;
-  // 1) Intertidal bank-collar mud slump & subtle drain rills (never obstructs thalweg)
-  float bankBand = smoother(CH_FLOOR_W + 0.55, CH_HALF_W * 0.72, d) *
-                   (1.0 - smoother(CH_HALF_W * 0.86, CH_HALF_W + 2.0, d));
+  // 1) Intertidal bank-collar geomorphology:
+  //    - Low intertidal inner-bend point-bar silt bench (strictly below upper grass shoulder)
+  //    - Outer-bend eroded micro-terraced slumped mud scarp
+  float bankBand = smoother(CH_FLOOR_W + 0.45, CH_HALF_W * 0.68, d) *
+                   (1.0 - smoother(CH_HALF_W * 0.88, CH_HALF_W + 1.8, d));
   if (bankBand > 0.0001) {
-    delta += ((fb(p * 0.42 + vec2(4.2, 1.9)) - 0.5) * 0.20 +
-              (ridge(p * vec2(0.85, 1.35)) - 0.55) * 0.11) * bankBand;
+    float nSlump = fb2(p * 0.44 + vec2(4.2, 1.9));
+    float stepPhase = (base + 0.15 * (nSlump - 0.5)) * 10.5;
+    float terrace = (sin(stepPhase) - 0.30 * sin(2.0 * stepPhase)) * 0.036;
+    float winIn = tileInteriorWindow(p);
+    float innerBend = (1.0 - smoother(1.8, 6.8, length(p - vec2(-4.4, -5.0)))) +
+                      (1.0 - smoother(1.8, 6.8, length(p - vec2( 4.4, -5.0))));
+    float outerScarp = 1.0 - smoother(1.5, 6.5, length(p - vec2(0.0, 1.2)));
+    // Point-bar deposition strictly in the low intertidal mud apron (never ridges upper grass bank)
+    float lowBench = smoother(CH_FLOOR_W + 0.35, CH_HALF_W * 0.44, d) *
+                     (1.0 - smoother(CH_HALF_W * 0.46, CH_HALF_W * 0.72, d));
+    float pointBar = (0.18 * innerBend * lowBench - 0.08 * outerScarp * bankBand) * winIn;
+    float rills = (ridge2(p * vec2(0.95, 1.45) + vec2(1.5, 3.2)) - 0.54) * 0.085;
+    delta += ((nSlump - 0.5) * 0.19 + terrace + rills) * bankBand + pointBar;
   }
 
-  // 2) Subtle upland Spartina hummocks on marsh plain
+  // 2) Subtle upland Spartina tussock hummocks on marsh plain
   float plainMask = smoother(CH_HALF_W * 0.80, CH_HALF_W + 1.5, d);
   if (plainMask > 0.0001) {
-    delta += (0.09 * (fb(p * 0.22) - 0.48) + 0.06 * (fb(p * 0.85) - 0.5) +
-              0.045 * (ridge(p * vec2(2.4, 1.7)) - 0.5)) * plainMask;
+    delta += (0.08 * (fb2(p * 0.22) - 0.48) + 0.05 * (fb2(p * 0.88) - 0.5)) * plainMask;
   }
 
   // 3) Mild bed undulation in deep thalweg (stays strictly below -0.78 m)
   float thalwegSafe = 1.0 - smoother(0.0, CH_FLOOR_W + 0.9, d);
   if (thalwegSafe > 0.0001) {
-    delta += (fb(p * 0.65) - 0.5) * 0.07 * thalwegSafe;
+    delta += (fb2(p * 0.65) - 0.5) * 0.06 * thalwegSafe;
   }
 
   return base + bWin * delta;
 }
 
-vec3 material(vec3 p, vec3 N, float px) {
-  float f = fb(p.xz * 1.85);
-  float wrack = fb(p.xz * 0.14 + vec2(2.0, 5.0));
-  float grass = band(0.48, 0.82, p.y + 0.18 * (f - 0.5));
-  // Golden-olive Spartina cordgrass & russet glasswort patches
-  vec3 cordgrass = mix(vec3(0.088, 0.138, 0.036), vec3(0.38, 0.285, 0.082), sat(wrack + 0.30 * (f - 0.5)));
-  vec3 glasswort = vec3(0.26, 0.108, 0.052);
-  vec3 sward = mix(cordgrass, glasswort, band(0.54, 0.80, fb(p.xz * 0.10 + 4.0)) * 0.48);
-  // Dark glistening estuarine silt near water transitioning to lighter drying clay-mud
-  float dryMud = band(0.03, 0.52, p.y - water(p.xz));
-  vec3 mud = mix(vec3(0.068, 0.055, 0.042), vec3(0.19, 0.152, 0.102), f) * (0.50 + 0.50 * dryMud);
-  return mix(mud, sward, grass);
+// World-space micro-detail helper (continuous across tile boundaries for zero shading seam)
+float microMudHeight(vec2 q, float ground, float level) {
+  float aboveW = ground - level;
+  float mudMask = 1.0 - band(0.42, 0.72, ground);
+  float rip = sin(q.x * 5.2 + q.y * 4.4 + 3.2 * fb2(q * 0.65)) * 0.5;
+  float runnel = (ridge2(q * vec2(3.6, 3.1) + vec2(4.0, 2.0)) - 0.5) * 0.85;
+  float desic = (ridge2(q * 7.8 + vec2(1.3, 6.7)) - 0.62) * band(0.26, 0.56, aboveW) * 0.42;
+  return (rip * 0.35 + runnel * 0.65 + desic) * mudMask;
 }
 
+vec3 material(vec3 p, vec3 N, float px, out float outWet, out float outWrack) {
+  float f = fb(p.xz * 1.9);
+  float fFine = fb(p.xz * 7.4 + vec2(3.1, 8.2));
+  float wrackNoise = fb(p.xz * 0.14 + vec2(2.0, 5.0));
+  float level = water(p.xz);
+  float aboveW = p.y - level;
+
+  // Multi-scale Spartina cordgrass & russet Salicornia (glasswort) tussocks
+  float tussock = fb(p.xz * 2.6 + vec2(1.7, 4.3));
+  float grass = band(0.46, 0.80, p.y + 0.18 * (tussock - 0.5));
+  vec3 deepCord = vec3(0.072, 0.122, 0.032);
+  vec3 goldCord = vec3(0.39, 0.29, 0.082);
+  vec3 cordgrass = mix(deepCord, goldCord, sat(wrackNoise * 0.85 + 0.35 * (tussock - 0.45) + 0.14 * (fFine - 0.5)));
+  vec3 glasswort = mix(vec3(0.24, 0.092, 0.044), vec3(0.33, 0.135, 0.058), fFine);
+  float glassPatch = band(0.52, 0.78, fb(p.xz * 0.11 + 4.0) + 0.16 * (tussock - 0.5)) * 0.52;
+  vec3 sward = mix(cordgrass, glasswort, glassPatch);
+  // Subtle pale salt-pan mineral patches inside low hollows
+  float saltPan = band(0.66, 0.86, fb(p.xz * 0.35 + vec2(9.0, 2.0))) * (1.0 - band(0.84, 0.96, p.y));
+  sward = mix(sward, vec3(0.32, 0.29, 0.21), saltPan * 0.22);
+
+  // Intertidal mud: physical capillary wet-to-dry darkening gradient above waterline
+  float capWave = 0.08 * (fb(p.xz * 2.4 + vec2(5.0, 1.0)) - 0.5);
+  float capWet = 1.0 - band(0.0, 0.34, aboveW + capWave);
+  float dampZone = 1.0 - band(0.14, 0.62, aboveW + capWave * 1.4);
+  outWet = sat(capWet * 0.85 + dampZone * 0.25) * (1.0 - grass * 0.92);
+
+  // Rich olive-chocolate wet silt -> warm ochre-umber drying upper mud scarp
+  vec3 wetSilt = mix(vec3(0.042, 0.036, 0.026), vec3(0.095, 0.078, 0.052), f * 0.7 + 0.3 * fFine);
+  vec3 dryMud  = mix(vec3(0.145, 0.118, 0.082), vec3(0.245, 0.198, 0.132), f * 0.65 + 0.35 * fFine);
+  vec3 mud = mix(dryMud, wetSilt, sat(capWet * 0.82 + dampZone * 0.32));
+  // Subtle dark algal biofilm tint right near water contact
+  float algae = (1.0 - band(-0.04, 0.16, aboveW)) * band(0.35, 0.72, fb(p.xz * 3.2 + vec2(7.0, 3.0)));
+  mud = mix(mud, vec3(0.048, 0.068, 0.034), algae * 0.45);
+
+  vec3 baseCol = mix(mud, sward, grass);
+
+  // Natural tidal wrack line (dried bleached Spartina stems & shell debris along shoulder y ~ 0.50..0.68)
+  float wrackBand = band(0.42, 0.56, p.y + 0.06 * (f - 0.5)) * (1.0 - band(0.60, 0.74, p.y + 0.06 * (f - 0.5)));
+  float wrackClump = band(0.46, 0.76, fb(p.xz * 1.65 + vec2(11.0, 3.0)) + 0.25 * (fFine - 0.5));
+  outWrack = wrackBand * wrackClump;
+  vec3 wrackCol = mix(vec3(0.28, 0.22, 0.12), vec3(0.44, 0.36, 0.21), fFine);
+  return mix(baseCol, wrackCol, outWrack * 0.62);
+}
+
+// Crisp multi-scale Spartina tussock & blade micro-contrast (avoids directional smearing up close)
 float blades(vec2 q, float px) {
-  float clump = fb(q * 2.2);
-  vec2 blade = vec2(q.x + 0.43 * q.y, q.y) * vec2(40.0, 9.0);
-  return (n(blade + 3.0 * clump) - 0.5) * (0.4 + clump) * (1.0 - band(0.007, 0.085, px));
+  float clump = fb(q * 2.4);
+  float fineFade = 1.0 - band(0.006, 0.085, px);
+  vec2 b1 = vec2(q.x + 0.38 * q.y, q.y - 0.18 * q.x) * vec2(34.0, 12.0);
+  vec2 b2 = (R * q) * vec2(22.0, 28.0);
+  float tuft = (n(b1 + 2.4 * clump) - 0.5) * 0.55 + (n(b2 + 1.8 * clump) - 0.5) * 0.45;
+  return tuft * (0.45 + 0.9 * clump) * fineFade;
 }
 
 vec3 sky(vec3 v, vec3 sun) {
@@ -327,7 +383,7 @@ void main() {
 
   float t = 0.0, lo = 0.0, gap = 0.0;
   bool hit = false;
-  float ceiling = 1.30;
+  float ceiling = 1.35;
   float above = eye.y - ceiling;
   if (above > 0.0)
     t = v.y < -1e-4 ? above / (-v.y) : FAR + 1.0;
@@ -375,7 +431,6 @@ void main() {
     vec3 normal = normalize(vec3(-hx, 2.0 * e, -hz));
 
     if (uDebug == 1) {
-      // Strict neutral grayscale (R == G == B) shaded geometry & normal relief with strong tonal contrast
       float ndg = max(dot(normal, sun), 0.0);
       float hemi = 0.25 + 0.75 * normal.y;
       float slopeInk = 1.0 - 0.38 * (1.0 - normal.y);
@@ -395,53 +450,81 @@ void main() {
       float haze = 1.0 - exp(-t / (HAZE * 1.2));
       color = mix(dCol * nd, vec3(0.14, 0.18, 0.22), haze * 0.45);
     } else {
-      vec3 albedo = material(vec3(q.x, ground, q.y), normal, footprint);
-      float grain = fb(q / (UNIT * 0.027));
-      float bumpScale = UNIT * 0.025;
-      vec2 b = q / bumpScale + vec2(p.y / bumpScale * 0.65, 0.0);
-      float fade = 1.0 - band(0.12, 0.80, footprint / bumpScale);
-      normal = normalize(normal + fade * 0.24 * vec3(
-          n(b + 0.1) - n(b - 0.1), 0.0, n(b + vec2(0.1, -0.1)) - n(b - vec2(0.1, -0.1))));
-      albedo *= 0.88 + 0.19 * grain + 0.12 * (n(b * 6.0) - 0.5) * (1.0 - band(0.03, 0.18, footprint / bumpScale));
-      albedo *= 1.0 + 0.82 * blades(q, footprint) * band(0.54, 0.82, p.y);
+      float wetMask = 0.0, wrackMask = 0.0;
+      vec3 albedo = material(vec3(q.x, ground, q.y), normal, footprint, wetMask, wrackMask);
+      float grain = fb(q / (UNIT * 0.024));
+      float bumpScale = UNIT * 0.020;
+      vec2 b = q / bumpScale + vec2(p.y / bumpScale * 0.55, 0.0);
+      float fade = 1.0 - band(0.10, 0.80, footprint / bumpScale);
+      // Continuous world-space micro-bump: grass tussock + fine intertidal mud ripples/runnels
+      float me = max(0.035, footprint * 1.1);
+      float mx = microMudHeight(q + vec2(me, 0.0), ground, level) - microMudHeight(q - vec2(me, 0.0), ground, level);
+      float mz = microMudHeight(q + vec2(0.0, me), ground, level) - microMudHeight(q - vec2(0.0, me), ground, level);
+      float microFade = 1.0 - band(0.015, 0.14, footprint);
+      vec3 swardBump = vec3(n(b + 0.1) - n(b - 0.1), 0.0, n(b + vec2(0.1, -0.1)) - n(b - vec2(0.1, -0.1)));
+      normal = normalize(normal + fade * 0.22 * swardBump + microFade * 0.30 * vec3(-mx, 0.0, -mz));
+
+      albedo *= 0.88 + 0.19 * grain + 0.13 * (n(b * 6.5) - 0.5) * (1.0 - band(0.02, 0.16, footprint / bumpScale));
+      albedo *= 1.0 + 0.78 * blades(q, footprint) * band(0.50, 0.80, p.y);
+      // Subtle micro-AO inside tussock crevices and bank foot
+      float footAO = 0.82 + 0.18 * band(-0.05, 0.38, ground - level);
+      albedo *= mix(footAO, 1.0, band(0.55, 0.80, ground));
 
       float vis = 1.0;
-      float reach = 0.25;
+      float reach = 0.22;
       for (int i = 0; i < 48; i++) {
         vec3 a = p + sun * reach;
         if (a.y > ceiling + 0.04) break;
         float g = a.y - height(a.xz);
-        vis = min(vis, sat(0.5 + g / (0.06 + reach * 0.055)));
+        vis = min(vis, sat(0.5 + g / (0.055 + reach * 0.055)));
         if (vis < 0.001) break;
-        reach += clamp(g * 0.58, reach * 0.10 + 0.08, reach * 0.26 + 0.65);
+        reach += clamp(g * 0.58, reach * 0.10 + 0.07, reach * 0.26 + 0.65);
       }
       float nd = max(dot(normal, sun), 0.0);
-      vec3 illum = skyAmb * (0.45 + 0.55 * normal.y) + sunCol * nd * vis;
+      vec3 illum = skyAmb * (0.44 + 0.56 * normal.y) + sunCol * nd * vis;
       color = albedo * illum;
 
-      // Glossy wet intertidal mudbank sheen + backlit golden grass rim
-      float wetMud = (1.0 - band(0.50, 0.80, ground)) * (1.0 - band(0.03, 0.62, ground - level));
+      // Physically grounded glossy wet intertidal mud specular (shadow-aware sky bounce + crisp sun sheen)
       vec3 hv = normalize(sun - v);
-      color += sunCol * pow(max(dot(normal, hv), 0.0), 48.0) * wetMud * vis * 0.58;
-      float swardBack = band(0.55, 0.84, ground) * pow(sat(dot(v, sun)), 3.2) * vis;
-      color += albedo * vec3(1.5, 1.3, 0.5) * swardBack * 0.52;
+      float mudSpec = pow(max(dot(normal, hv), 0.0), mix(36.0, 96.0, wetMask));
+      float mudFres = 0.03 + 0.45 * pow(1.0 - sat(dot(-v, normal)), 4.0);
+      vec3 mudSkyRefl = sky(reflect(v, normal), sun);
+      vec3 wetMudColor = color + sunCol * mudSpec * wetMask * vis * 0.80 +
+                         mudSkyRefl * mudFres * wetMask * (0.14 + 0.22 * vis);
+      // Backlit golden Spartina grass translucency
+      float swardBack = band(0.52, 0.84, ground) * pow(sat(dot(v, sun)), 3.2) * vis;
+      wetMudColor += albedo * vec3(1.5, 1.3, 0.5) * swardBack * 0.50;
+      color = wetMudColor;
 
       if (depth > 0.0) {
+        // Multi-scale non-periodic coastal capillary ripples + subtle shoreline meniscus waves
         vec2 w = q / WAVE;
-        float phase = w.x + 1.65 * w.y + 3.6 * n(w * 0.14) - uTime * 1.15;
-        float shoreWave = sin(depth * 24.0 - uTime * 2.2) * exp(-depth * 3.8) * 0.032;
-        float amp = 0.22 * (1.0 - band(0.12, 0.78, footprint / WAVE));
+        float w1 = w.x * 1.15 + w.y * 1.72 + 2.8 * n(w * 0.16) - uTime * 1.25;
+        float w2 = -w.x * 2.45 + w.y * 1.38 + 2.1 * n(R * w * 0.31 + 4.0) + uTime * 1.65;
+        float w3 = (R * w).x * 4.6 + (R * w).y * 3.1 - uTime * 2.35;
+        float shoreRipple = sin(depth * 26.0 - uTime * 2.4) * exp(-depth * 4.2) * 0.026;
+        float amp = 0.26 * (1.0 - band(0.08, 0.72, footprint / WAVE));
+        float fineAmp = 0.14 * (1.0 - band(0.012, 0.14, footprint));
         vec3 wn = normalize(vec3(
-            (0.028 * cos(phase) + 0.030 * (n(w * 2.1) - 0.5) + shoreWave * normal.x) * amp,
+            (0.026 * cos(w1) - 0.018 * sin(w2) + 0.022 * (n(w * 2.4) - 0.5) + shoreRipple * normal.x) * amp +
+            (0.016 * cos(w3) + 0.018 * (n(w * 6.8 + uTime * 0.4) - 0.5)) * fineAmp,
             1.0,
-            (0.038 * cos(phase) + 0.022 * sin(w.y * 3.1 + uTime) + shoreWave * normal.z) * amp));
+            (0.034 * cos(w1) + 0.016 * cos(w2) + 0.020 * (n(w * 2.6 + 3.0) - 0.5) + shoreRipple * normal.z) * amp +
+            (0.014 * sin(w3) + 0.018 * (n(w * 7.2 - uTime * 0.35) - 0.5)) * fineAmp));
         vec3 refl = reflect(v, wn);
         vec3 reflected = sky(refl, sun);
-        float fres = 0.04 + 0.92 * pow(1.0 - sat(dot(-v, wn)), 5.0);
-        vec3 bedLit = mix(color * 0.56, WATERC * (skyAmb + sunCol * 0.36), 1.0 - exp(-depth / WDEPTH));
-        color = mix(bedLit, reflected * (0.72 + 0.28 * vis), fres) +
-                sunCol * pow(max(dot(refl, sun), 0.0), 620.0) * vis * 1.45;
-        color = mix(albedo * illum * 0.68, color, band(0.0, WDEPTH * 0.09, depth));
+        float fres = 0.03 + 0.93 * pow(1.0 - sat(dot(-v, wn)), 5.0);
+        // Beer-Lambert shallow silt transmission over point bars & mud edges -> deep estuarine teal
+        float caust = (0.5 + 0.5 * sin(w2 * 1.7 + w1)) * exp(-depth * 3.2) * vis;
+        vec3 bedColor = (albedo * illum) * (0.68 + 0.22 * caust);
+        vec3 shallowTint = vec3(0.11, 0.18, 0.13) * (skyAmb + sunCol * 0.40);
+        vec3 deepTint    = WATERC * (skyAmb + sunCol * 0.34);
+        vec3 waterBody   = mix(shallowTint, deepTint, 1.0 - exp(-depth / 0.44));
+        vec3 refracted   = mix(bedColor, waterBody, 1.0 - exp(-depth / WDEPTH));
+        vec3 waterCol = mix(refracted, reflected * (0.74 + 0.26 * vis), fres) +
+                        sunCol * pow(max(dot(refl, sun), 0.0), 540.0) * vis * 1.55;
+        // Exact C1 continuous transition from wetMudColor (at depth=0) into waterCol (zero hairline seam)
+        color = mix(wetMudColor, waterCol, band(0.0, 0.055, depth));
       }
 
       float haze = 1.0 - exp(-t / HAZE);
