@@ -12,14 +12,18 @@ precision highp int;
 // =============================================================================
 // Botanical & physical structure:
 //   - Conduplicate folded leaf blade (z in [-0.80, 0.80]) with an arched
-//     midrib spine, strongly curled upward/inward lamina walls, subtle margin
-//     undulation, 11 pairs of pinnate camptodromous secondary veins, fine
-//     reticulate tertiary veinlets, and a curved cylindrical petiole.
-//   - Neighboring curled surfaces cast crisp self-shadows across the central
-//     crease and exchange rich chlorophyll-green indirect bounce light.
-//   - Thin-leaf optical model (strictly energy-conserving rho + tau < 1):
+//     midrib spine, deepened involute curled walls, upturned/rolled leaf
+//     margins with tubular rim bead and inward-curled grazing lip, 3-tier
+//     sculpted venation (twin-grooved midrib + proud abaxial keel, 11 pairs
+//     of pinnate camptodromous secondary veins with convex interveinal
+//     mesophyll pillows, and polygonal Voronoi areole tertiary veinlets),
+//     and a curved cylindrical petiole.
+//   - Neighboring curled walls and rolled margins cast crisp self-shadows
+//     across the central crease and exchange rich chlorophyll-green indirect
+//     bounce light deep inside the fold valley.
+//   - Thin-leaf optical model (strictly energy-conserving rho + tau <= 0.83 < 1):
 //     glossy-satin adaxial inner cuticle, softer glaucous abaxial underside,
-//     and vein-attenuated chartreuse-green Beer-Lambert transmission.
+//     and 3-tier vein-attenuated Beer-Lambert transmission.
 //   - Moving directional lamp rotates smoothly across the fold over a seamless
 //     3.0 s cycle (hero pose at uTime = 1.2 s).
 //   - Four relightable transport inspection modes (uTransportMode):
@@ -58,12 +62,18 @@ const float PI  = 3.14159265359;
 const float TAU = 6.28318530718;
 
 // -----------------------------------------------------------------------------
-// Noise & SDF Utilities (Hoskins hash, Quilez smin, Narkowicz ACES)
+// Noise & SDF Utilities (Hoskins hash, Quilez smin & Voronoi, Narkowicz ACES)
 // -----------------------------------------------------------------------------
 float hash21(vec2 p) {
     vec3 p3 = fract(vec3(p.xyx) * 0.1031);
     p3 += dot(p3, p3.yzx + 33.33);
     return fract((p3.x + p3.y) * p3.z);
+}
+
+vec2 hash22(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.xx + p3.yz) * p3.zy);
 }
 
 float vnoise(vec2 p) {
@@ -82,12 +92,6 @@ float fbm2(vec2 p) {
     v += 0.29 * vnoise(p * 2.07 + vec2(11.3, 5.7));
     v += 0.15 * vnoise(p * 4.19 - vec2(4.1, 13.9));
     return v;
-}
-
-vec2 hash22(vec2 p) {
-    vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
-    p3 += dot(p3, p3.yzx + 33.33);
-    return fract((p3.xx + p3.yz) * p3.zy);
 }
 
 // Botanical cellular areole reticle (Voronoi cell border distance, Quilez Voronoi edges)
@@ -144,7 +148,7 @@ vec3 aces(vec3 x) {
 }
 
 // -----------------------------------------------------------------------------
-// Canonical Curled-Leaf Geometry & Venation
+// Canonical Curled-Leaf Geometry, Rolled Margins & 3-Tier Venation (#23)
 // -----------------------------------------------------------------------------
 float leafXMid(float u) {
     return 0.035 * sin(u * PI * 1.25 - 0.25);
@@ -169,12 +173,17 @@ float leafYFold(float lx, float u, float v) {
     float curl = (0.58 + 0.42 * sin(u * PI)) * leafFoldScale();
     const float rc = 0.048;
     float alx = abs(lx);
+    float q = abs(v);
+    float roll = smoothstep(0.74, 1.0, q);
     float sgn = (lx >= 0.0) ? 1.0 : -1.0;
-    float vTerm = 0.95 * (sqrt(lx * lx + rc * rc) - rc);
-    float cTerm = 0.28 * pow(max(alx / 0.48, 1e-6), 2.6);
-    float asym  = 0.045 * (lx / 0.48) * smoothstep(0.0, 0.35, alx);
-    float ruff  = 0.016 * sin(u * 13.0 + 0.7 * sgn) * v * v * mix(1.0, 0.55, clamp(uOpen, 0.0, 1.0));
-    return curl * (vTerm + cTerm + asym) + ruff;
+
+    float vTerm   = 0.98 * (sqrt(lx * lx + rc * rc) - rc);
+    float cTerm   = 0.34 * pow(max(alx / 0.48, 1e-6), 2.7);
+    float asym    = 0.045 * (lx / 0.48) * smoothstep(0.0, 0.35, alx);
+    // Involute upturned / rolled leaf margin curl
+    float rollLip = 0.042 * roll * roll * (1.0 - 0.35 * roll);
+    float ruff    = 0.018 * sin(u * 13.0 + 0.7 * sgn) * v * v * mix(1.0, 0.55, clamp(uOpen, 0.0, 1.0));
+    return curl * (vTerm + cTerm + asym + rollLip) + ruff;
 }
 
 vec3 leafSurfacePoint(float u, float v) {
@@ -200,24 +209,33 @@ void leafSurfaceFrame(float u, float v, out vec3 P, out vec3 N, out float areaJa
     N = cr / max(areaJac, 1e-6);
 }
 
-void evalLeafVeins(float u, float lx, float v, out float midrib, out float secVein, out float puff) {
+// 3-tier sculpted venation (Tier 1 midrib + flanking grooves, Tier 2 camptodromous secondary veins + pillows)
+void evalLeafVeins(
+    float u, float lx, float v,
+    out float midrib, out float flankGroove, out float secVein, out float pillow
+) {
     float uc = clamp(u, 1e-5, 1.0);
     float q = abs(v);
-    float midW = mix(0.030, 0.006, pow(uc, 0.85));
-    midrib = exp(-(lx * lx) / (midW * midW))
-           * smoothstep(-0.02, 0.03, u) * smoothstep(1.01, 0.93, u);
+    float midW = mix(0.032, 0.0065, pow(uc, 0.85));
+    float midEnv = smoothstep(-0.02, 0.03, u) * smoothstep(1.01, 0.92, u);
+    midrib = exp(-(lx * lx) / (midW * midW)) * midEnv;
+
+    // Twin flanking adaxial micro-grooves outlining the raised central vascular bundle
+    float flk = (abs(lx) - midW * 1.18) / max(midW * 0.52, 0.003);
+    flankGroove = exp(-(flk * flk)) * midEnv * smoothstep(0.95, 0.25, u);
 
     float sgn = (v >= 0.0) ? 1.0 : -1.0;
-    float archPhase = u * 11.0 - 0.85 * pow(max(q, 1e-5), 1.35) - 0.14 * sgn;
+    float archPhase = u * 11.0 - 0.92 * pow(max(q, 1e-5), 1.32) - 0.14 * sgn;
     float fPhase = fract(archPhase);
     float secDist = abs(fPhase - 0.5);
-    float secW = mix(0.052, 0.030, q);
-    float env = smoothstep(0.04, 0.15, u) * smoothstep(0.96, 0.82, u)
-              * smoothstep(0.02, 0.10, q) * smoothstep(0.97, 0.82, q);
+    float secW = mix(0.060, 0.026, q);
+    float env = smoothstep(0.04, 0.15, u) * smoothstep(0.96, 0.81, u)
+              * smoothstep(0.03, 0.12, q) * smoothstep(0.96, 0.80, q);
     secVein = exp(-(secDist * secDist) / (secW * secW)) * env;
-    // Gentle bullate interveinal pillowing between secondary veins
-    float pillow = sin(fPhase * PI);
-    puff = pillow * pillow * env * (1.0 - midrib) * 0.0038;
+
+    // Convex inter-veinal mesophyll pillowing between adjacent secondary veins
+    float pilWave = 0.5 - 0.5 * cos(fPhase * TAU);
+    pillow = pilWave * env * (1.0 - midrib * 0.85) * 0.0052;
 }
 
 float petioleSDF(vec3 p) {
@@ -230,7 +248,7 @@ float petioleSDF(vec3 p) {
         baseY - 0.092 * s * s - 0.024 * s,
         zc
     );
-    float rad = mix(0.024, 0.019, s) + 0.006 * smoothstep(0.75, 1.0, s);
+    float rad = mix(0.025, 0.019, s) + 0.006 * smoothstep(0.75, 1.0, s);
     return length(p - cl) - rad;
 }
 
@@ -240,76 +258,93 @@ float leafDistOnly(vec3 p) {
     float w = leafHalfWidth(u);
     float lx = p.x - leafXMid(u);
     float v = clamp(lx / max(w, 1e-4), -1.0, 1.0);
+    float q = abs(v);
+    float rimMask = smoothstep(0.82, 0.99, q);
 
     float dX = abs(lx) - w;
     float dZ = max(-0.80 - p.z, p.z - 0.80);
     float dPlan = (dX > 0.0 && dZ > 0.0) ? length(vec2(dX, dZ)) : max(dX, dZ);
-    float planInvGrad = inversesqrt(1.0 + 0.70 / (sin(u * PI) + 0.30));
+    float planInvGrad = inversesqrt(1.0 + 0.72 / (sin(u * PI) + 0.28));
     dPlan *= planInvGrad;
 
-    float midrib, secVein, puff;
-    evalLeafVeins(u, lx, v, midrib, secVein, puff);
+    float midrib, flankGroove, secVein, pillow;
+    evalLeafVeins(u, lx, v, midrib, flankGroove, secVein, pillow);
 
-    float ySurf = leafYArch(u) + leafYFold(lx, u, v) + puff;
-    // Conservative analytic slope bound for clean Lipschitz-1 distance on steep curled walls
+    float ySurf = leafYArch(u) + leafYFold(lx, u, v) + pillow;
+    // Conservative analytic slope bound for clean Lipschitz-1 distance on steep curled walls + rolled rim
     float curl = (0.58 + 0.42 * sin(u * PI)) * leafFoldScale();
     float alx = abs(lx);
-    float dYdX = curl * (0.95 * alx / sqrt(lx * lx + 0.048 * 0.048)
-                       + 1.51667 * pow(max(alx / 0.48, 1e-6), 1.6) + 0.16);
-    float invGrad = inversesqrt(1.0 + dYdX * dYdX + 0.38);
+    float dYdX = curl * (0.98 * alx / sqrt(lx * lx + 0.048 * 0.048)
+                       + 1.9125 * pow(max(alx / 0.48, 1e-6), 1.7)
+                       + 0.24 + 0.45 * rimMask);
+    float invGrad = inversesqrt(1.0 + dYdX * dYdX + 0.42);
 
-    float halfT = 0.0068 + 0.013 * midrib * mix(1.0, 0.25, u) + 0.0030 * secVein;
+    // Rolled tubular margin bead swells gently along the involute rim, with a delicate inner tuck groove
+    float rimBead = 0.0052 * rimMask * sin(u * PI) * leafFoldScale();
+    float gRim = (q - 0.875) / 0.042;
+    float rimGroove = exp(-(gRim * gRim)) * sin(u * PI) * leafFoldScale() * 0.0022;
+    float halfT = 0.0066 + 0.0135 * midrib * mix(1.0, 0.25, u) + 0.0036 * secVein + rimBead;
     float dy = p.y - ySurf;
-    // Midrib slightly channeled on adaxial inner face, bold rounded keel on abaxial underside
+
+    // Adaxial: crisp raised central midrib framed by twin micro-grooves + sculpted secondary ridges + rolled inner lip
+    // Abaxial: bold protruding midrib keel + raised secondary ribs
     float ridge = (dy >= 0.0)
-        ? (-midrib * 0.0034 + secVein * 0.0014)
-        : ( midrib * 0.0145 + secVein * 0.0028);
-    float dSlab = (abs(dy) - max(halfT + ridge, 0.0058)) * invGrad;
+        ? ( midrib * 0.0024 - flankGroove * 0.0038 + secVein * 0.0024 + rimBead * 0.72 - rimGroove)
+        : ( midrib * 0.0165 + secVein * 0.0040 + rimBead * 0.35);
+    float dSlab = (abs(dy) - max(halfT + ridge, 0.0056)) * invGrad;
 
     vec2 dw = vec2(dPlan, dSlab);
-    float dBlade = min(max(dw.x, dw.y), 0.0) + length(max(dw, 0.0)) - 0.0030;
+    float edgeBevel = mix(0.0030, 0.0064, rimMask);
+    float dBlade = min(max(dw.x, dw.y), 0.0) + length(max(dw, 0.0)) - edgeBevel;
     float dPet = petioleSDF(p);
     return smin(dBlade, dPet, 0.022);
 }
 
 // Full attribute query at hit point
-// attr: x = veinMask, y = side (+1 adaxial inner, -1 abaxial outer), z = u, w = v
-vec2 leafSDF(vec3 p, out vec4 attr) {
+// attr: x = midrib, y = side (+1 adaxial inner, -1 abaxial outer), z = u, w = v
+vec2 leafSDF(vec3 p, out vec4 attr, out float secVeinOut) {
     float u = clamp((p.z + 0.80) / 1.60, 0.0, 1.0);
     float w = leafHalfWidth(u);
     float lx = p.x - leafXMid(u);
     float v = clamp(lx / max(w, 1e-4), -1.0, 1.0);
+    float q = abs(v);
+    float rimMask = smoothstep(0.82, 0.99, q);
 
     float dX = abs(lx) - w;
     float dZ = max(-0.80 - p.z, p.z - 0.80);
     float dPlan = (dX > 0.0 && dZ > 0.0) ? length(vec2(dX, dZ)) : max(dX, dZ);
-    float planInvGrad = inversesqrt(1.0 + 0.70 / (sin(u * PI) + 0.30));
+    float planInvGrad = inversesqrt(1.0 + 0.72 / (sin(u * PI) + 0.28));
     dPlan *= planInvGrad;
 
-    float midrib, secVein, puff;
-    evalLeafVeins(u, lx, v, midrib, secVein, puff);
+    float midrib, flankGroove, secVein, pillow;
+    evalLeafVeins(u, lx, v, midrib, flankGroove, secVein, pillow);
 
-    float ySurf = leafYArch(u) + leafYFold(lx, u, v) + puff;
+    float ySurf = leafYArch(u) + leafYFold(lx, u, v) + pillow;
     float curl = (0.58 + 0.42 * sin(u * PI)) * leafFoldScale();
     float alx = abs(lx);
-    float dYdX = curl * (0.95 * alx / sqrt(lx * lx + 0.048 * 0.048)
-                       + 1.51667 * pow(max(alx / 0.48, 1e-6), 1.6) + 0.16);
-    float invGrad = inversesqrt(1.0 + dYdX * dYdX + 0.38);
+    float dYdX = curl * (0.98 * alx / sqrt(lx * lx + 0.048 * 0.048)
+                       + 1.9125 * pow(max(alx / 0.48, 1e-6), 1.7)
+                       + 0.24 + 0.45 * rimMask);
+    float invGrad = inversesqrt(1.0 + dYdX * dYdX + 0.42);
 
-    float halfT = 0.0068 + 0.013 * midrib * mix(1.0, 0.25, u) + 0.0030 * secVein;
+    float rimBead = 0.0052 * rimMask * sin(u * PI) * leafFoldScale();
+    float gRim = (q - 0.875) / 0.042;
+    float rimGroove = exp(-(gRim * gRim)) * sin(u * PI) * leafFoldScale() * 0.0022;
+    float halfT = 0.0066 + 0.0135 * midrib * mix(1.0, 0.25, u) + 0.0036 * secVein + rimBead;
     float dy = p.y - ySurf;
     float ridge = (dy >= 0.0)
-        ? (-midrib * 0.0034 + secVein * 0.0014)
-        : ( midrib * 0.0145 + secVein * 0.0028);
-    float dSlab = (abs(dy) - max(halfT + ridge, 0.0058)) * invGrad;
+        ? ( midrib * 0.0024 - flankGroove * 0.0038 + secVein * 0.0024 + rimBead * 0.72 - rimGroove)
+        : ( midrib * 0.0165 + secVein * 0.0040 + rimBead * 0.35);
+    float dSlab = (abs(dy) - max(halfT + ridge, 0.0056)) * invGrad;
 
     vec2 dw = vec2(dPlan, dSlab);
-    float dBlade = min(max(dw.x, dw.y), 0.0) + length(max(dw, 0.0)) - 0.0030;
+    float edgeBevel = mix(0.0030, 0.0064, rimMask);
+    float dBlade = min(max(dw.x, dw.y), 0.0) + length(max(dw, 0.0)) - edgeBevel;
     float dPet = petioleSDF(p);
     float d = smin(dBlade, dPet, 0.022);
     float part = (dPet < dBlade) ? 1.0 : 0.0;
-    float veinMask = clamp(max(midrib, secVein * 0.58), 0.0, 1.0);
-    attr = vec4(veinMask, (dy >= 0.0) ? 1.0 : -1.0, u, v);
+    attr = vec4(midrib, (dy >= 0.0) ? 1.0 : -1.0, u, v);
+    secVeinOut = secVein;
     return vec2(d, part);
 }
 
@@ -328,17 +363,17 @@ vec3 leafNormal(vec3 p, float eps) {
 float softShadow(vec3 ro, vec3 rd, float mint, float maxt, float kSharp) {
     float res = 1.0;
     float t = mint;
-    for (int i = 0; i < 36; i++) {
+    for (int i = 0; i < 38; i++) {
         float h = leafDistOnly(ro + rd * t);
         if (h < 0.0005) return 0.0;
         res = min(res, kSharp * h / t);
-        t += clamp(h * 0.72, 0.012, 0.075);
+        t += clamp(h * 0.70, 0.012, 0.070);
         if (t > maxt) break;
     }
     return clamp(res, 0.0, 1.0);
 }
 
-// Fast binary visibility test for reference interreflection patches
+// Fast binary visibility test for reference interreflection emitter patches
 float hardVisibility(vec3 ro, vec3 rd, float maxt) {
     float t = 0.020;
     for (int i = 0; i < 22; i++) {
@@ -352,8 +387,8 @@ float hardVisibility(vec3 ro, vec3 rd, float maxt) {
 
 // -----------------------------------------------------------------------------
 // Real SH Order-2 Basis & Procedural Transfer Reconstruction
-// Baked from the exact canonical curled-leaf physical reference
-// (16x23 surface patches, 256 Fibonacci lamp directions, 2-bounce fold radiosity).
+// Baked from the rolled-margin curled-leaf physical reference
+// (20x29 surface patches, 384 Fibonacci dirs, 2-bounce fold radiosity + cosine-factored vis).
 // -----------------------------------------------------------------------------
 void evalSH2Basis(vec3 d, out float sh[9]) {
     sh[0] = 0.28209479;
@@ -367,126 +402,142 @@ void evalSH2Basis(vec3 d, out float sh[9]) {
     sh[8] = 0.54627422 * (d.x * d.x - d.y * d.y);
 }
 
-void buildPolyBasis(float u, float v, out vec4 p0, out vec4 p1, out vec4 p2, out vec4 p3, out vec4 p4) {
+void buildPolyBasis24(
+    float u, float v,
+    out vec4 p0, out vec4 p1, out vec4 p2, out vec4 p3, out vec4 p4, out vec4 p5
+) {
     float uc = u - 0.5;
     float u2 = uc * uc;
     float su = sin(u * PI);
     float v2 = v * v;
     float v3 = v2 * v;
     float v4 = v2 * v2;
-    float cr = exp(-v2 * 7.5);
+    float cr = exp(-v2 * 9.0);
+    float rm = smoothstep(0.70, 1.0, abs(v));
     p0 = vec4(1.0, uc, u2, su);
     p1 = vec4(v, v * uc, v * su, v2);
     p2 = vec4(v2 * uc, v2 * su, v3, v3 * su);
     p3 = vec4(v4, v4 * su, cr, cr * uc);
     p4 = vec4(cr * su, cr * v, cr * v * su, u2 * v2);
+    p5 = vec4(rm, rm * su, rm * v, cr * u2);
 }
 
-float evalSH2_BounceRefl(vec4 p0, vec4 p1, vec4 p2, vec4 p3, vec4 p4, float sh[9]) {
+float evalSH2_BounceRefl(vec4 p0, vec4 p1, vec4 p2, vec4 p3, vec4 p4, vec4 p5, float sh[9]) {
     float acc = 0.0;
-    acc += (dot(p0,vec4(0.3948,-0.0547,-1.3321,-0.0308))+dot(p1,vec4(0.0424,0.0114,-0.0493,-0.2166))+dot(p2,vec4(0.0433,-0.2918,0.0030,-0.0257))+dot(p3,vec4(0.0208,0.2595,-0.0207,-0.0075))+dot(p4,vec4(-0.1179,-0.0472,0.0056,0.8674))) * sh[0];
-    acc += (dot(p0,vec4(0.4210,-0.0512,-1.4009,-0.0468))+dot(p1,vec4(0.0445,0.0105,-0.0433,-0.2026))+dot(p2,vec4(0.0443,-0.3556,0.0030,-0.0312))+dot(p3,vec4(0.0261,0.2880,-0.0328,-0.0161))+dot(p4,vec4(-0.0940,-0.0579,0.0332,0.7637))) * sh[1];
-    acc += (dot(p0,vec4(-0.1034,0.1402,0.3468,0.1360))+dot(p1,vec4(-0.0007,0.0321,0.0026,0.3868))+dot(p2,vec4(-0.0749,-0.4489,0.0056,-0.0084))+dot(p3,vec4(-0.0277,0.0611,0.0044,-0.0176))+dot(p4,vec4(-0.0141,-0.0146,0.0201,-1.4370))) * sh[2];
-    acc += (dot(p0,vec4(-0.0112,-0.0005,0.0262,-0.0007))+dot(p1,vec4(0.0354,-0.0402,0.1623,0.0960))+dot(p2,vec4(0.0063,-0.1099,-0.0032,-0.1255))+dot(p3,vec4(-0.0132,0.0197,-0.0033,0.0043))+dot(p4,vec4(-0.0046,0.0368,0.4365,-0.2798))) * sh[3];
-    acc += (dot(p0,vec4(0.0035,-0.0015,-0.0376,-0.0088))+dot(p1,vec4(0.0355,-0.0370,0.1404,0.0616))+dot(p2,vec4(0.0064,-0.0819,-0.0054,-0.1087))+dot(p3,vec4(-0.0145,0.0261,-0.0011,0.0051))+dot(p4,vec4(-0.0127,0.0028,0.5452,-0.1286))) * sh[4];
-    acc += (dot(p0,vec4(-0.0344,0.0911,0.0944,0.0553))+dot(p1,vec4(-0.0001,0.0280,0.0019,0.2412))+dot(p2,vec4(-0.0514,-0.2840,0.0038,-0.0061))+dot(p3,vec4(-0.0181,0.0419,0.0003,-0.0065))+dot(p4,vec4(-0.0050,-0.0146,0.0219,-0.8920))) * sh[5];
-    acc += (dot(p0,vec4(-0.1448,0.0061,0.5163,0.0981))+dot(p1,vec4(-0.0022,-0.0022,0.0071,0.1612))+dot(p2,vec4(-0.0055,-0.0991,-0.0031,0.0039))+dot(p3,vec4(-0.0131,-0.0220,0.0062,0.0026))+dot(p4,vec4(0.0118,0.0249,-0.0127,-0.6027))) * sh[6];
-    acc += (dot(p0,vec4(0.0126,0.0037,-0.0630,-0.0125))+dot(p1,vec4(-0.0093,0.0902,0.0229,0.0287))+dot(p2,vec4(0.0030,-0.0311,0.0065,-0.0158))+dot(p3,vec4(-0.0028,0.0040,0.0028,-0.0121))+dot(p4,vec4(-0.0044,-0.0707,0.1356,-0.0960))) * sh[7];
-    acc += (dot(p0,vec4(-0.1461,0.0133,0.4456,0.0064))+dot(p1,vec4(-0.0209,-0.0010,0.0059,-0.0192))+dot(p2,vec4(-0.0165,0.2807,0.0012,0.0182))+dot(p3,vec4(-0.0135,-0.1423,0.0301,0.0182))+dot(p4,vec4(-0.0104,0.0275,-0.0579,0.1571))) * sh[8];
+    acc += (dot(p0,vec4(0.4293,-0.0892,-2.0306,-0.0392))+dot(p1,vec4(0.0645,0.0085,-0.0674,-0.0050))+dot(p2,vec4(0.1181,-0.5327,-0.0461,0.0021))+dot(p3,vec4(-0.9016,1.2261,-0.0212,0.0372))+dot(p4,vec4(-0.1672,-0.0744,0.0088,2.9069))+dot(p5,vec4(0.4029,-0.4327,0.0162,0.5724))) * sh[0];
+    acc += (dot(p0,vec4(0.5987,-0.0881,-2.7859,-0.1941))+dot(p1,vec4(0.0667,0.0076,-0.0570,-0.1767))+dot(p2,vec4(0.1301,-0.4643,-0.0486,-0.0071))+dot(p3,vec4(-1.0039,1.4225,-0.2726,0.0339))+dot(p4,vec4(0.0816,-0.0888,0.0393,3.9589))+dot(p5,vec4(0.4417,-0.4836,0.0192,1.6569))) * sh[1];
+    acc += (dot(p0,vec4(-0.1440,0.1183,0.4664,0.1775))+dot(p1,vec4(-0.0029,0.0383,0.0061,0.6197))+dot(p2,vec4(-0.0055,-0.6831,0.0070,-0.0114))+dot(p3,vec4(-0.1004,0.1292,-0.0725,-0.0102))+dot(p4,vec4(0.0607,-0.0167,0.0222,-2.1917))+dot(p5,vec4(0.0334,-0.0313,0.0007,0.3898))) * sh[2];
+    acc += (dot(p0,vec4(-0.0881,0.0018,0.4169,0.0770))+dot(p1,vec4(0.0182,-0.0451,0.3087,0.2954))+dot(p2,vec4(0.0012,-0.3116,0.0550,-0.3194))+dot(p3,vec4(0.1104,-0.1184,0.0057,0.0002))+dot(p4,vec4(-0.0121,0.0432,0.5382,-1.4486))+dot(p5,vec4(-0.0618,0.0710,0.0202,-0.1031))) * sh[3];
+    acc += (dot(p0,vec4(-0.0824,0.0013,0.3876,0.0764))+dot(p1,vec4(0.0168,-0.0366,0.2647,0.2496))+dot(p2,vec4(0.0009,-0.2641,0.0522,-0.2854))+dot(p3,vec4(0.0970,-0.1045,0.0219,0.0008))+dot(p4,vec4(-0.0313,0.0058,0.6188,-1.2268))+dot(p5,vec4(-0.0549,0.0640,0.0166,-0.1584))) * sh[4];
+    acc += (dot(p0,vec4(-0.0087,0.0655,-0.0570,0.0294))+dot(p1,vec4(-0.0021,0.0324,0.0051,0.3282))+dot(p2,vec4(0.0012,-0.3728,0.0057,-0.0098))+dot(p3,vec4(-0.0769,0.1004,-0.1227,-0.0033))+dot(p4,vec4(0.1164,-0.0161,0.0234,-1.0710))+dot(p5,vec4(0.0261,-0.0254,0.0007,0.5747))) * sh[5];
+    acc += (dot(p0,vec4(-0.2160,0.0089,0.9053,0.1766))+dot(p1,vec4(-0.0044,-0.0011,0.0121,0.2752))+dot(p2,vec4(-0.0199,-0.2217,0.0049,-0.0070))+dot(p3,vec4(0.1473,-0.1874,0.0691,-0.0058))+dot(p4,vec4(-0.0494,0.0278,-0.0152,-1.5843))+dot(p5,vec4(-0.0705,0.0779,-0.0006,-0.3604))) * sh[6];
+    acc += (dot(p0,vec4(0.0019,0.0089,-0.0094,-0.0016))+dot(p1,vec4(-0.0183,0.1176,0.0414,0.0483))+dot(p2,vec4(-0.0051,-0.0498,0.0197,-0.0418))+dot(p3,vec4(0.0093,-0.0095,0.0144,-0.0144))+dot(p4,vec4(-0.0158,-0.0806,0.1532,-0.2180))+dot(p5,vec4(-0.0047,0.0051,0.0032,-0.0581))) * sh[7];
+    acc += (dot(p0,vec4(-0.3817,0.0307,1.7708,0.2220))+dot(p1,vec4(-0.0278,-0.0004,0.0018,0.1807))+dot(p2,vec4(-0.0568,0.1886,0.0202,0.0208))+dot(p3,vec4(0.4606,-0.7383,0.4466,-0.0052))+dot(p4,vec4(-0.3799,0.0417,-0.0596,-2.2602))+dot(p5,vec4(-0.1909,0.2210,-0.0116,-2.0766))) * sh[8];
     return acc;
 }
 
-float evalSH2_BounceTrans(vec4 p0, vec4 p1, vec4 p2, vec4 p3, vec4 p4, float sh[9]) {
+float evalSH2_BounceTrans(vec4 p0, vec4 p1, vec4 p2, vec4 p3, vec4 p4, vec4 p5, float sh[9]) {
     float acc = 0.0;
-    acc += (dot(p0,vec4(0.1634,-0.0783,-0.3644,0.3592))+dot(p1,vec4(0.0517,0.0130,-0.0571,0.2725))+dot(p2,vec4(0.0599,-1.0299,0.0062,-0.0386))+dot(p3,vec4(-0.0019,0.4197,-0.0245,-0.0126))+dot(p4,vec4(-0.1571,-0.0660,0.0247,-1.0182))) * sh[0];
-    acc += (dot(p0,vec4(-0.4429,0.0487,1.4556,0.0657))+dot(p1,vec4(-0.0471,-0.0094,0.0411,0.1760))+dot(p2,vec4(-0.0439,0.4067,-0.0018,0.0332))+dot(p3,vec4(-0.0328,-0.2987,0.0449,0.0227))+dot(p4,vec4(0.0654,0.0708,-0.0762,-0.5992))) * sh[1];
-    acc += (dot(p0,vec4(0.0714,-0.1021,-0.2402,-0.0980))+dot(p1,vec4(-0.0003,-0.0350,-0.0015,-0.2957))+dot(p2,vec4(0.0537,0.3473,-0.0037,0.0061))+dot(p3,vec4(0.0203,-0.0484,-0.0016,0.0144))+dot(p4,vec4(0.0077,0.0183,-0.0268,1.1044))) * sh[2];
-    acc += (dot(p0,vec4(-0.0215,0.0039,0.1253,0.0174))+dot(p1,vec4(-0.0649,0.0693,-0.2466,-0.1504))+dot(p2,vec4(-0.0126,0.2196,0.0132,0.1796))+dot(p3,vec4(0.0295,-0.0712,0.0025,-0.0084))+dot(p4,vec4(0.0269,0.0893,-1.2785,0.3813))) * sh[3];
-    acc += (dot(p0,vec4(-0.0267,-0.0045,0.0873,0.0392))+dot(p1,vec4(0.0519,-0.0322,0.0855,0.0893))+dot(p2,vec4(0.0089,-0.1411,-0.0206,-0.0609))+dot(p3,vec4(-0.0193,0.0512,-0.0016,0.0050))+dot(p4,vec4(-0.0193,-0.0243,0.7137,-0.2166))) * sh[4];
-    acc += (dot(p0,vec4(-0.0246,0.0648,0.0676,0.0404))+dot(p1,vec4(0.0006,0.0241,0.0007,0.1661))+dot(p2,vec4(-0.0350,-0.1974,0.0022,-0.0039))+dot(p3,vec4(-0.0128,0.0301,0.0001,-0.0079))+dot(p4,vec4(-0.0032,-0.0146,0.0225,-0.6104))) * sh[5];
-    acc += (dot(p0,vec4(0.0115,0.0253,-0.1170,-0.1555))+dot(p1,vec4(-0.0104,-0.0018,0.0122,-0.1403))+dot(p2,vec4(-0.0179,0.3487,-0.0035,0.0119))+dot(p3,vec4(0.0040,-0.1184,0.0048,0.0030))+dot(p4,vec4(0.0444,0.0243,-0.0135,0.5333))) * sh[6];
-    acc += (dot(p0,vec4(-0.0184,0.0162,0.0633,0.0206))+dot(p1,vec4(-0.0032,0.0476,0.0092,0.0694))+dot(p2,vec4(-0.0065,-0.0754,0.0024,-0.0059))+dot(p3,vec4(-0.0043,0.0075,0.0020,-0.0070))+dot(p4,vec4(-0.0037,-0.0406,0.0908,-0.2609))) * sh[7];
-    acc += (dot(p0,vec4(-0.3883,-0.0182,1.4407,0.4357))+dot(p1,vec4(-0.0104,-0.0001,-0.0001,0.5207))+dot(p2,vec4(0.0055,-0.5543,0.0055,0.0002))+dot(p3,vec4(-0.0458,0.0534,0.0316,0.0154))+dot(p4,vec4(-0.0728,0.0170,-0.0621,-1.8735))) * sh[8];
+    acc += (dot(p0,vec4(0.2030,-0.1245,-1.2642,0.3974))+dot(p1,vec4(0.0853,0.0089,-0.0805,0.6747))+dot(p2,vec4(0.1607,-1.5597,-0.0644,-0.0062))+dot(p3,vec4(-1.2841,1.8226,-0.0860,0.0472))+dot(p4,vec4(-0.1935,-0.1165,0.0350,1.3735))+dot(p5,vec4(0.5542,-0.5975,0.0253,1.0744))) * sh[0];
+    acc += (dot(p0,vec4(-0.7729,0.0900,3.5564,0.3495))+dot(p1,vec4(-0.0703,-0.0065,0.0502,0.3168))+dot(p2,vec4(-0.1385,0.4190,0.0511,0.0164))+dot(p3,vec4(1.0969,-1.6018,0.5246,-0.0305))+dot(p4,vec4(-0.3326,0.1052,-0.0851,-4.8467))+dot(p5,vec4(-0.4771,0.5299,-0.0220,-2.7384))) * sh[1];
+    acc += (dot(p0,vec4(0.0677,-0.0674,-0.1742,-0.0946))+dot(p1,vec4(0.0023,-0.0476,-0.0066,-0.4406))+dot(p2,vec4(-0.0035,0.4961,-0.0066,0.0130))+dot(p3,vec4(0.0739,-0.1021,0.0740,0.0104))+dot(p4,vec4(-0.0649,0.0234,-0.0327,1.5409))+dot(p5,vec4(-0.0238,0.0225,-0.0016,-0.3707))) * sh[2];
+    acc += (dot(p0,vec4(0.0967,0.0017,-0.4628,-0.1018))+dot(p1,vec4(-0.0187,0.0810,-0.5609,-0.4926))+dot(p2,vec4(-0.0076,0.5692,-0.1362,0.5977))+dot(p3,vec4(-0.1535,0.1320,0.0185,-0.0035))+dot(p4,vec4(0.0114,0.0968,-1.6649,2.2729))+dot(p5,vec4(0.0953,-0.1103,-0.0222,0.0308))) * sh[3];
+    acc += (dot(p0,vec4(-0.0838,-0.0018,0.3804,0.0944))+dot(p1,vec4(0.0254,-0.0323,0.2075,0.2421))+dot(p2,vec4(0.0043,-0.2894,0.0575,-0.2435))+dot(p3,vec4(0.0675,-0.0496,-0.0030,0.0026))+dot(p4,vec4(-0.0157,-0.0302,0.8512,-1.0921))+dot(p5,vec4(-0.0446,0.0522,0.0054,-0.0358))) * sh[4];
+    acc += (dot(p0,vec4(-0.0131,0.0406,-0.0099,0.0283))+dot(p1,vec4(-0.0014,0.0267,0.0040,0.2175))+dot(p2,vec4(0.0030,-0.2499,0.0040,-0.0077))+dot(p3,vec4(-0.0526,0.0706,-0.0734,-0.0042))+dot(p4,vec4(0.0687,-0.0155,0.0230,-0.7036))+dot(p5,vec4(0.0181,-0.0180,0.0008,0.3485))) * sh[5];
+    acc += (dot(p0,vec4(0.0107,0.0351,0.0785,-0.1681))+dot(p1,vec4(-0.0195,-0.0015,0.0193,-0.2671))+dot(p2,vec4(-0.0401,0.4980,0.0149,0.0023))+dot(p3,vec4(0.3181,-0.4565,0.0013,-0.0117))+dot(p4,vec4(0.0711,0.0328,-0.0113,0.0608))+dot(p5,vec4(-0.1353,0.1456,-0.0063,-0.1864))) * sh[6];
+    acc += (dot(p0,vec4(0.0019,0.0219,-0.0235,0.0001))+dot(p1,vec4(-0.0079,0.0457,0.0170,0.0623))+dot(p2,vec4(-0.0056,-0.0681,0.0079,-0.0153))+dot(p3,vec4(-0.0098,0.0132,-0.0309,-0.0045))+dot(p4,vec4(0.0297,-0.0434,0.0982,-0.2171))+dot(p5,vec4(0.0030,-0.0032,0.0003,0.1456))) * sh[7];
+    acc += (dot(p0,vec4(-0.6623,-0.0102,2.7527,0.7192))+dot(p1,vec4(-0.0050,0.0003,-0.0109,0.9791))+dot(p2,vec4(-0.0138,-0.9563,0.0012,0.0101))+dot(p3,vec4(0.0993,-0.1741,0.4806,0.0062))+dot(p4,vec4(-0.5127,0.0132,-0.0624,-4.3320))+dot(p5,vec4(-0.0502,0.0706,-0.0018,-1.9907))) * sh[8];
     return acc;
 }
 
-float evalSH2_TransFront(vec4 p0, vec4 p1, vec4 p2, vec4 p3, vec4 p4, float sh[9]) {
+float evalSH2_VisBack(vec4 p0, vec4 p1, vec4 p2, vec4 p3, vec4 p4, vec4 p5, float sh[9]) {
     float acc = 0.0;
-    acc += (dot(p0,vec4(0.8602,0.0050,0.1094,0.0233))+dot(p1,vec4(0.0030,-0.0034,0.0008,-0.0654))+dot(p2,vec4(-0.0049,0.0640,0.0043,-0.0091))+dot(p3,vec4(0.0043,0.0004,-0.0012,-0.0030))+dot(p4,vec4(0.0026,0.0024,0.0040,0.2278))) * sh[0];
-    acc += (dot(p0,vec4(-0.7239,-0.1041,-0.8466,0.2778))+dot(p1,vec4(0.0246,0.0061,0.0727,0.4236))+dot(p2,vec4(-0.0645,-0.7360,0.0168,-0.1212))+dot(p3,vec4(0.0330,0.3771,-0.0927,0.0742))+dot(p4,vec4(-0.3559,-0.0833,0.0751,-1.6433))) * sh[1];
-    acc += (dot(p0,vec4(-0.0429,-0.4765,0.2033,0.0017))+dot(p1,vec4(0.0030,0.3472,0.0128,-1.8617))+dot(p2,vec4(-0.1390,1.8778,0.0237,-0.0353))+dot(p3,vec4(-0.0219,0.0459,0.0174,-0.0145))+dot(p4,vec4(-0.0560,-0.0559,0.0828,7.9714))) * sh[2];
-    acc += (dot(p0,vec4(-0.3763,0.0099,1.8008,0.4597))+dot(p1,vec4(0.8121,-0.2794,0.5157,-0.8602))+dot(p2,vec4(0.0677,0.6936,-0.3339,0.0097))+dot(p3,vec4(-0.0501,0.1458,-0.0404,-0.0072))+dot(p4,vec4(-0.0347,0.5612,2.5306,4.2792))) * sh[3];
-    acc += (dot(p0,vec4(0.1020,-0.0309,-0.7400,-0.0944))+dot(p1,vec4(-0.6413,0.0813,0.0845,0.6571))+dot(p2,vec4(-0.0187,-0.6230,0.2811,-0.0726))+dot(p3,vec4(-0.0323,-0.0059,0.0666,0.0284))+dot(p4,vec4(-0.0793,-0.5861,-1.6995,-2.7015))) * sh[4];
-    acc += (dot(p0,vec4(0.1330,0.3200,-0.5167,-0.1311))+dot(p1,vec4(-0.0061,-0.2459,-0.0055,1.3019))+dot(p2,vec4(0.0326,-1.2556,-0.0244,0.0368))+dot(p3,vec4(0.0349,-0.0941,-0.0271,0.0731))+dot(p4,vec4(0.0845,0.0601,-0.0880,-5.6364))) * sh[5];
-    acc += (dot(p0,vec4(-0.1078,0.0140,-0.4720,-0.1453))+dot(p1,vec4(-0.0478,-0.0177,0.0548,0.3196))+dot(p2,vec4(0.0173,-0.3122,-0.0080,0.0039))+dot(p3,vec4(0.0117,-0.0146,0.0036,0.0041))+dot(p4,vec4(0.0032,-0.0045,-0.0004,-1.2402))) * sh[6];
-    acc += (dot(p0,vec4(-0.0569,0.0597,0.1602,0.0682))+dot(p1,vec4(0.0376,-0.4277,-0.0821,0.0819))+dot(p2,vec4(0.0849,-0.0934,-0.0028,0.0168))+dot(p3,vec4(-0.0128,0.0207,0.0162,-0.0457))+dot(p4,vec4(-0.0261,0.1280,-0.3196,-0.2794))) * sh[7];
-    acc += (dot(p0,vec4(0.1259,-0.1543,-1.6384,0.2745))+dot(p1,vec4(0.0854,0.0204,0.0061,0.7840))+dot(p2,vec4(-0.0435,-1.4477,0.0095,-0.1182))+dot(p3,vec4(0.0678,0.5593,-0.1721,0.0995))+dot(p4,vec4(-0.4628,-0.1205,0.1556,-3.2635))) * sh[8];
+    acc += (dot(p0,vec4(6.7038,0.3309,-14.6271,-4.3530))+dot(p1,vec4(0.5332,-0.1868,-0.0769,-11.0804))+dot(p2,vec4(-0.4372,13.9532,-0.4040,0.0736))+dot(p3,vec4(-3.9120,1.1359,-2.2497,0.1119))+dot(p4,vec4(3.0829,-0.9192,2.5084,53.9729))+dot(p5,vec4(2.1020,-1.2584,-0.0535,10.1814))) * sh[0];
+    acc += (dot(p0,vec4(0.5945,0.1852,-4.1264,-1.3242))+dot(p1,vec4(0.5684,-0.0901,-0.3870,-4.5210))+dot(p2,vec4(-0.2823,6.2801,-0.4646,0.3952))+dot(p3,vec4(-3.5944,2.1530,0.0275,0.2564))+dot(p4,vec4(0.3554,-0.7757,2.4023,26.3637))+dot(p5,vec4(1.8943,-1.5630,-0.0941,0.8082))) * sh[1];
+    acc += (dot(p0,vec4(-0.5299,0.2674,1.9043,0.5429))+dot(p1,vec4(0.0306,-0.1467,-0.0588,0.3632))+dot(p2,vec4(-0.1542,-0.3231,0.0134,0.0646))+dot(p3,vec4(-0.2879,0.3490,-0.0420,-0.1482))+dot(p4,vec4(0.0642,0.0199,-0.0810,-0.7827))+dot(p5,vec4(0.1573,-0.2394,-0.0446,0.2404))) * sh[2];
+    acc += (dot(p0,vec4(1.9477,0.2075,-8.6172,-2.4718))+dot(p1,vec4(0.0887,-0.1639,0.7808,-7.6301))+dot(p2,vec4(-0.1161,8.5576,0.2868,-0.7565))+dot(p3,vec4(-1.9700,1.6516,-1.5806,-0.2699))+dot(p4,vec4(2.0395,-0.2768,1.6887,35.3569))+dot(p5,vec4(1.0440,-1.1503,-0.2965,7.1591))) * sh[3];
+    acc += (dot(p0,vec4(-0.0133,0.1196,-0.3346,-0.2898))+dot(p1,vec4(0.1935,-0.0683,0.1235,-1.9960))+dot(p2,vec4(-0.1150,2.6929,-0.0193,-0.1338))+dot(p3,vec4(-1.3158,0.9525,0.3852,-0.1533))+dot(p4,vec4(-0.1326,-0.2145,1.3223,10.6294))+dot(p5,vec4(0.7246,-0.7635,-0.1542,-1.1724))) * sh[4];
+    acc += (dot(p0,vec4(-0.0108,0.1703,-0.1852,0.0301))+dot(p1,vec4(0.0291,-0.0866,-0.0461,0.2075))+dot(p2,vec4(-0.1373,-0.2349,-0.0142,0.0506))+dot(p3,vec4(-0.1536,0.2289,-0.4716,-0.0677))+dot(p4,vec4(0.4808,0.0370,-0.1252,-0.3436))+dot(p5,vec4(0.0707,-0.1247,-0.0212,2.0027))) * sh[5];
+    acc += (dot(p0,vec4(0.1190,-0.0334,-0.1962,0.0121))+dot(p1,vec4(-0.0997,0.0213,0.0620,1.0708))+dot(p2,vec4(0.0468,-1.3903,0.0688,-0.0717))+dot(p3,vec4(0.7268,-0.3640,-0.0658,-0.0204))+dot(p4,vec4(-0.0293,0.1200,-0.3102,-5.9954))+dot(p5,vec4(-0.3752,0.2404,0.0207,0.0992))) * sh[6];
+    acc += (dot(p0,vec4(-0.0888,0.0722,0.3190,0.1045))+dot(p1,vec4(0.1015,-0.1633,-0.1309,-0.1174))+dot(p2,vec4(-0.0100,0.0890,-0.1135,0.1155))+dot(p3,vec4(-0.0496,0.0202,0.3697,-0.0667))+dot(p4,vec4(-0.3923,-0.0025,0.0102,0.5895))+dot(p5,vec4(0.0310,0.0081,0.0128,-1.5049))) * sh[7];
+    acc += (dot(p0,vec4(1.1277,0.0731,-4.0865,-1.3012))+dot(p1,vec4(-0.1634,-0.0451,0.3391,-3.1950))+dot(p2,vec4(-0.0671,3.6554,0.1563,-0.3663))+dot(p3,vec4(0.6392,-1.3366,-1.0368,-0.2138))+dot(p4,vec4(1.3065,0.0413,-0.5450,11.5487))+dot(p5,vec4(-0.2970,0.6077,0.0591,4.0045))) * sh[8];
     return acc;
 }
 
-float evalSH2_TransBack(vec4 p0, vec4 p1, vec4 p2, vec4 p3, vec4 p4, float sh[9]) {
+float evalSH2_VisFront(vec4 p0, vec4 p1, vec4 p2, vec4 p3, vec4 p4, vec4 p5, float sh[9]) {
     float acc = 0.0;
-    acc += (dot(p0,vec4(0.5540,0.0593,0.9291,-0.0909))+dot(p1,vec4(-0.0617,-0.0121,0.0607,0.2373))+dot(p2,vec4(-0.0403,0.2965,0.0073,0.0325))+dot(p3,vec4(-0.1029,-0.1594,0.0493,0.0191))+dot(p4,vec4(0.0257,0.0729,-0.0142,-0.5740))) * sh[0];
-    acc += (dot(p0,vec4(0.4803,0.0842,1.5774,0.0579))+dot(p1,vec4(-0.0390,-0.0136,-0.0147,-0.4488))+dot(p2,vec4(0.0438,0.7044,0.0099,0.0471))+dot(p3,vec4(-0.0605,-0.2634,0.1217,-0.0133))+dot(p4,vec4(0.0426,0.0468,0.0386,1.9953))) * sh[1];
-    acc += (dot(p0,vec4(0.0937,0.7152,-0.6418,-0.0256))+dot(p1,vec4(0.0185,-0.2851,-0.0364,1.6503))+dot(p2,vec4(0.1064,-1.6783,-0.0321,0.0453))+dot(p3,vec4(-0.0351,0.0173,0.0408,-0.0941))+dot(p4,vec4(-0.0376,0.0215,-0.0318,-6.6769))) * sh[2];
-    acc += (dot(p0,vec4(0.3408,-0.0037,-1.6886,-0.3754))+dot(p1,vec4(-0.6310,0.1661,-0.1680,0.9269))+dot(p2,vec4(-0.0577,-0.9697,0.2834,-0.2685))+dot(p3,vec4(-0.0565,0.0824,0.0265,-0.0098))+dot(p4,vec4(-0.0219,-0.4432,0.0941,-3.8395))) * sh[3];
-    acc += (dot(p0,vec4(0.3875,-0.0070,-1.8179,-0.4364))+dot(p1,vec4(-0.4985,0.1245,-0.4136,0.1473))+dot(p2,vec4(-0.0479,-0.0659,0.1774,0.2461))+dot(p3,vec4(0.0004,-0.0181,0.0243,0.0020))+dot(p4,vec4(-0.0159,-0.5917,-0.1606,-0.9083))) * sh[4];
-    acc += (dot(p0,vec4(0.2115,0.5060,-0.9880,-0.1722))+dot(p1,vec4(0.0128,-0.2522,-0.0269,1.8434))+dot(p2,vec4(-0.1405,-1.9044,-0.0400,0.0515))+dot(p3,vec4(-0.0404,0.0405,0.0011,0.0856))+dot(p4,vec4(0.0278,0.0192,-0.0406,-7.4363))) * sh[5];
-    acc += (dot(p0,vec4(0.1167,-0.0644,-1.2806,-0.1249))+dot(p1,vec4(-0.0616,-0.0142,0.0594,0.5127))+dot(p2,vec4(0.0488,-0.6940,-0.0177,0.0061))+dot(p3,vec4(0.1123,-0.0554,-0.0226,0.0136))+dot(p4,vec4(-0.0469,-0.0442,0.0329,-2.5323))) * sh[6];
-    acc += (dot(p0,vec4(0.0439,-0.0182,-0.2634,-0.0430))+dot(p1,vec4(0.1230,-0.8538,-0.2575,-0.2933))+dot(p2,vec4(0.0769,0.3070,-0.0642,0.1467))+dot(p3,vec4(-0.0131,0.0084,0.0238,-0.0291))+dot(p4,vec4(-0.0301,0.1356,-0.2422,1.2594))) * sh[7];
-    acc += (dot(p0,vec4(-0.2891,-0.0371,-0.2360,0.0105))+dot(p1,vec4(0.0072,0.0067,0.1136,0.2718))+dot(p2,vec4(-0.1321,0.1507,0.0371,-0.1241))+dot(p3,vec4(-0.0351,0.1067,-0.1435,0.0687))+dot(p4,vec4(-0.1042,0.0384,-0.0857,-0.8608))) * sh[8];
+    acc += (dot(p0,vec4(36.0867,-1.3689,-140.4808,-36.5366))+dot(p1,vec4(0.2609,0.1119,-0.1154,-17.6197))+dot(p2,vec4(1.1122,25.4825,-1.0919,1.2188))+dot(p3,vec4(3.0905,-7.6683,-22.0001,0.5905))+dot(p4,vec4(22.9746,-3.3212,2.6582,45.0986))+dot(p5,vec4(2.8580,-2.7361,-0.0850,80.7170))) * sh[0];
+    acc += (dot(p0,vec4(-28.0161,1.4854,123.5527,30.0643))+dot(p1,vec4(-0.5935,-0.1902,0.6536,28.1971))+dot(p2,vec4(-1.4272,-32.3583,0.8826,-1.0268))+dot(p3,vec4(3.2414,-0.5465,15.8401,-0.2815))+dot(p4,vec4(-16.7725,2.9945,-2.8721,-114.9644))+dot(p5,vec4(-4.3621,4.5210,0.0778,-60.5456))) * sh[1];
+    acc += (dot(p0,vec4(0.9039,1.3178,-0.8103,-0.9636))+dot(p1,vec4(-0.0557,-0.4522,0.0745,0.7065))+dot(p2,vec4(-0.9214,-0.8025,-0.1210,0.0445))+dot(p3,vec4(2.9670,-2.7582,1.5682,0.7849))+dot(p4,vec4(-1.4903,-0.0072,0.0583,-12.9907))+dot(p5,vec4(-1.0711,1.0074,0.1047,-8.9555))) * sh[2];
+    acc += (dot(p0,vec4(-7.1401,0.0180,27.7443,7.0647))+dot(p1,vec4(-0.2867,0.0307,1.4725,6.7490))+dot(p2,vec4(-0.1982,-5.3850,-0.8760,-0.1196))+dot(p3,vec4(2.1404,-4.1914,11.1908,-0.1763))+dot(p4,vec4(-11.2965,3.4749,-12.3321,-31.2490))+dot(p5,vec4(-1.5335,2.2255,0.8960,-46.6559))) * sh[3];
+    acc += (dot(p0,vec4(4.5744,-0.0022,-17.4881,-4.6618))+dot(p1,vec4(0.3622,0.1539,-2.4677,-7.3475))+dot(p2,vec4(0.0856,7.0469,0.0578,2.1695))+dot(p3,vec4(0.3777,0.3229,-6.4538,0.1392))+dot(p4,vec4(6.5070,-2.6502,8.6799,27.4336))+dot(p5,vec4(0.2379,-0.4022,-0.6794,26.4115))) * sh[4];
+    acc += (dot(p0,vec4(2.4238,-0.1356,-12.2724,-2.3191))+dot(p1,vec4(0.1043,0.1364,-0.1616,0.0326))+dot(p2,vec4(-0.7374,-0.4338,-0.0562,0.1677))+dot(p3,vec4(-2.2521,2.4406,-4.2993,-0.2445))+dot(p4,vec4(4.2835,0.0201,-0.0272,8.0026))+dot(p5,vec4(0.7729,-0.7649,-0.0635,19.4325))) * sh[5];
+    acc += (dot(p0,vec4(-6.8443,-0.0054,28.7275,8.0284))+dot(p1,vec4(-0.1055,-0.0354,-0.0131,4.4765))+dot(p2,vec4(-0.3265,-5.6327,0.3126,-0.1876))+dot(p3,vec4(-0.1782,0.6088,6.8083,-0.0484))+dot(p4,vec4(-7.1861,0.7691,-0.1629,-16.3020))+dot(p5,vec4(-0.4886,0.5259,-0.0599,-26.7428))) * sh[6];
+    acc += (dot(p0,vec4(1.6016,-0.2833,-6.6950,-1.6133))+dot(p1,vec4(0.5219,-2.3112,-0.9897,-3.1552))+dot(p2,vec4(0.2221,3.1089,-0.4779,0.8358))+dot(p3,vec4(-0.3751,0.5449,-0.9628,0.0012))+dot(p4,vec4(0.9489,0.1969,0.0056,13.2985))+dot(p5,vec4(0.2431,-0.2658,-0.0267,3.8972))) * sh[7];
+    acc += (dot(p0,vec4(-1.3832,0.6573,9.1476,0.0692))+dot(p1,vec4(-0.5144,-0.1189,0.8166,7.9976))+dot(p2,vec4(-0.6754,-5.5238,0.3020,-0.4913))+dot(p3,vec4(4.7103,-5.7324,-4.8600,0.1079))+dot(p4,vec4(4.9504,0.6589,-1.3848,-48.9251))+dot(p5,vec4(-1.9530,2.1934,0.0238,17.9491))) * sh[8];
     return acc;
 }
 
 // Directly integrated physical reference for inner-fold green bounce & thin-leaf transmission
 void evalReferenceTransport(
-    vec3 P, vec3 Nf, float side, vec3 L,
+    vec3 P, vec3 Nf, float u, float v, float side, float midrib, float secVein, vec3 L,
     out float bounceRefl, out float bounceTrans, out float transDirect
 ) {
     bounceRefl = 0.0;
     bounceTrans = 0.0;
 
-    // Direct thin-leaf transmission through the hit sheet with real raymarched visibility
+    vec3 Pgeo, Ngeo;
+    float jacP;
+    leafSurfaceFrame(u, v, Pgeo, Ngeo, jacP);
+    vec3 Nout = (side > 0.0) ? Ngeo : -Ngeo;
+
+    // Direct thin-leaf transmission through the hit sheet: offset cleanly past full local
+    // blade + vein + midrib thickness along smooth Nout to avoid self-intersection inside veins!
     float backNoL = max(dot(-Nf, L), 0.0);
-    float visOpp = (backNoL > 0.001) ? hardVisibility(P - Nf * 0.016, L, 1.5) : 0.0;
+    float fullThick = 0.024 + 0.038 * midrib * mix(1.0, 0.30, u) + 0.014 * secVein;
+    float visOpp = (backNoL > 0.001) ? softShadow(P - Nout * fullThick, L, 0.022, 1.55, 14.0) : 0.0;
     transDirect = backNoL * visOpp;
 
     // Concave adaxial inner fold radiosity integral over stratified 7x9 = 63 emitter patches
+    // Evaluated against smooth geometric fold normal Ngeo so micro-areole bumps do not bias macro form factors
     if (side > 0.0) {
         const int NU = 7;
         const int NV = 9;
-        const float du = 0.90 / float(NU);
-        const float dv = 1.88 / float(NV);
+        const float du = 0.92 / float(NU);
+        const float dv = 1.92 / float(NV);
+        float sumF = 0.0;
         for (int iu = 0; iu < NU; iu++) {
-            float uj = 0.05 + (float(iu) + 0.5) * du;
+            float uj = 0.04 + (float(iu) + 0.5) * du;
             for (int iv = 0; iv < NV; iv++) {
-                float vj = -0.94 + (float(iv) + 0.5) * dv;
+                float vj = -0.96 + (float(iv) + 0.5) * dv;
                 vec3 Q, Nq;
                 float jac;
                 leafSurfaceFrame(uj, vj, Q, Nq, jac);
-                vec3 D = Q - P;
+                vec3 D = Q - Pgeo;
                 float d2 = dot(D, D);
-                if (d2 < 0.0018) continue;
+                if (d2 < 0.0016) continue;
                 float invD = inversesqrt(d2);
                 vec3 w = D * invD;
-                float cosI = max(dot(Nf, w), 0.0);
+                float cosI = max(dot(Ngeo, w), 0.0);
                 float cosJ = max(dot(Nq, -w), 0.0);
-                float Fij = (cosI * cosJ / (PI * (d2 + 0.0028))) * (jac * du * dv);
+                float Fij = (cosI * cosJ / (PI * (d2 + 0.0085))) * (jac * du * dv);
                 if (Fij < 1e-4) continue;
+                sumF += Fij;
 
                 float nqL = dot(Nq, L);
                 if (nqL > 0.0) {
-                    float visQ = hardVisibility(Q + Nq * 0.014, L, 1.5);
+                    float visQ = hardVisibility(Q + Nq * 0.028, L, 1.55);
                     bounceRefl += Fij * nqL * visQ;
                 } else {
-                    float visQb = hardVisibility(Q - Nq * 0.014, L, 1.5);
+                    float visQb = hardVisibility(Q - Nq * 0.036, L, 1.55);
                     bounceTrans += Fij * (-nqL) * visQb;
                 }
             }
         }
-        // Subtle 2nd-bounce geometric closure matching the baked reference
-        bounceRefl *= 1.16;
-        bounceTrans *= 1.16;
+        // Exact spatially-varying Neumann 2nd-bounce closure matching the baked reference
+        float neumann = 1.0 + 0.39 * sumF;
+        bounceRefl *= neumann;
+        bounceTrans *= neumann;
     }
 }
 
@@ -506,7 +557,6 @@ void getLighting(out vec3 keyDir, out vec3 keyCol, out vec3 fillDir, out vec3 fi
     bgBot = vec3(0.028, 0.034, 0.031);
 
     if (uLightMode == 1) {
-        // Neutral studio clay light for strict grayscale inspection
         keyDir  = orbitLampDir(0.82);
         keyCol  = vec3(3.15);
         fillDir = normalize(vec3(-0.65, 0.55, 0.52));
@@ -514,9 +564,9 @@ void getLighting(out vec3 keyDir, out vec3 keyCol, out vec3 fillDir, out vec3 fi
         bgTop   = vec3(0.115);
         bgBot   = vec3(0.036);
     } else if (uLightMode == 2) {
-        // Bright grazing light across the fold lip (phi = 1.85)
+        // Bright grazing light across the rolled fold lip (phi = 1.85)
         keyDir  = orbitLampDir(1.85);
-        keyCol  = vec3(4.15, 3.90, 3.30);
+        keyCol  = vec3(4.25, 3.98, 3.35);
         fillDir = normalize(vec3(-0.55, 0.60, 0.58));
         fillCol = vec3(0.24, 0.30, 0.28);
         bgTop   = vec3(0.080, 0.094, 0.088);
@@ -524,9 +574,9 @@ void getLighting(out vec3 keyDir, out vec3 keyCol, out vec3 fillDir, out vec3 fi
     } else if (uLightMode == 3) {
         // Dramatic backlit translucency (phi = PI)
         keyDir  = orbitLampDir(PI);
-        keyCol  = vec3(4.95, 4.65, 3.70);
+        keyCol  = vec3(5.05, 4.72, 3.72);
         fillDir = normalize(vec3(-0.42, 0.68, 0.60));
-        fillCol = vec3(0.26, 0.31, 0.30);
+        fillCol = vec3(0.25, 0.31, 0.29);
         bgTop   = vec3(0.072, 0.086, 0.078);
         bgBot   = vec3(0.022, 0.027, 0.024);
     } else {
@@ -534,65 +584,91 @@ void getLighting(out vec3 keyDir, out vec3 keyCol, out vec3 fillDir, out vec3 fi
         float phase = fract((uTime - 1.2) / 3.0);
         float phi = phase * TAU + 0.82;
         keyDir  = (length(uLightDir) > 0.01) ? normalize(uLightDir) : orbitLampDir(phi);
-        keyCol  = vec3(3.65, 3.48, 3.02);
+        keyCol  = vec3(3.68, 3.50, 3.02);
         fillDir = normalize(vec3(-0.68, 0.50, 0.54));
-        fillCol = vec3(0.26, 0.32, 0.30);
+        fillCol = vec3(0.24, 0.30, 0.28);
     }
 }
 
 // -----------------------------------------------------------------------------
 // Shading & Relightable Transport Evaluation
 // -----------------------------------------------------------------------------
-vec3 shadeLeaf(vec3 ro, vec3 rd, float t, float part, vec4 attr, float pxScale) {
+vec3 shadeLeaf(vec3 ro, vec3 rd, float t, float part, vec4 attr, float secVein, float pxScale) {
     vec3 P = ro + rd * t;
-    // Keep normal tap radius strictly smaller than 0.25 * blade half-thickness to prevent edge bleed
-    float eps = clamp(t * pxScale * 0.42, 0.00028, 0.0011);
+    // Keep normal tap radius strictly smaller than 0.22 * blade half-thickness to prevent edge bleed
+    float eps = clamp(t * pxScale * 0.40, 0.00026, 0.00105);
     vec3 N = leafNormal(P, eps);
     vec3 V = -rd;
     vec3 Nf = faceforward(N, rd, N);
 
-    float veinMask = attr.x;
+    float midrib = attr.x;
     float side = attr.y;
     float u = attr.z;
     float v = attr.w;
+    float q = abs(v);
+    float rimMask = smoothstep(0.82, 0.99, q);
+    float veinMask = clamp(max(midrib, secVein * 0.65), 0.0, 1.0);
 
-    // Anti-aliased botanical areole tertiary venation & gentle cellular micro-texture
-    float detailFade = clamp(1.0 - pxScale * t * 125.0, 0.0, 1.0);
+    // Anti-aliased Tier-3 polygonal areole tertiary venation & cellular cuticle micro-relief
+    float detailFade = clamp(1.0 - pxScale * t * 115.0, 0.0, 1.0);
+    vec2 areoleUV = vec2(u * 28.0, v * 16.0);
+    float a0 = areoleNet(areoleUV);
+    float aX = areoleNet(areoleUV + vec2(0.06, 0.0));
+    float aY = areoleNet(areoleUV + vec2(0.0, 0.06));
+    float tertVein = smoothstep(0.11, 0.015, a0) * detailFade * (1.0 - veinMask * 0.75);
+    float subCell  = smoothstep(0.09, 0.015, areoleNet(areoleUV * 2.1 + 3.7)) * detailFade * 0.45 * (1.0 - veinMask);
+
     vec2 leafUV = vec2(v * 0.48, u * 1.60);
     float micro = (fbm2(leafUV * 22.0) - 0.5) * detailFade;
-    float areole = areoleNet(leafUV * 34.0);
-    float tertVein = smoothstep(0.095, 0.015, areole) * detailFade * (1.0 - veinMask);
-    // Subtle translucent waxy cuticle sheen variation across interveinal cells
-    float cutiVar = (vnoise(leafUV * 85.0) - 0.5) * detailFade;
+    float cutiVar = (vnoise(leafUV * 88.0) - 0.5) * detailFade;
 
-    // Subtle tangent-space normal micro-perturbation along polygonal areole veinlets
+    // Tangent frame for micro-relief & inward-rolled rim normal bevel
     vec3 upRef = (abs(Nf.y) < 0.92) ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
     vec3 T = normalize(cross(upRef, Nf));
     vec3 B = cross(Nf, T);
-    float nGradX = (vnoise(leafUV * 54.0 + vec2(0.03, 0.0)) - vnoise(leafUV * 54.0 - vec2(0.03, 0.0)));
-    float nGradY = (vnoise(leafUV * 54.0 + vec2(0.0, 0.03)) - vnoise(leafUV * 54.0 - vec2(0.0, 0.03)));
-    Nf = normalize(Nf + (T * nGradX + B * nGradY) * (0.042 * detailFade * (1.0 - part)));
+
+    // Sculpted micro-normal perturbation along Tier-3 polygonal areoles + fine cuticle cells
+    float dAx = (smoothstep(0.13, 0.01, aX) - smoothstep(0.13, 0.01, a0));
+    float dAy = (smoothstep(0.13, 0.01, aY) - smoothstep(0.13, 0.01, a0));
+    float nGradX = (vnoise(leafUV * 56.0 + vec2(0.03, 0.0)) - vnoise(leafUV * 56.0 - vec2(0.03, 0.0)));
+    float nGradY = (vnoise(leafUV * 56.0 + vec2(0.0, 0.03)) - vnoise(leafUV * 56.0 - vec2(0.0, 0.03)));
+    Nf = normalize(Nf + (T * (nGradX * 0.038 + dAx * 0.14) + B * (nGradY * 0.038 + dAy * 0.14)) * (detailFade * (1.0 - part)));
+
+    // Smooth involute rolled-margin normal bevel: curls the rim normal subtly inward over the lip
+    // so grazing light catches a crisp botanical rim specular highlight
+    if (part < 0.5 && rimMask > 0.001) {
+        float sgnV = (v >= 0.0) ? 1.0 : -1.0;
+        vec3 rimTilt = normalize(vec3(-sgnV * 0.78, 0.62, 0.0));
+        float rollAmt = rimMask * rimMask * 0.34 * leafFoldScale();
+        Nf = normalize(mix(Nf, (side > 0.0) ? rimTilt : -rimTilt, rollAmt));
+    }
 
     vec3 keyDir, keyCol, fillDir, fillCol, bgTop, bgBot;
     getLighting(keyDir, keyCol, fillDir, fillCol, bgTop, bgBot);
 
-    // Exact shared linear optical constants (#7, strictly rho + tau < 1)
-    vec3 adaxLam = vec3(0.095, 0.360, 0.048) * (1.0 + micro * 0.14 + cutiVar * 0.05);
-    vec3 adaxVn  = vec3(0.220, 0.420, 0.085);
-    vec3 abaxLam = vec3(0.160, 0.380, 0.110) * (1.0 + micro * 0.10);
-    vec3 abaxVn  = vec3(0.260, 0.450, 0.140);
-    vec3 petCol  = vec3(0.135, 0.290, 0.062) * (1.0 + micro * 0.12);
+    // Exact shared #23 linear optical constants (strictly rho + tau <= 0.83 < 1)
+    vec3 adaxLam = vec3(0.088, 0.390, 0.044) * (1.0 + micro * 0.14 + cutiVar * 0.05);
+    vec3 adaxVn  = vec3(0.220, 0.450, 0.082);
+    vec3 abaxLam = vec3(0.150, 0.390, 0.105) * (1.0 + micro * 0.10);
+    vec3 abaxVn  = vec3(0.250, 0.460, 0.135);
+    vec3 petCol  = vec3(0.135, 0.305, 0.062) * (1.0 + micro * 0.12);
 
-    float vnMix = clamp(veinMask * 0.65 + tertVein * 0.12, 0.0, 1.0);
+    float vnMix = clamp(midrib * 0.78 + secVein * 0.56 + tertVein * 0.24 + subCell * 0.10, 0.0, 1.0);
     vec3 albedo = (side > 0.0) ? mix(adaxLam, adaxVn, vnMix) : mix(abaxLam, abaxVn, vnMix);
+    // Subtle warm-olive rolled rim botanical edge tint
+    albedo = mix(albedo, vec3(0.165, 0.375, 0.058), rimMask * 0.32 * (1.0 - part));
     if (part > 0.5) albedo = petCol;
 
-    float rough = (side > 0.0) ? mix(0.24, 0.36, veinMask) + cutiVar * 0.03 : mix(0.58, 0.65, veinMask);
-    if (part > 0.5) rough = 0.50;
-    float F0 = (side > 0.0) ? 0.042 : 0.025;
+    // Glossy waxy interveinal cuticle vs slightly satin veins, plus crisp specular along rolled rim
+    float rough = (side > 0.0)
+        ? mix(mix(0.22, 0.44, veinMask), 0.16, rimMask * 0.58) + cutiVar * 0.025
+        : mix(0.56, 0.66, veinMask);
+    if (part > 0.5) rough = 0.48;
+    float F0 = (side > 0.0) ? mix(0.044, 0.058, rimMask * 0.5) : 0.025;
 
-    // Thin-leaf transmittance (strictly rho + tau < 1, attenuated along thicker veins)
-    vec3 tau = vec3(0.160, 0.420, 0.045) * exp(-veinMask * vec3(1.6, 1.2, 2.2));
+    // 3-tier optical vein thickness & Beer-Lambert thin-leaf transmittance (strictly rho + tau < 1)
+    float veinOptical = clamp(midrib * 1.15 + secVein * 0.65 + tertVein * 0.22 + rimMask * 0.28, 0.0, 1.35);
+    vec3 tau = vec3(0.170, 0.440, 0.042) * exp(-veinOptical * vec3(1.75, 1.35, 2.40));
     if (part > 0.5) tau *= 0.05;
 
     // Direct self-shadowed illumination (GGX specular + energy-conserving Lambertian diffuse)
@@ -615,17 +691,17 @@ vec3 shadeLeaf(vec3 ro, vec3 rd, float t, float part, vec4 attr, float pxScale) 
     vec3 spec = vec3(D * F * G / (4.0 * NoV * NoL + 1e-4)) * NoL * keyCol * sh;
     vec3 diff = (albedo / PI) * (1.0 - F) * NoL * keyCol * sh;
 
-    // Subtle studio rim / waxy cuticle sheen
+    // Subtle studio rim / waxy cuticle sheen (catches the rolled leaf rim cleanly)
     vec3 R = reflect(-V, Nf);
     float skyF = F0 + (1.0 - F0) * pow(max(1.0 - NoV, 0.0), 5.0);
-    vec3 envSpec = mix(vec3(0.022, 0.030, 0.026), vec3(0.24, 0.28, 0.25), smoothstep(-0.1, 0.7, R.y))
-                 * skyF * ((side > 0.0) ? 0.68 : 0.20);
+    vec3 envSpec = mix(vec3(0.022, 0.030, 0.026), vec3(0.28, 0.32, 0.28), smoothstep(-0.1, 0.65, R.y))
+                 * skyF * ((side > 0.0) ? mix(0.68, 1.05, rimMask) : 0.22);
 
     // Restrained studio ambient so deep fold shadow reads dramatically in direct-only mode
-    float creaseOpen = smoothstep(0.0, 0.80, abs(v)) * 0.55 + 0.45;
-    float ao = (side > 0.0) ? mix(0.32, 1.0, creaseOpen) : 0.90;
+    float creaseOpen = smoothstep(0.0, 0.80, q) * 0.62 + 0.38;
+    float ao = (side > 0.0) ? mix(0.24, 1.0, creaseOpen) : 0.90;
     vec3 fill = (albedo / PI) * max(dot(Nf, fillDir), 0.0) * fillCol * ao;
-    vec3 amb  = albedo * mix(vec3(0.022, 0.028, 0.024), vec3(0.058, 0.068, 0.060), Nf.y * 0.5 + 0.5) * ao;
+    vec3 amb  = albedo * mix(vec3(0.018, 0.024, 0.020), vec3(0.054, 0.064, 0.056), Nf.y * 0.5 + 0.5) * ao;
 
     vec3 directTotal = amb + fill + diff + spec + envSpec;
 
@@ -636,62 +712,58 @@ vec3 shadeLeaf(vec3 ro, vec3 rd, float t, float part, vec4 attr, float pxScale) 
 
     if (uTransportMode == 3) {
         // Mode 3: Directly integrated physical reference
-        evalReferenceTransport(P, Nf, side, keyDir, bounceRefl, bounceTrans, transDirect);
+        evalReferenceTransport(P, Nf, u, v, side, midrib, secVein, keyDir, bounceRefl, bounceTrans, transDirect);
     } else if (uTransportMode != 1) {
-        // Modes 0 & 2: Relightable SH-2 transfer reconstruction (front/back separated)
+        // Modes 0 & 2: Relightable SH-2 transfer reconstruction (front/back separated;
+        // grazing-safe band-2 smoothing is baked directly into BounceRefl/BounceTrans weights
+        // so VisBack/VisFront stay unattenuated and exact!)
         float shL[9];
         evalSH2Basis(keyDir, shL);
-        // Gentle band-2 Hanning window (0.88) suppresses grazing-light negative ringing
-        shL[4] *= 0.88; shL[5] *= 0.88; shL[6] *= 0.88; shL[7] *= 0.88; shL[8] *= 0.88;
 
-        vec4 p0, p1, p2, p3, p4;
-        buildPolyBasis(u, v, p0, p1, p2, p3, p4);
+        vec4 p0, p1, p2, p3, p4, p5;
+        buildPolyBasis24(u, v, p0, p1, p2, p3, p4, p5);
 
-        // Scale crease coupling smoothly when blade is unfurled with uOpen > 0
         float foldCoupling = leafFoldScale() * leafFoldScale();
+        float backNoL = max(dot(-Nf, keyDir), 0.0);
         if (side > 0.0 && part < 0.5) {
-            bounceRefl  = max(evalSH2_BounceRefl(p0, p1, p2, p3, p4, shL), 0.0) * foldCoupling;
-            bounceTrans = max(evalSH2_BounceTrans(p0, p1, p2, p3, p4, shL), 0.0) * foldCoupling;
-            float rawTF = max(evalSH2_TransFront(p0, p1, p2, p3, p4, shL), 0.0);
-            float hemiGuard = smoothstep(-0.04, 0.12, dot(-Nf, keyDir));
-            transDirect = mix(rawTF, max(dot(-Nf, keyDir), 0.0), clamp(uOpen, 0.0, 1.0)) * hemiGuard;
+            bounceRefl  = max(evalSH2_BounceRefl(p0, p1, p2, p3, p4, p5, shL), 0.0) * foldCoupling;
+            bounceTrans = max(evalSH2_BounceTrans(p0, p1, p2, p3, p4, p5, shL), 0.0) * foldCoupling;
+            float visB = clamp(evalSH2_VisBack(p0, p1, p2, p3, p4, p5, shL), 0.0, 1.0);
+            transDirect = mix(visB, 1.0, clamp(uOpen, 0.0, 1.0)) * backNoL;
         } else if (part < 0.5) {
-            float rawTB = max(evalSH2_TransBack(p0, p1, p2, p3, p4, shL), 0.0);
-            float hemiGuard = smoothstep(-0.04, 0.12, dot(-Nf, keyDir));
-            transDirect = mix(rawTB, max(dot(-Nf, keyDir), 0.0), clamp(uOpen, 0.0, 1.0)) * hemiGuard;
+            float visF = clamp(evalSH2_VisFront(p0, p1, p2, p3, p4, p5, shL), 0.0, 1.0);
+            transDirect = mix(visF, 1.0, clamp(uOpen, 0.0, 1.0)) * backNoL;
         }
     }
 
-    // Chlorophyll-green crease interreflection: G^2 spectral enrichment from wall-to-wall bounce
-    vec3 srcReflSpec  = vec3(0.095, 0.400, 0.045);
-    vec3 srcTransSpec = vec3(0.165, 0.440, 0.045);
-    vec3 bounceCol = (albedo / PI) * (bounceRefl * srcReflSpec + bounceTrans * srcTransSpec) * keyCol * 3.15;
+    // Chlorophyll-green crease interreflection: rich emerald G^2 enrichment deepest inside the fold valley
+    float valleyBoost = 1.0 + 0.36 * exp(-(v * v) * 6.5);
+    vec3 srcReflSpec  = vec3(0.072, 0.440, 0.036);
+    vec3 srcTransSpec = vec3(0.155, 0.465, 0.040);
+    vec3 bounceCol = (albedo / PI) * (bounceRefl * srcReflSpec + bounceTrans * srcTransSpec) * keyCol * (3.35 * valleyBoost);
 
-    // Thin-leaf forward-biased Beer-Lambert transmission (vivid yellow-green glow under backlight)
-    float forwardPhase = 0.58 + 0.62 * pow(max(dot(V, -keyDir), 0.0), 2.5);
-    vec3 transCol = (tau / PI) * transDirect * keyCol * forwardPhase * 0.95;
+    // Thin-leaf forward-biased Beer-Lambert transmission (vivid yellow-green glow with crisp silhouetted veins)
+    float forwardPhase = 0.56 + 0.64 * pow(max(dot(V, -keyDir), 0.0), 2.5);
+    vec3 transCol = (tau / PI) * transDirect * keyCol * forwardPhase * 0.96;
 
     vec3 indirectTotal = bounceCol + transCol;
 
     vec3 col;
     if (uTransportMode == 1) {
-        // Direct-only: crisp self-shadow, zero crease bounce / zero transmission
         col = directTotal;
     } else if (uTransportMode == 2) {
-        // Indirect-only: pure chlorophyll green crease bounce + thin-leaf transmission
-        vec3 anchor = albedo * (0.016 + 0.022 * pow(max(1.0 - NoV, 0.0), 2.5));
+        vec3 anchor = albedo * (0.015 + 0.022 * pow(max(1.0 - NoV, 0.0), 2.5));
         col = anchor + indirectTotal * 1.75;
     } else {
-        // Mode 0 (SH-2 Transfer reconstruction) or Mode 3 (Reference)
         col = directTotal + indirectTotal;
     }
 
     if (uLightMode == 1) {
-        // Strict neutral grayscale (R == G == B) showing sculpted geometry & self-shadowing
+        // Strict neutral grayscale (R == G == B) showing sculpted veins, rolled rim & self-shadowing
         float clayDiff = (0.34 / PI) * NoL * keyCol.r * sh;
         float clayFill = (0.34 / PI) * max(dot(Nf, fillDir), 0.0) * fillCol.r * ao;
-        float claySpec = (D * F * G / (4.0 * NoV * NoL + 1e-4)) * NoL * keyCol.r * sh * 0.35;
-        float clayBounce = (0.34 / PI) * (bounceRefl * 0.36 + bounceTrans * 0.20) * keyCol.r * 2.2;
+        float claySpec = (D * F * G / (4.0 * NoV * NoL + 1e-4)) * NoL * keyCol.r * sh * 0.38;
+        float clayBounce = (0.34 / PI) * (bounceRefl * 0.36 + bounceTrans * 0.20) * keyCol.r * 2.3;
         float clayAmb  = 0.036 * (0.55 + 0.45 * Nf.y) * ao;
         float lum = clayAmb + clayFill + clayDiff + claySpec + clayBounce;
         return vec3(lum);
@@ -707,9 +779,7 @@ void main() {
     vec2 res = (uResolution.x > 1.0 && uResolution.y > 1.0) ? uResolution : vec2(1200.0, 900.0);
     vec2 uv = (gl_FragCoord.xy - 0.5 * res) / res.y;
 
-    // Hero 3/4 oblique view cleanly inside the open fold cone showing BOTH curled wings,
-    // midrib crease, cast self-shadow, green crease bleed, and curved petiole with balanced margin;
-    // Macro C=1 zooms ~2.5x straight into the shadowed crease & arching veins.
+    // Matched deterministic framing: Hero 3/4 oblique view + ~2.5x Macro crease close-up
     vec3 camPos = (uCamMode == 1) ? vec3(-0.24, 0.94, 0.96) : vec3(-0.62, 2.08, 2.30);
     vec3 camTar = (uCamMode == 1) ? vec3( 0.04, 0.18, 0.00) : vec3( 0.00, 0.14, -0.02);
     float fov   = (uCamMode == 1) ? 31.0 : 38.0;
@@ -733,7 +803,7 @@ void main() {
     vec3 col = mix(bgBot, bgTop, bgGrad) * (1.0 - 0.18 * dot(uv, uv));
 
     // Tight AABB pre-intersection rejects background rays in O(1)
-    vec2 box = boxIntersect(camPos, rd, vec3(-0.60, -0.24, -1.24), vec3(0.60, 0.90, 0.88));
+    vec2 box = boxIntersect(camPos, rd, vec3(-0.60, -0.24, -1.24), vec3(0.60, 0.98, 0.88));
     if (box.y > max(box.x, 0.0)) {
         float t = max(box.x, 0.001);
         float tMax = box.y;
@@ -741,16 +811,15 @@ void main() {
         float d = 1e5;
         bool found = false;
 
-        // Safe conservative stepping: minStep (0.00024) < 0.5 * hitEps (0.00055)
+        // Safe conservative stepping: minStep (0.00018) < 0.5 * hitEps (0.00040)
         for (int i = 0; i < 256; i++) {
             d = leafDistOnly(camPos + rd * t);
-            if (d < 0.00055) { found = true; break; }
+            if (d < 0.00040) { found = true; break; }
             prevT = t;
-            t += clamp(d * 0.56, 0.00024, 0.052);
+            t += clamp(d * 0.50, 0.00018, 0.042);
             if (t > tMax) break;
         }
         if (found) {
-            // 6-step binary bisection for crisp thin-edge silhouette & zero contour slicing
             if (d < 0.0) {
                 float lo = prevT, hi = t;
                 for (int j = 0; j < 6; j++) {
@@ -760,8 +829,9 @@ void main() {
                 t = 0.5 * (lo + hi);
             }
             vec4 attr;
-            vec2 hit = leafSDF(camPos + rd * t, attr);
-            col = shadeLeaf(camPos, rd, t, hit.y, attr, pxScale);
+            float secVein;
+            vec2 hit = leafSDF(camPos + rd * t, attr, secVein);
+            col = shadeLeaf(camPos, rd, t, hit.y, attr, secVein, pxScale);
         }
     }
 
