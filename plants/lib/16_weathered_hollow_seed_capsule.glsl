@@ -17,7 +17,9 @@
 //   uTime            - elapsed seconds (hero sampled at t = 1.2)
 //   uOpen            - 0.0 = natural split-shell cutaway; 1.0 = widened cutaway + slice diagnostic
 //   uLightMode       - 0 = Hero, 1 = Neutral Grayscale (R==G==B), 2 = Grazing, 3 = Backlit SSS
-//   uCamMode         - 0 = Hero 3/4 framing, 1 = ~2.5x Macro thin-wall & fibrous rim close-up
+//   uCamMode         - 0 = Hero 3/4 framing, 1 = ~2.5x Macro thin-wall & fibrous rim close-up,
+//                      2 = Reverse 3/4 back husk & opposite split-lip view,
+//                      3 = Oblique grazing close-up along the split capsule lip & cavity
 //
 // Study-Specific Uniforms (all safely default to 0 / 0.0):
 //   uDiagMode        - 0 = PBR Hero; 1 = Sampled 3D voxel-grid SDF reconstruction;
@@ -27,6 +29,7 @@
 //   uGridRes         - virtual uniform 3D voxel grid resolution (0 defaults to 64; try 32, 64, 128)
 //   uNaiveStep       - 0 = conservative stepping + 5-step bisection; 1 = naive unrefined stepping
 //   uSubvoxelOffset  - fractional grid offset in [0, 1)^3 for subvoxel alignment sweeps
+//   uCamYaw          - optional azimuth offset in radians (default 0.0) for reverse/orbit inspection
 
 precision highp float;
 precision highp int;
@@ -40,6 +43,7 @@ uniform int uDiagMode;
 uniform int uGridRes;
 uniform int uNaiveStep;
 uniform vec3 uSubvoxelOffset;
+uniform float uCamYaw;
 
 out vec4 fragColor;
 
@@ -165,47 +169,71 @@ vec3 toCapsuleLocal(vec3 p) {
     return q;
 }
 
-// Outer urn-ovoid radius profile R(y) for the pentamerous dried woody seed capsule
-float capsuleProfileRadius(float y) {
-    float t = sat((y - 0.24) / 2.02);
-    float bell = pow(max(sin(t * PI), 1e-6), 0.66);
+// Outer urn-ovoid radius profile R(y) + analytical slope dR/dy in one cheap pass
+// (eliminates extra finite-difference calls inside 8-corner voxel sampling)
+float capsuleProfileRadiusEx(float y, out float dRdy) {
+    float rawT = (y - 0.24) / 2.02;
+    float t = sat(rawT);
+    float invSpan = (rawT > 0.001 && rawT < 0.999) ? (1.0 / 2.02) : 0.0;
+
+    float sPi = max(sin(t * PI), 1e-5);
+    float cPi = cos(t * PI);
+
+    float bell = pow(sPi, 0.66);
+    float dBell = 0.66 * pow(sPi, -0.34) * (cPi * PI);
+
     float shoulder = 0.77 * bell;
-    // Fuller lower belly typical of woody Hibiscus / Lilium / Poppy seed capsules
-    float lowerFull = 0.145 * sin(t * PI) * (1.0 - t);
-    // Subtle dried recurved dehiscent crown lip near apex
-    float crownFlare = 0.072 * exp(-((t - 0.90) * (t - 0.90)) * 52.0);
-    // Smooth join into basal calyx neck
-    float baseNeck = 0.14 * (1.0 - smoothstep(0.0, 0.14, t));
+    float dShoulder = 0.77 * dBell;
+
+    float lowerFull = 0.145 * sPi * (1.0 - t);
+    float dLower = 0.145 * (cPi * PI * (1.0 - t) - sPi);
+
+    float dtCrown = t - 0.90;
+    float eCrown = exp(-(dtCrown * dtCrown) * 52.0);
+    float crownFlare = 0.072 * eCrown;
+    float dCrown = crownFlare * (-104.0 * dtCrown);
+
+    float sNeck = smoothstep(0.0, 0.14, t);
+    float baseNeck = 0.14 * (1.0 - sNeck);
+    float dNeck = (t > 0.0 && t < 0.14) ? (-0.14 * 6.0 * (t / 0.14) * (1.0 - t / 0.14) / 0.14) : 0.0;
+
+    dRdy = (dShoulder + dLower + dCrown + dNeck) * invSpan;
     return max(0.02, shoulder + lowerFull + crownFlare + baseNeck);
 }
 
-// Intentional botanical wall-thickness taper (world units):
-// Thick woody base (~0.118) -> mid-wall (~0.056) -> upper shell (~0.029, solid at 128^3, <1dx at 64^3)
-// -> wafer-thin papery apical rim lip (~0.014, <1dx even at 128^3)!
+float capsuleProfileRadius(float y) {
+    float unusedSlope;
+    return capsuleProfileRadiusEx(y, unusedSlope);
+}
+
+// Intentional botanical wall-thickness taper (world units, true unit-gradient thickness):
+// Sturdy woody base (~0.118) -> mid-wall (~0.062) -> upper shell (~0.036, solidly >1.7dx at 128^3, <1dx at 64^3)
+// -> wafer-thin papery apical rim lip (~0.014, explicitly <1dx even at 128^3)!
 float capsuleWallThickness(vec3 q) {
     float h = sat((q.y - 0.34) / 1.88);
-    float lowerT = mix(0.118, 0.056, smoothstep(0.0, 0.42, h));
-    float midT = mix(lowerT, 0.029, smoothstep(0.38, 0.80, h));
-    float upperT = mix(midT, 0.014, smoothstep(0.78, 0.98, h));
-    // Carpel rib crests are slightly thicker; recessed dehiscence sutures are thinner
+    float lowerT = mix(0.118, 0.062, smoothstep(0.0, 0.42, h));
+    float midT = mix(lowerT, 0.036, smoothstep(0.38, 0.78, h));
+    float upperT = mix(midT, 0.014, smoothstep(0.76, 0.98, h));
     float ang = atan(q.z, q.x);
     float lobe = 0.5 + 0.5 * cos(5.0 * ang + 0.18 * q.y);
-    float ribThick = mix(0.88, 1.10, lobe);
+    float ribThick = mix(0.90, 1.08, lobe);
     return clamp(upperT * ribThick, 0.013, 0.135);
 }
 
-// Smooth outer shell SDF (reference surface for inner cavity)
+// Smooth outer shell SDF with analytical slope gradient normalization (|grad d| ~ 1.0)
 float capsuleOuterSmooth(vec3 q, out float outAng, out float outLobe) {
     float rCyl = length(q.xz);
     float ang = atan(q.z, q.x);
     outAng = ang;
 
     float t = sat((q.y - 0.24) / 2.02);
-    float profR = capsuleProfileRadius(q.y);
+    float dRdy;
+    float profR = capsuleProfileRadiusEx(q.y, dRdy);
 
     // 5 prominent carpel lobes with deep pinched longitudinal dehiscence suture furrows
     float phase5 = 5.0 * ang + 0.18 * q.y;
     float c5 = cos(phase5);
+    float s5 = sin(phase5);
     float lobeShape = 0.5 + 0.5 * c5;
     float suturePinch = pow(max(1.0 - lobeShape, 1e-6), 2.2);
     float ribAmp = 0.088 * sin(t * PI) + 0.028 * smoothstep(0.65, 0.98, t);
@@ -216,13 +244,18 @@ float capsuleOuterSmooth(vec3 q, out float outAng, out float outLobe) {
     float organicWarp = 0.019 * sin(2.0 * ang + q.y * 1.85) * sin(t * PI);
     float targetR = profR + radialLobe + organicWarp;
 
-    float dRad = (rCyl - targetR) * 0.76;
+    // Approximate tangential slope dR/dAng for exact Euclidean gradient scaling
+    float dRdAng = ribAmp * (-2.4 * s5) + 0.038 * cos(2.0 * ang + q.y * 1.85) * sin(t * PI);
+    float angSlope = dRdAng / max(rCyl, 0.22);
+    float invGrad = clamp(inversesqrt(1.0 + dRdy * dRdy + angSlope * angSlope * 0.35), 0.62, 1.0);
+
+    float dRad = (rCyl - targetR) * invGrad;
     // Scalloped 5-pointed apical dehiscent crown tips
     float dTop = q.y - 2.26 + 0.068 * (1.0 - lobeShape);
     float dBot = 0.24 - q.y;
     float dCaps = max(dTop, dBot);
 
-    return smax(dRad, dCaps, 0.062);
+    return smax(dRad, dCaps, 0.056);
 }
 
 // Outer shell with sculpted longitudinal fibrous vascular ribs & weathered dry woody flutes
@@ -319,23 +352,24 @@ float capsuleInteriorSDF(vec3 q, out int interiorId) {
     dCol = smin(dCol, dNode, 0.048);
     dCol = smin(dCol, dTip, 0.025);
 
-    // 2. Delicate organically waved papery partial septa (recessed behind columella, zero sharp vertical crease)
+    // 2. Delicate organically waved papery partial septa fused seamlessly into columella
     float dSepta = 1e5;
     for (int i = 0; i < 3; i++) {
         float sa = -2.65 + float(i) * 1.05;
         vec2 sdDir = vec2(cos(sa), sin(sa));
         vec2 sdPerp = vec2(-sdDir.y, sdDir.x);
         float along = dot(q.xz, sdDir);
-        float warp = 0.042 * sin(along * 5.5 + q.y * 3.1 + float(i) * 1.7);
+        float warp = 0.040 * sin(along * 5.2 + q.y * 3.0 + float(i) * 1.7);
         float across = abs(dot(q.xz, sdPerp) - warp);
         float hS = sat((q.y - 0.42) / 1.02);
         // Softly scalloped parchment membrane radiating backward toward inner locule wall
-        float maxReach = 0.28 * sin(hS * PI) * (1.12 - 0.42 * hS) + 0.018 * sin(q.y * 9.5 + float(i));
-        float sepThick = mix(0.016, 0.010, sat(along / 0.26));
-        float dWing = smax(across - sepThick, smax(0.03 - along, max(along - maxReach, max(0.44 - q.y, q.y - 1.44)), 0.018), 0.012);
+        float maxReach = 0.28 * sin(hS * PI) * (1.12 - 0.42 * hS) + 0.016 * sin(q.y * 9.0 + float(i));
+        // Sturdy representable root tapering gracefully to a thin papery rim (no floating fragments at 64^3)
+        float sepThick = mix(0.022, 0.012, sat(along / 0.26));
+        float dWing = smax(across - sepThick, smax(-0.02 - along, max(along - maxReach, max(0.44 - q.y, q.y - 1.44)), 0.016), 0.010);
         dSepta = min(dSepta, dWing);
     }
-    float dStruct = smin(dCol, dSepta, 0.034);
+    float dStruct = smin(dCol, dSepta, 0.032);
 
     // 3. Three nestled dark mahogany-chestnut teardrop seeds resting in the lower hollow chamber
     vec3 s0 = q - vec3(-0.14, 0.62, 0.14);
@@ -385,11 +419,11 @@ float capsuleAnalyticSDF(vec3 p, float openAmt) {
     float dApexPore = length(q.xz) - 0.18 - 0.08 * sat((q.y - 1.90) / 0.36);
     dInner = min(dInner, max(dApexPore, 1.96 - q.y));
 
-    float dShell = smax(dOuter, -dInner, 0.008);
+    float dShell = smax(dOuter, -dInner, 0.005);
 
     // Split-shell cutaway wedge revealing hollow chamber & wall-thickness taper
     float dCut = capsuleCutWedgeSDF(q, openAmt);
-    float dSplitShell = smax(dShell, -dCut, 0.009);
+    float dSplitShell = smax(dShell, -dCut, 0.006);
 
     // Grounded woody base & calyx bracts
     float dBase = capsuleBaseAndCalyxSDF(q);
@@ -518,22 +552,24 @@ HitInfo marchSampled(vec3 ro, vec3 rd, float openAmt, float gridN, vec3 subOff, 
         float tPrev = t;
 
         if (naive) {
-            // Naive unrefined sphere tracing on sampled grid: compensates for 0.76 SDF bound to act like
-            // raw unit-gradient stepping with ~1-voxel floor and no near-zero refinement or bisection.
+            // Naive unrefined sphere tracing on sampled grid: raw step with ~1-voxel floor and no refinement/bisection.
             for (int i = 0; i < 64; i++) {
                 float d = capsuleSampledSDF(ro + rd * t, openAmt, gridN, subOff);
                 if (d < 0.0010) {
                     tCap = t;
                     break;
                 }
-                t += max(d * 1.40, 0.92 * dx);
+                t += max(d * 1.15, 0.92 * dx);
                 if (t > tEnd) break;
             }
         } else {
-            // Conservative stepping + sub-voxel near-zero cap + 5-step binary bisection
+            // Conservative stepping + near-zero sub-voxel cap + single grazing local-min bracket + 5-step bisection
             const float hitEps = 0.0009;
             const float minStep = 0.00035; // < 0.5 * hitEps
-            for (int i = 0; i < 140; i++) {
+            float tPrevPrev = t;
+            float dPrev = 1e5;
+            bool bracketUsed = false;
+            for (int i = 0; i < 144; i++) {
                 float d = capsuleSampledSDF(ro + rd * t, openAmt, gridN, subOff);
                 if (d < hitEps) {
                     if (d < 0.0 && i > 0) {
@@ -549,10 +585,44 @@ HitInfo marchSampled(vec3 ro, vec3 rd, float openAmt, float gridN, vec3 subOff, 
                     tCap = t;
                     break;
                 }
+                // Catch grazing-angle zero crossings over thin representable lips (bounded to 1 lean bracket per ray)
+                if (!bracketUsed && i > 1 && dPrev < 0.20 * dx && d > dPrev) {
+                    bracketUsed = true;
+                    float lo = tPrevPrev;
+                    float hi = t;
+                    float tBest = tPrev;
+                    float dBest = dPrev;
+                    for (int k = 0; k < 3; k++) {
+                        float m1 = lo + (hi - lo) * 0.35;
+                        float m2 = lo + (hi - lo) * 0.65;
+                        float dm1 = capsuleSampledSDF(ro + rd * m1, openAmt, gridN, subOff);
+                        float dm2 = capsuleSampledSDF(ro + rd * m2, openAmt, gridN, subOff);
+                        if (dm1 < dBest) { dBest = dm1; tBest = m1; }
+                        if (dm2 < dBest) { dBest = dm2; tBest = m2; }
+                        if (dm1 < dm2) hi = m2;
+                        else lo = m1;
+                    }
+                    if (dBest < hitEps) {
+                        if (dBest < 0.0) {
+                            float a = tPrevPrev;
+                            float b = tBest;
+                            for (int k = 0; k < 5; k++) {
+                                float m = 0.5 * (a + b);
+                                if (capsuleSampledSDF(ro + rd * m, openAmt, gridN, subOff) < 0.0) b = m;
+                                else a = m;
+                            }
+                            tBest = 0.5 * (a + b);
+                        }
+                        tCap = tBest;
+                        break;
+                    }
+                }
+                tPrevPrev = tPrev;
                 tPrev = t;
-                float stepLen = d * 0.45;
-                if (d < 1.5 * dx) {
-                    stepLen = min(stepLen, 0.22 * dx);
+                dPrev = d;
+                float stepLen = d * 0.48;
+                if (d < 1.0 * dx) {
+                    stepLen = min(stepLen, 0.20 * dx);
                 }
                 t += max(stepLen, minStep);
                 if (t > tEnd) break;
@@ -585,8 +655,10 @@ vec3 calcNormalAnalytic(vec3 p, float openAmt) {
     );
 }
 
+// Cell-bridging tetrahedral gradient over the trilinear 3D voxel grid (e = 0.45*dx)
+// Eliminates harsh C^0 trilinear voxel-face diamond faceting while faithfully reflecting grid resolution
 vec3 calcNormalSampled(vec3 p, float openAmt, float gridN, vec3 subOff) {
-    float e = max(0.0012, (GRID_SIZE / gridN) * 0.06);
+    float e = max(0.0020, (GRID_SIZE / gridN) * 0.45);
     const vec2 k = vec2(1.0, -1.0);
     return normalize(
         k.xyy * capsuleSampledSDF(p + k.xyy * e, openAmt, gridN, subOff) +
@@ -760,38 +832,38 @@ vec3 shadeSpecimenPBR(
         int intId;
         float dInterior = capsuleInteriorSDF(q, intId);
 
-        // Classify botanical anatomical zone
-        bool isInteriorStruct = (dInterior < 0.008);
-        bool isBase = (!isInteriorStruct) && (dBase < 0.011) && (q.y < 0.64);
-        bool isCutRim = (!isInteriorStruct) && (!isBase) && (abs(dCut) < 0.015);
-        bool isInnerWall = (!isInteriorStruct) && (!isBase) && (!isCutRim) && (abs(dInner) < abs(dOuter) + 0.008);
+        // Smooth, unbiased botanical zone masks (eliminates bright inner-wall pixel bleed in dark outer grooves!)
+        bool isInteriorStruct = (dInterior < 0.007);
+        float baseMask = (1.0 - smoothstep(0.005, 0.014, dBase)) * (1.0 - smoothstep(0.54, 0.64, q.y));
+        float cutRimMask = (1.0 - smoothstep(0.004, 0.013, abs(dCut))) * (1.0 - baseMask);
+        float innerMask = smoothstep(-0.003, 0.003, abs(dOuter) - abs(dInner)) * (1.0 - baseMask) * (1.0 - cutRimMask);
 
-        // High-frequency longitudinal woody vascular fibers, dry fissures & fine parchment grain
-        // Periodic cylindrical coords (cos, sin) eliminate any seam at ang = +/-PI
+        // High-frequency longitudinal woody vascular fibers, dry checks & fine parchment grain
         vec2 cAng = vec2(cos(ang), sin(ang));
         float fibers = fbm4(vec3(cAng * 18.0, q.y * 2.4));
-        float fineFibers = fbm4(vec3(cAng * 56.0 + fibers * 1.9, q.y * 5.8));
-        float ultraFibers = fbm3(vec3(cAng * 124.0 + fineFibers * 2.2, q.y * 12.0));
-        // Sharp ridged longitudinal vascular fiber bundles (reads crisp even in 2.5x Macro!)
+        float fineFibers = fbm4(vec3(cAng * 58.0 + fibers * 1.9, q.y * 6.0));
+        float ultraFibers = fbm3(vec3(cAng * 128.0 + fineFibers * 2.2, q.y * 12.5));
+        // Sharp ridged longitudinal vascular fiber bundles + subtle dry transverse woody checks
         float vascA = pow(max(1.0 - abs(sin(36.0 * ang + fibers * 2.8 + q.y * 1.4)), 1e-6), 2.2);
-        float vascB = pow(max(1.0 - abs(sin(84.0 * ang + fineFibers * 3.4 - q.y * 2.2)), 1e-6), 2.4);
-        float microStrand = 0.58 * vascA + 0.42 * vascB;
-        float microGrain = noise3D(vec3(cAng * 110.0, q.y * 28.0));
-        float weatherNoise = fbm3(q * 3.8 + vec3(2.1, 0.0, 5.4));
-        float weatherPatch = fbm4(q * 11.5 + vec3(5.7, 2.3, 1.4));
-        float speckle = fbm3(q * 34.0 + vec3(7.3, 1.9, 4.1));
-        // Sharp thin dry weathering fissures along the woody grain
-        float crackField = fbm3(vec3(cAng * 42.0 + fibers * 1.4, q.y * 3.4 + 3.3));
-        float crackMask = smoothstep(0.73, 0.87, crackField);
+        float vascB = pow(max(1.0 - abs(sin(86.0 * ang + fineFibers * 3.4 - q.y * 2.2)), 1e-6), 2.5);
+        float microStrand = 0.56 * vascA + 0.44 * vascB;
+        float microGrain = noise3D(vec3(cAng * 115.0, q.y * 30.0));
+        float weatherNoise = fbm3(q * 3.6 + vec3(2.1, 0.0, 5.4));
+        float weatherPatch = fbm4(q * 14.5 + vec3(5.7, 2.3, 1.4));
+        float speckle = fbm3(q * 38.0 + vec3(7.3, 1.9, 4.1));
+        float crackField = fbm3(vec3(cAng * 44.0 + fibers * 1.5, q.y * 3.5 + 3.3));
+        float crackMask = smoothstep(0.72, 0.86, crackField);
+        float dryCheck = smoothstep(0.76, 0.90, noise3D(vec3(cAng * 16.0, q.y * 44.0 + fibers * 2.0)));
 
         // Tactile normal perturbation with NaN-safe tangent frame guard on vertical split rims
         if (!clayOverride) {
             vec3 tAxis = normalize(vec3(-sin(ang), 0.0, cos(ang)));
             vec3 bRaw = cross(N, tAxis);
             vec3 bAxis = (dot(bRaw, bRaw) > 1e-6) ? normalize(bRaw) : vec3(0.0, 1.0, 0.0);
-            float bumpAmt = isInnerWall ? 0.085 : (isCutRim ? 0.14 : 0.30);
-            float fdx = (fineFibers - 0.5) * 1.15 + (ultraFibers - 0.5) * 0.95 + (microStrand - 0.38) * 0.85 - crackMask * 0.65;
-            float fdy = (fibers - 0.5) * 0.45 + (microGrain - 0.5) * 0.40;
+            float bumpAmt = mix(0.32, 0.085, innerMask);
+            bumpAmt = mix(bumpAmt, 0.16, cutRimMask);
+            float fdx = (fineFibers - 0.5) * 1.15 + (ultraFibers - 0.5) * 1.0 + (microStrand - 0.38) * 0.90 - crackMask * 0.72;
+            float fdy = (fibers - 0.5) * 0.42 + (microGrain - 0.5) * 0.40 - dryCheck * 0.45;
             N = normalize(N + (tAxis * fdx + bAxis * fdy) * bumpAmt);
         }
 
@@ -813,75 +885,72 @@ vec3 shadeSpecimenPBR(
                 vec3 colPale = vec3(0.68, 0.58, 0.42);
                 albedo = mix(colDark, colPale, smoothstep(0.22, 0.82, fibers * 0.7 + fineFibers * 0.3));
                 albedo *= (0.85 + 0.24 * weatherNoise);
-                rough = 0.80;
-                f0 = 0.026;
+                rough = 0.82;
+                f0 = 0.024;
                 sssStrength = 0.38;
                 velvetStrength = 0.20;
             }
-        } else if (isBase) {
-            // Weathered gnarled woody pedicel & dried withered calyx bracts
-            vec3 woodDark = vec3(0.15, 0.10, 0.065);
-            vec3 woodMid = vec3(0.32, 0.23, 0.15);
-            vec3 woodAsh = vec3(0.48, 0.41, 0.32);
-            albedo = mix(woodDark, woodMid, smoothstep(0.22, 0.68, fibers));
-            albedo = mix(albedo, woodAsh, smoothstep(0.55, 0.88, fineFibers * 0.65 + weatherNoise * 0.45));
-            rough = 0.86;
-            f0 = 0.024;
-        } else if (isCutRim) {
-            // Crisp exposed fibrous woody cross-section showing wall thickness taper dramatically
-            float wallPos = sat(-dOuter / max(localWallT, 0.005));
-            vec3 outerCortex = vec3(0.24, 0.155, 0.092);
-            vec3 woodyCore = vec3(0.62, 0.47, 0.28);
-            vec3 innerLayer = vec3(0.82, 0.74, 0.58);
-            albedo = mix(outerCortex, woodyCore, smoothstep(0.05, 0.34, wallPos));
-            albedo = mix(albedo, innerLayer, smoothstep(0.66, 0.96, wallPos));
-            albedo *= (0.84 + 0.30 * fineFibers);
-            rough = 0.64;
-            f0 = 0.032;
-            sssStrength = 0.62;
-        } else if (isInnerWall) {
-            // Matte velvety cream-parchment hollow endocarp interior (zero glossy reflection blotch)
-            float hGrad = sat((q.y - 0.42) / 1.78);
-            vec3 deepCup = vec3(0.50, 0.41, 0.28);
-            vec3 paleParch = vec3(0.75, 0.67, 0.52);
-            albedo = mix(deepCup, paleParch, smoothstep(0.0, 0.68, hGrad));
-            // Delicate botanical longitudinal parchment venation + crisp cellular paper grain
-            float vein = 0.5 + 0.5 * cos(30.0 * ang + fibers * 2.2);
-            albedo *= (0.87 + 0.14 * fineFibers + 0.08 * ultraFibers + 0.06 * vein + 0.05 * microStrand) * (0.92 + 0.14 * weatherNoise);
-            // Narrow internal carpel seam darkening
-            float seamIn = pow(max(1.0 - lobe, 1e-6), 3.2);
-            albedo *= (1.0 - 0.26 * seamIn);
-            rough = 0.92;
-            f0 = 0.014;
-            sssStrength = 0.92;
-            velvetStrength = 0.28;
         } else {
-            // Unified weathered woody husk exterior: crisp fibrous umber-taupe with narrow dark
-            // dehiscence sutures, sharp vascular strands, dry fissures & organic sun-bleached patina
+            // Compute exterior weathered woody husk, inner papery endocarp, cut rim & woody base,
+            // then blend smoothly so transitions across the split lip and deep sutures are artifact-free!
             float hGrad = sat((q.y - 0.30) / 1.92);
+
+            // 1. Exterior weathered woody husk (crisp fibrous grain, reduced blurry blotchiness)
             vec3 deepSuture = vec3(0.10, 0.064, 0.040);
-            vec3 darkBark = vec3(0.22, 0.145, 0.090);
-            vec3 weatheredWood = vec3(0.38, 0.285, 0.19);
-            vec3 bleachedDrift = vec3(0.57, 0.50, 0.40);
-
-            float sutureCrease = pow(max(1.0 - lobe, 1e-6), 3.6);
+            vec3 darkBark = vec3(0.21, 0.140, 0.088);
+            vec3 weatheredWood = vec3(0.37, 0.275, 0.182);
+            vec3 bleachedDrift = vec3(0.56, 0.49, 0.39);
+            float sutureCrease = pow(max(1.0 - lobe, 1e-6), 3.8);
             float vascRib = 1.0 - abs(sin(12.5 * ang + 0.35 * sin(q.y * 2.8 + ang * 2.0)));
+            vec3 extCol = mix(darkBark, weatheredWood, smoothstep(0.16, 0.82, weatherNoise * 0.42 + vascRib * 0.38 + fineFibers * 0.34));
+            float bleachMask = smoothstep(0.48, 0.86, weatherPatch * 0.38 + ultraFibers * 0.34 + microStrand * 0.24 + lobe * 0.18 + hGrad * 0.16);
+            extCol = mix(extCol, bleachedDrift, bleachMask * 0.68);
+            extCol = mix(extCol, deepSuture, sutureCrease * 0.84);
+            extCol *= (0.72 + 0.24 * fineFibers + 0.18 * ultraFibers + 0.26 * microStrand) * (0.90 + 0.18 * microGrain);
+            extCol = mix(extCol, vec3(0.075, 0.048, 0.032), clamp(crackMask * 0.72 + dryCheck * 0.28, 0.0, 0.82));
+            extCol *= mix(0.84, 1.08, smoothstep(0.30, 0.76, speckle));
+            float extRough = mix(0.90, 0.68, lobe * 0.36 + microStrand * 0.44);
 
-            albedo = mix(darkBark, weatheredWood, smoothstep(0.18, 0.80, weatherNoise * 0.55 + vascRib * 0.38 + fineFibers * 0.25));
-            // Organic sun-bleached driftwood streaks following the fine fiber grain
-            float bleachMask = smoothstep(0.46, 0.84, weatherPatch * 0.52 + ultraFibers * 0.28 + lobe * 0.22 + hGrad * 0.20);
-            albedo = mix(albedo, bleachedDrift, bleachMask * 0.72);
-            albedo = mix(albedo, deepSuture, sutureCrease * 0.84);
+            // 2. Matte velvety cream-parchment hollow endocarp interior
+            float hIn = sat((q.y - 0.42) / 1.78);
+            vec3 deepCup = vec3(0.46, 0.37, 0.25);
+            vec3 paleParch = vec3(0.75, 0.67, 0.52);
+            vec3 inCol = mix(deepCup, paleParch, smoothstep(0.0, 0.68, hIn));
+            float vein = 0.5 + 0.5 * cos(30.0 * ang + fibers * 2.2);
+            inCol *= (0.87 + 0.14 * fineFibers + 0.08 * ultraFibers + 0.06 * vein + 0.05 * microStrand) * (0.92 + 0.14 * weatherNoise);
+            float seamIn = pow(max(1.0 - lobe, 1e-6), 3.4);
+            inCol *= (1.0 - 0.28 * seamIn);
 
-            // Crisp high-frequency longitudinal woody vascular fibers, dark striations & dry cracks
-            albedo *= (0.72 + 0.24 * fineFibers + 0.18 * ultraFibers + 0.24 * microStrand) * (0.90 + 0.18 * microGrain);
-            albedo = mix(albedo, vec3(0.08, 0.052, 0.034), crackMask * 0.70);
-            albedo *= mix(0.84, 1.08, smoothstep(0.30, 0.76, speckle));
+            // 3. Exposed 3-layer cleaved fibrous wood cross-section along split capsule lip
+            float wallPos = sat(-dOuter / max(localWallT, 0.005));
+            vec3 outerEpiderm = vec3(0.18, 0.115, 0.068);
+            vec3 woodyCore = vec3(0.60, 0.45, 0.26);
+            vec3 innerLayer = vec3(0.80, 0.72, 0.56);
+            vec3 rimCol = mix(outerEpiderm, woodyCore, smoothstep(0.06, 0.24, wallPos));
+            rimCol = mix(rimCol, innerLayer, smoothstep(0.70, 0.96, wallPos));
+            // Fine fibrous vascular bundle specks exposed on cleaved lip face
+            float poreSpeck = 0.82 + 0.32 * ultraFibers + 0.16 * microStrand;
+            rimCol *= poreSpeck;
 
-            rough = mix(0.90, 0.68, lobe * 0.38 + microStrand * 0.42);
-            f0 = 0.024;
-            sssStrength = 0.80;
-            velvetStrength = 0.12;
+            // 4. Weathered gnarled woody pedicel & tucked calyx bracts
+            vec3 baseCol = mix(vec3(0.14, 0.095, 0.062), vec3(0.32, 0.23, 0.15), smoothstep(0.20, 0.68, fibers));
+            baseCol = mix(baseCol, vec3(0.48, 0.41, 0.32), smoothstep(0.55, 0.88, fineFibers * 0.65 + weatherNoise * 0.45));
+
+            // Smooth anatomical composition
+            albedo = mix(extCol, inCol, innerMask);
+            albedo = mix(albedo, rimCol, cutRimMask);
+            albedo = mix(albedo, baseCol, baseMask);
+
+            rough = mix(extRough, 0.92, innerMask);
+            rough = mix(rough, 0.68, cutRimMask);
+            rough = mix(rough, 0.86, baseMask);
+
+            f0 = mix(0.024, 0.014, innerMask);
+            f0 = mix(f0, 0.030, cutRimMask);
+
+            sssStrength = mix(0.80, 0.92, innerMask);
+            sssStrength = mix(sssStrength, 0.64, cutRimMask) * (1.0 - baseMask);
+            velvetStrength = mix(0.12, 0.28, innerMask) * (1.0 - baseMask);
         }
 
         if (clayOverride) {
@@ -1103,13 +1172,14 @@ void main() {
     vec3 subOff = uSubvoxelOffset;
     bool naiveStep = (uNaiveStep != 0);
 
-    // Camera framing: 0 = Balanced Hero 3/4 specimen; 1 = ~2.5x Macro on weathered ribs & thin split rim
-    float sway = (uDiagMode == 4) ? 0.0 : sin(uTime * 0.25) * 0.14;
+    // Seamless 6.0s repeatable botanical inspection sway (centered so hero t=1.2 lands at exact 0.20 rad)
+    float phase = fract(uTime / 6.0);
+    float sway = (uDiagMode == 4) ? 0.0 : sin(TAU * (phase - 0.2)) * 0.24;
     vec3 target = vec3(0.02, 1.12, 0.0);
     float camDist = 5.45;
     float camElev = 1.66;
     float focal = 2.08;
-    float baseAz = 0.16 + sway;
+    float baseAz = 0.20 + sway;
 
     if (uCamMode == 1) {
         // ~2.5x Macro framing the weathered fibrous exterior ribs, tapering thin split-shell wall & interior
@@ -1118,7 +1188,22 @@ void main() {
         camElev = 1.64;
         focal = 2.15;
         baseAz = -0.08 + sway * 0.40;
+    } else if (uCamMode == 2) {
+        // Reverse 3/4 view inspecting back weathered husk & opposite split-lip / cavity edge
+        target = vec3(-0.04, 1.12, 0.0);
+        camDist = 5.45;
+        camElev = 1.72;
+        focal = 2.08;
+        baseAz = 2.48 + sway;
+    } else if (uCamMode == 3) {
+        // Oblique grazing close-up sighting tangentially along the right split capsule lip & cavity wall
+        target = vec3(0.24, 1.48, 0.22);
+        camDist = 2.55;
+        camElev = 1.78;
+        focal = 2.15;
+        baseAz = 1.42 + sway * 0.35;
     }
+    baseAz += uCamYaw;
 
     vec3 ro = vec3(
         target.x + sin(baseAz) * camDist,
