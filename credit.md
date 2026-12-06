@@ -665,7 +665,7 @@ The ginkgo wind study draws on wind-tunnel studies by Tadrist and colleagues and
 
 ## Terrain studies
 
-The 30 studies use David Hoskins’s hash and Stephen Hill’s matrix-based display transform. The following records identify the field account or photograph used to study the landform. [Shader notices](THIRD_PARTY_NOTICES.md)
+The 31 studies use David Hoskins’s hash and Stephen Hill’s matrix-based display transform. The following records identify the field account or photograph used to study the landform. [Shader notices](THIRD_PARTY_NOTICES.md)
 
 ### Field references for Series I and II
 
@@ -880,6 +880,13 @@ The 30 studies use David Hoskins’s hash and Stephen Hill’s matrix-based disp
 - **Photographic reference** [Ridge MOSAiC](https://commons.wikimedia.org/wiki/File:Ridge_MOSAiC.jpg)
 - **Credited creator or organization** Evgenii Salganik
 - **First commit** [3d29df4](https://github.com/gokayfem/glsl-studies/commit/3d29df4f72b86ef29ec46a361069c11494696918)
+
+#### Shader `terrain-lib-31-tidal-breach-cutaway`
+
+- **Study** [31 tidal breach cutaway](terrain/lib/31_tidal_breach_cutaway.glsl)
+- **Method or model it implements** Canonical `inletBed(p)` tidal marsh & ashlar sluice weir cutaway; subsurface strata & phreatic saturation curve; Beer–Lambert absorption and single-scattering suspended-sediment plume; Quilez box/cylinder/torus SDFs & tetrahedral normals; Stephen Hill ACES transform; David Hoskins hash
+- **Look reference** Coastal tidal marsh sluice weir and hydraulic flume geological cutaway ([NOAA salt-marsh and tidal-creek guide](https://repository.library.noaa.gov/view/noaa/42007/noaa_42007_DS1.pdf))
+- **Local helper or formula** [David Hoskins, hash](THIRD_PARTY_NOTICES.md#david-hoskins--hash-without-sine) · [Stephen Hill, ACES](THIRD_PARTY_NOTICES.md#stephen-hill--aces-fitted-transform) · [Inigo Quilez, primitives & normals](THIRD_PARTY_NOTICES.md#inigo-quilez--box-and-capped-cylinder-distance-functions)
 
 The series also used  three photographs to compare tree stands and foliage.
 

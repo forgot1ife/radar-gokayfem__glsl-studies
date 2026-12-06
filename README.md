@@ -1,6 +1,6 @@
 # GLSL Studies
 
-454 procedural graphics studies for GLSL ES 3.00 and WebGL2. The project’s GLSL source, documentation, and rendered previews are available under the [MIT License](LICENSE).
+455 procedural graphics studies for GLSL ES 3.00 and WebGL2. The project’s GLSL source, documentation, and rendered previews are available under the [MIT License](LICENSE).
 
 | Collection | Studies | Integration |
 | --- | ---: | --- |
@@ -9,7 +9,7 @@
 | [Fur](#fur-studies) | 10 | Standalone fragment shaders |
 | [Fibres](#fibre-rendering-and-relighting-studies) | 10 | Standalone fragment shaders |
 | [Leaves](#leaf-studies) | 10 | Standalone fragment shaders |
-| [Terrain](#procedural-terrain-studies) | 30 | Standalone fragment shaders |
+| [Terrain](#procedural-terrain-studies) | 31 | Standalone fragment shaders |
 | [Volumes](#volume-studies) | 40 | Participating media, transient transport and angular optics |
 | [Interfaces](#interface-studies) | 10 | Scene modules with camera and caustic passes |
 | [Mechanical parts](#mechanical-parts) | 11 | Standalone fragment shaders |
@@ -168,7 +168,7 @@ The fern uses the grass wind controls and 15-second cycle. The central stalk car
 
 ## Procedural terrain studies
 
-Thirty standalone WebGL2 fragment shaders across three series. See the [terrain guide](terrain/README.md) for controls.
+Thirty-one standalone WebGL2 fragment shaders across three series and a cutaway study. See the [terrain guide](terrain/README.md) for controls.
 
 ### Series I
 
@@ -205,6 +205,12 @@ Thirty standalone WebGL2 fragment shaders across three series. See the [terrain 
 | [![Autumn drumlin country](previews/terrain/26_autumn_drumlins.jpg)](terrain/lib/26_autumn_drumlins.glsl) | [![Autumn birch and peat upland](previews/terrain/27_birch_peat_upland.jpg)](terrain/lib/27_birch_peat_upland.glsl) |  |
 | **[Winter corniced ridge](terrain/lib/28_corniced_ridge.glsl)** | **[Winter spruce basin and frozen lake](terrain/lib/29_spruce_ice_lake.glsl)** | **[Winter sea-ice pressure ridge](terrain/lib/30_pressure_ice.glsl)** |
 | [![Winter corniced ridge](previews/terrain/28_corniced_ridge.jpg)](terrain/lib/28_corniced_ridge.glsl) | [![Winter spruce basin and frozen lake](previews/terrain/29_spruce_ice_lake.jpg)](terrain/lib/29_spruce_ice_lake.glsl) | [![Winter sea-ice pressure ridge](previews/terrain/30_pressure_ice.jpg)](terrain/lib/30_pressure_ice.glsl) |
+
+### Cutaway studies
+
+| [Tidal breach cutaway & sluice weir](terrain/lib/31_tidal_breach_cutaway.glsl) |  |  |
+| :---: | :---: | :---: |
+| [![Tidal breach cutaway and sluice weir](previews/terrain/31_tidal_breach_cutaway.jpg)](terrain/lib/31_tidal_breach_cutaway.glsl) |  |  |
 
 ## Volume studies
 
