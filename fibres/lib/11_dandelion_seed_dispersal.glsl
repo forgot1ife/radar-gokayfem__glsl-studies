@@ -40,7 +40,7 @@ precision highp int;
 //     as an oriented 3D anisotropic ellipsoid Sigma_3D = sR^2 I + (sL^2 - sR^2) TT^T,
 //     projected via frustum-clamped Jacobian J into 2D pixel covariance Sigma_2D,
 //     checked for finite positive eigenvalues (lam1, lam2 > 0), clamped to a
-//     minimum 0.55 px screen radius with area-preserving opacity compensation
+//     minimum 0.48 px screen radius with area-preserving opacity compensation
 //     sqrt((lam1*lam2)/(lam1'*lam2')), and guarded at the near plane (z > 0.08).
 //   - Integrated opacity (uRenderMode == 2): outputs linear accumulated filament
 //     opacity (1 - transmittance) across the scene for direct coverage parity.
@@ -204,24 +204,86 @@ vec3 scapeCenter(float y, vec3 headC) {
     return vec3(x, y, z);
 }
 
-float waterHeight(vec2 xz, float phase) {
-    // Organic wind-warped capillary ripples (periodic over 3.0s)
-    vec2 wp = xz + 0.18 * vec2(vnoise2(xz * 1.4 + 3.1) - 0.5, vnoise2(xz * 1.4 + 9.7) - 0.5);
-    float w1 = sin(wp.x * 5.2 + wp.y * 2.8 - TAU * phase) * 0.0026;
-    float w2 = sin(wp.x * 9.8 - wp.y * 6.4 + 2.0 * TAU * phase) * 0.0014;
-    float w3 = sin(wp.x * 16.5 + wp.y * 12.0 - 3.0 * TAU * phase) * 0.0007;
-    float micro = (vnoise2(xz * 4.5 + vec2(0.3, 0.7)) - 0.5) * 0.0018;
-    float dStem = length(xz - vec2(HEAD_POS.x - 0.055, HEAD_POS.z));
-    float ring = sin(dStem * 32.0 - 2.0 * TAU * phase) * exp(-dStem * 4.5) * 0.0018;
-    return WATER_Y + w1 + w2 + w3 + micro + ring;
+// Head Seed Phyllotaxis Helper (declared early for receptacle socket alignment)
+void getHeadSeedTransform(int idx, vec3 headC, float phase, float openAmt,
+                          out vec3 basePos, out vec3 dir, out float missing) {
+    float fi = float(idx);
+    float frac = (fi + 0.5) / float(NUM_HEAD_SEEDS);
+    // Stop above the reflexed bract collar (yLocal >= -0.22)
+    float yLocal = mix(0.95, -0.22, frac);
+    float rHoriz = sqrt(max(1.0 - yLocal * yLocal, 0.0));
+    float az = fi * GOLDEN + 0.35;
+    vec3 nDir = normalize(vec3(rHoriz * cos(az), yLocal, rHoriz * sin(az)));
+
+    missing = 0.0;
+    if (nDir.x > 0.68 && nDir.y > -0.10 && abs(nDir.z) < 0.56) {
+        missing = 1.0;
+    }
+
+    float lean = smoothstep(0.25, 0.72, nDir.x) * (0.14 + 0.24 * openAmt);
+    float sway = 0.030 * sin(TAU * phase + fi * 1.3) * (0.4 + 0.6 * max(nDir.x, 0.0));
+    dir = normalize(nDir + vec3(lean + sway, 0.03 * openAmt, 0.02 * cos(TAU * phase + fi)));
+    basePos = headC + nDir * (HEAD_R * 0.94);
 }
 
-vec3 waterNormal(vec2 xz, float phase) {
-    float eps = 0.005;
-    float hC = waterHeight(xz, phase);
-    float hX = waterHeight(xz + vec2(eps, 0.0), phase);
-    float hZ = waterHeight(xz + vec2(0.0, eps), phase);
+float waterHeight(vec2 xz, float phase, vec2 stemEntryXZ) {
+    // Organic wind-warped multi-scale capillary ripples (strictly periodic over 3.0s)
+    vec2 wp = xz + 0.16 * vec2(vnoise2(xz * 1.4 + 3.1) - 0.5, vnoise2(xz * 1.4 + 9.7) - 0.5);
+    float distCam = length(xz - vec2(0.10, 1.95));
+    float hiFade = exp(-0.18 * max(distCam - 1.2, 0.0));
+
+    float w1 = sin(wp.x * 5.2 + wp.y * 2.8 - TAU * phase) * 0.0024;
+    float w2 = sin(wp.x * 9.8 - wp.y * 6.4 + 2.0 * TAU * phase) * 0.0014;
+    float w3 = sin(wp.x * 16.5 + wp.y * 12.0 - 3.0 * TAU * phase) * 0.00075;
+    // Fine directional capillary wavelets to break glare into crisp water facets
+    float w4 = sin(wp.x * 29.0 - wp.y * 18.0 + 4.0 * TAU * phase) * 0.00042 * hiFade;
+    float w5 = sin(wp.x * 47.0 + wp.y * 34.0 - 5.0 * TAU * phase) * 0.00024 * hiFade;
+    float w6 = sin(wp.x * 68.0 - wp.y * 51.0 + 6.0 * TAU * phase) * 0.00014 * hiFade;
+    float micro = (vnoise2(xz * 7.5 + vec2(0.3, 0.7)) - 0.5) * 0.0014 * (0.45 + 0.55 * hiFade);
+
+    float dStem = length(xz - stemEntryXZ);
+    float ring = sin(dStem * 34.0 - 2.0 * TAU * phase) * exp(-dStem * 5.2) * 0.0016;
+    // True hydrophilic capillary meniscus curving up at the stem wall (r ~ 0.0145)
+    float meniscus = 0.0052 * exp(-max(dStem - 0.014, 0.0) / 0.010);
+    return WATER_Y + w1 + w2 + w3 + w4 + w5 + w6 + micro + ring + meniscus;
+}
+
+vec3 waterNormal(vec2 xz, float phase, vec2 stemEntryXZ) {
+    float distCam = length(xz - vec2(0.10, 1.95));
+    float eps = mix(0.0030, 0.012, clamp((distCam - 1.0) / 6.0, 0.0, 1.0));
+    float hC = waterHeight(xz, phase, stemEntryXZ);
+    float hX = waterHeight(xz + vec2(eps, 0.0), phase, stemEntryXZ);
+    float hZ = waterHeight(xz + vec2(0.0, eps), phase, stemEntryXZ);
     return normalize(vec3(hC - hX, eps, hC - hZ));
+}
+
+float receptaclePitField(vec3 uDir) {
+    // Fast O(1) window around the matching phyllotactic index using trig recurrence
+    float yCl = clamp(uDir.y, -0.26, 0.97);
+    float fiEst = ((0.95 - yCl) / 1.17) * float(NUM_HEAD_SEEDS) - 0.5;
+    int iCenter = int(clamp(floor(fiEst + 0.5), 0.0, float(NUM_HEAD_SEEDS - 1)));
+    const float cG = cos(GOLDEN);
+    const float sG = sin(GOLDEN);
+    int iStart = max(iCenter - 3, 0);
+    int iEnd = min(iCenter + 3, NUM_HEAD_SEEDS - 1);
+    float az0 = float(iStart) * GOLDEN + 0.35;
+    float cAz = cos(az0);
+    float sAz = sin(az0);
+    float minD2 = 10.0;
+    for (int idx = 0; idx < 7; idx++) {
+        int cur = iStart + idx;
+        if (cur > iEnd) break;
+        float frac = (float(cur) + 0.5) / float(NUM_HEAD_SEEDS);
+        float yL = mix(0.95, -0.22, frac);
+        float rH = sqrt(max(1.0 - yL * yL, 0.0));
+        vec3 nD = vec3(rH * cAz, yL, rH * sAz);
+        vec3 dv = uDir - nD;
+        minD2 = min(minD2, dot(dv, dv));
+        float nc = cAz * cG - sAz * sG;
+        float ns = sAz * cG + cAz * sG;
+        cAz = nc; sAz = ns;
+    }
+    return sqrt(minD2);
 }
 
 float headBodySDF(vec3 p, vec3 headC, out int matId, out float matAux) {
@@ -229,26 +291,36 @@ float headBodySDF(vec3 p, vec3 headC, out int matId, out float matAux) {
     float yClamp = clamp(p.y, WATER_Y - 0.14, headC.y - 0.052);
     vec3 sc = scapeCenter(yClamp, headC);
     float tStem = clamp((yClamp - (WATER_Y - 0.14)) / max(headC.y - 0.052 - (WATER_Y - 0.14), 1e-4), 0.0, 1.0);
-    float rStem = mix(0.0155, 0.0118, tStem) + 0.0055 * smoothstep(0.88, 1.0, tStem);
+    float rStem = mix(0.0155, 0.0115, tStem) + 0.0058 * smoothstep(0.88, 1.0, tStem);
     vec2 scRel = p.xz - sc.xz;
     float angStem = atan(scRel.y, scRel.x);
-    float dStem = length(p - sc) - (rStem + 0.0004 * sin(angStem * 12.0));
+    float ridge = 0.00024 * sin(angStem * 10.0 + p.y * 6.0) + 0.00014 * (vnoise3(p * 42.0) - 0.5);
+    float dStem = length(p - sc) - (rStem + ridge);
 
-    // 2. Creamy-ochre pitted receptacle dome
+    // 2. Creamy-ochre pitted receptacle dome with phyllotactic seed sockets
     vec3 qr = p - headC;
     vec3 qrS = qr / vec3(1.0, 0.86, 1.0);
     float dRec = (length(qrS) - HEAD_R) * 0.86;
-    float phi = atan(qr.z, qr.x);
-    float cosT = clamp(qr.y / max(length(qr), 1e-4), -1.0, 1.0);
-    float pitPattern = sin(phi * 13.0 + cosT * 21.0) * sin(cosT * 26.0 - phi * 8.0);
-    dRec += 0.0008 * pitPattern * smoothstep(-0.30, 0.8, cosT);
+    float pitAux = 0.0;
+    if (abs(dRec) < 0.014) {
+        vec3 uDir = normalize(qr + vec3(1e-6));
+        float dPit = receptaclePitField(uDir);
+        float maskTop = smoothstep(-0.34, -0.10, uDir.y);
+        // Shallow socket rim + central attachment peg
+        float rim = 0.0009 * smoothstep(0.24, 0.16, dPit) * smoothstep(0.09, 0.16, dPit);
+        float cup = -0.0016 * smoothstep(0.16, 0.05, dPit);
+        float peg = 0.0012 * smoothstep(0.055, 0.012, dPit);
+        dRec -= (rim + cup + peg) * maskTop;
+        pitAux = clamp(1.0 - dPit / 0.22, 0.0, 1.0) * maskTop;
+    }
 
     float dHead = smin(dStem, dRec, 0.015);
 
-    // 3. Polar-folded 12 reflexed involucre bracts (O(1) evaluation!)
+    // 3. Polar-folded 12 lanceolate reflexed involucre bracts (two staggered whorls)
     float dBracts = 1e4;
+    float bractAux = 0.0;
     vec3 qbRoot = p - (headC - vec3(0.0, 0.048, 0.0));
-    if (dot(qbRoot, qbRoot) < 0.14 * 0.14) {
+    if (dot(qbRoot, qbRoot) < 0.15 * 0.15) {
         float ang = atan(qbRoot.z, qbRoot.x);
         const float SEC = TAU / 12.0;
         float secIdx = floor((ang + 0.5 * SEC) / SEC);
@@ -258,26 +330,33 @@ float headBodySDF(vec3 p, vec3 headC, out int matId, out float matAux) {
         float rz = rXZ * sin(locAng);
         float ry = qbRoot.y;
 
-        float jitter = 0.008 * (hash11(secIdx * 5.7 + 1.3) - 0.5);
-        float u = clamp(-ry / 0.096, 0.0, 1.0);
-        // Flare outward from receptacle base, then curl down past stem
-        float targetR = 0.018 + 0.052 * sin(u * 1.48) + jitter * u;
-        float halfW = mix(0.012, 0.0020, u * u);
-        float thick = mix(0.0042, 0.0015, u);
-        float dx = abs(rx - targetR) - thick;
-        float dz = abs(rz) - halfW;
-        float dy = max(ry + 0.004, -0.096 - ry);
-        dBracts = (max(max(dx, dz), dy) - 0.0012) * 0.65;
+        float isOuter = mod(abs(secIdx), 2.0);
+        float bractLen = mix(0.090, 0.108, isOuter) + 0.008 * (hash11(secIdx * 3.1 + 0.7) - 0.5);
+        float jitter = 0.006 * (hash11(secIdx * 5.7 + 1.3) - 0.5);
+        float u = clamp(-ry / bractLen, 0.0, 1.0);
+        // Reflexed curl outward, slight midrib keel, and pointed lanceolate taper
+        float targetR = 0.017 + 0.004 * isOuter + 0.046 * sin(u * 1.38) + 0.012 * u * u + jitter * u;
+        float halfW = 0.0135 * pow(max(1.0 - u * 0.94, 1e-4), 0.72);
+        float thick = mix(0.0040, 0.0010, u);
+        // Elliptical cross-section with central keel ridge
+        float keel = 0.0010 * exp(-abs(rz) / max(halfW * 0.28, 0.001));
+        float qx = (rx - targetR + keel * 0.4) / max(thick + keel, 1e-4);
+        float qz = rz / max(halfW, 1e-4);
+        float dSec = (length(vec2(qx, qz)) - 1.0) * min(thick, halfW);
+        float dy = max(ry - 0.002, -bractLen - ry);
+        dBracts = max(dSec, dy) * 0.62;
+        float edgeFrac = clamp(abs(rz) / max(halfW, 1e-4), 0.0, 1.0);
+        bractAux = clamp(u * 0.75 + edgeFrac * 0.30, 0.0, 1.0);
     }
 
     matAux = tStem;
     if (dBracts < dHead) {
         matId = 2;
-        matAux = clamp(-(p.y - (headC.y - 0.048)) / 0.096, 0.0, 1.0);
+        matAux = bractAux;
         return dBracts;
     } else if (dRec < dStem + 0.008) {
         matId = 1;
-        matAux = pitPattern;
+        matAux = pitAux;
         return dHead;
     } else {
         matId = 0;
@@ -368,8 +447,8 @@ vec3 evalPappusFilament(vec3 crown, vec3 axis, int id, int totalFil, float s,
     vec3 radial = cos(az) * b1 + sin(az) * b2;
     vec3 dir = normalize(radial * sin(polar) + axis * cos(polar));
 
-    vec3 p0 = crown + radial * (0.0020 + 0.0014 * tier);
-    vec3 p1 = p0 + normalize(mix(axis, dir, 0.65)) * (len * 0.52);
+    vec3 p0 = crown + radial * (0.0018 + 0.0012 * tier);
+    vec3 p1 = p0 + normalize(mix(axis, dir, 0.54)) * (len * 0.48);
 
     float flutter = 0.005 * sin(TAU * phase * 2.0 + fid * 0.7 + seed * 3.0);
     vec3 p2 = p0 + dir * len
@@ -381,8 +460,14 @@ vec3 evalPappusFilament(vec3 crown, vec3 axis, int id, int totalFil, float s,
     vec3 dpos = 2.0 * om * (p1 - p0) + 2.0 * s * (p2 - p1);
     tangent = normalize(dpos + vec3(1e-6));
 
-    rad = baseRad * mix(1.0, 0.24, pow(max(s, 0.0), 0.72));
+    // Fine botanical taper down to delicate gossamer tip
+    rad = baseRad * mix(1.0, 0.12, pow(max(s, 0.0), 0.78));
     return pos;
+}
+
+float filamentTipFade(float s) {
+    // Solid botanical attachment at s=0, silky gossamer fade toward s=1
+    return 1.0 - 0.78 * smoothstep(0.60, 1.0, s);
 }
 
 // -----------------------------------------------------------------------------
@@ -402,17 +487,17 @@ vec3 raySegClosest(vec3 ro, vec3 rd, vec3 a, vec3 b) {
     return vec3(length((ro + rd * t) - (a + ab * u)), t, u);
 }
 
-float exactStrandCoverage(float dist, float r, float pxWorld) {
-    float halfW = max(r, 0.55 * pxWorld);
-    float edge = smoothstep(halfW + 0.62 * pxWorld, halfW - 0.62 * pxWorld, dist);
+float exactStrandCoverage(float dist, float r, float pxWorld, float tipFade) {
+    float halfW = max(r, 0.50 * pxWorld);
+    float edge = smoothstep(halfW + 0.72 * pxWorld, halfW - 0.62 * pxWorld, dist);
     float thin = clamp((2.0 * r) / max(pxWorld, 1e-5), 0.0, 1.0);
-    return edge * pow(max(thin, 1e-6), 0.85);
+    return edge * pow(max(thin, 1e-6), 0.88) * tipFade;
 }
 
 // -----------------------------------------------------------------------------
 // Project 10: Projected 2D Anisotropic Gaussian Splat with Moroz-Style Guards
 // -----------------------------------------------------------------------------
-bool evalGaussianFootprint(vec3 p0, vec3 p1, float rMid, float sigmaLFactor,
+bool evalGaussianFootprint(vec3 p0, vec3 p1, float rMid, float sigmaLFactor, float tipFade,
                            vec3 ro, vec3 rt, vec3 up, vec3 fw,
                            float fPix, vec2 pxFrag, vec2 res,
                            out float outAlpha, out float outDepthZ,
@@ -449,19 +534,19 @@ bool evalGaussianFootprint(vec3 p0, vec3 p1, float rMid, float sigmaLFactor,
     float zc = pCam.z;
     if (zc <= NEAR_Z) return false;
 
-    float nearFade = smoothstep(NEAR_Z, NEAR_Z + 0.05, zc);
+    float nearFade = smoothstep(NEAR_Z, NEAR_Z + 0.055, zc);
 
     float sigmaL = sigmaLFactor * segLen;
-    float sigmaR = max(0.814 * rMid, 1e-5);
+    float sigmaR = max(0.73 * rMid, 1e-5);
 
-    float maxExtentPx = 3.8 * fPix * max(sigmaL, sigmaR) / zc + 3.5;
+    float maxExtentPx = 3.2 * fPix * max(sigmaL, sigmaR) / zc + 3.0;
     vec2 pxCenter = fPix * pCam.xy / zc;
     vec2 q = pxFrag - pxCenter;
     if (abs(q.x) > maxExtentPx || abs(q.y) > maxExtentPx) return false;
 
     // Frustum-clamped perspective Jacobian (prevents peripheral giant-quad blowup)
-    float limX = 1.35 * (0.5 * res.x / fPix);
-    float limY = 1.35 * (0.5 * res.y / fPix);
+    float limX = 1.25 * (0.5 * res.x / fPix);
+    float limY = 1.25 * (0.5 * res.y / fPix);
     float tx = clamp(pCam.x / zc, -limX, limX) * zc;
     float ty = clamp(pCam.y / zc, -limY, limY) * zc;
 
@@ -493,8 +578,8 @@ bool evalGaussianFootprint(vec3 p0, vec3 p1, float rMid, float sigmaLFactor,
         return false;
     }
 
-    const float MIN_VAR = 0.52 * 0.52;
-    float maxVar = 0.25 * dot(res, res);
+    const float MIN_VAR = 0.48 * 0.48;
+    float maxVar = (0.16 * res.y) * (0.16 * res.y);
     float lam1C = clamp(lam1, MIN_VAR, maxVar);
     float lam2C = clamp(lam2, MIN_VAR, maxVar);
 
@@ -511,14 +596,14 @@ bool evalGaussianFootprint(vec3 p0, vec3 p1, float rMid, float sigmaLFactor,
     float u1 = dot(q, v1);
     float u2 = dot(q, v2);
     float m2 = (u1 * u1) / lam1C + (u2 * u2) / lam2C;
-    if (m2 > 13.5) return false;
+    if (m2 > 9.5) return false;
 
     float gauss = exp(-0.5 * m2);
-    outAlpha = clamp(0.96 * gauss * comp * nearFade, 0.0, 0.98);
+    outAlpha = clamp(0.96 * gauss * comp * nearFade * tipFade, 0.0, 0.98);
     outDepthZ = zc;
     outM2 = m2;
     outAniso = sqrt(lam1C / max(lam2C, 1e-6));
-    return (outAlpha > 0.002);
+    return (outAlpha > 0.008);
 }
 
 // -----------------------------------------------------------------------------
@@ -561,7 +646,7 @@ float gaussLobe(float x, float b) {
     return exp(-0.5 * (x * x) / (b * b)) / (b * 2.5066283);
 }
 
-vec3 shadeFilament(vec3 T, vec3 V, vec3 L, vec3 lCol, float sh, float seedTint) {
+vec3 shadeFilament(vec3 T, vec3 V, vec3 L, vec3 lCol, float sh, float seedTint, float lumenWarmth) {
     float sI = clamp(dot(L, T), -1.0, 1.0);
     float sR = clamp(dot(V, T), -1.0, 1.0);
     float tI = asin(sI);
@@ -581,33 +666,49 @@ vec3 shadeFilament(vec3 T, vec3 V, vec3 L, vec3 lCol, float sh, float seedTint) 
     float om = 1.0 - cd * chalf;
     float om2 = om * om;
     float F = 0.045 + 0.955 * om2 * om2 * om;
-    float beta = 0.14;
-    vec3 tint = mix(vec3(0.95, 0.92, 0.86), vec3(0.99, 0.97, 0.93), seedTint);
+    float beta = 0.16;
+    vec3 tint = mix(vec3(0.93, 0.89, 0.82), vec3(0.99, 0.96, 0.90), seedTint);
+    vec3 ttTint = mix(tint, vec3(1.00, 0.94, 0.80), lumenWarmth);
 
-    vec3 R = vec3(F * 0.20 * chalf * gaussLobe(th, beta)) * norm;
+    vec3 R = vec3(F * 0.18 * chalf * gaussLobe(th, beta)) * norm;
     float shalf2 = shalf * shalf;
     float shalf4 = shalf2 * shalf2;
     float shalf12 = shalf4 * shalf4 * shalf4;
-    float nTT = exp(-6.0 * chalf * chalf) * 0.42 + shalf12 * 1.05;
-    vec3 TT = (1.0 - F) * (1.0 - F) * tint * 0.36 * nTT * gaussLobe(th, 0.72 * beta + 0.03) * norm;
-    vec3 TRT = (1.0 - F) * (1.0 - F) * tint * tint * 0.09 * (0.4 + 0.6 * chalf) * gaussLobe(th, 1.8 * beta) * norm;
-    vec3 diff = tint * 0.10 * cI * (0.50 + 0.50 * sh);
+    float nTT = exp(-5.5 * chalf * chalf) * 0.38 + shalf12 * 0.95;
+    vec3 TT = (1.0 - F) * (1.0 - F) * ttTint * 0.30 * nTT * gaussLobe(th, 0.78 * beta + 0.03) * norm;
+    vec3 TRT = (1.0 - F) * (1.0 - F) * tint * tint * 0.075 * (0.4 + 0.6 * chalf) * gaussLobe(th, 1.8 * beta) * norm;
+    vec3 diff = tint * 0.085 * cI * (0.40 + 0.60 * sh);
 
-    return ((R + TRT) * sh + TT * mix(0.22, 1.0, sh) + diff) * lCol;
+    return ((R + TRT) * sh + TT * mix(0.18, 1.0, sh) + diff) * lCol;
 }
 
 float shadeFilamentGray(vec3 T, vec3 V, vec3 L, float lLum, float sh) {
-    vec3 c = shadeFilament(T, V, L, vec3(lLum), sh, 0.5);
+    vec3 c = shadeFilament(T, V, L, vec3(lLum), sh, 0.5, 0.0);
     return dot(c, vec3(0.299, 0.587, 0.114));
 }
 
-// Fast analytic spherical receptacle shadow for filaments
+// Analytic spherical receptacle + porous pappus canopy self-shadowing
 float headSphereShadow(vec3 p, vec3 L, vec3 headC) {
     vec3 oc = p - headC;
     float b = dot(oc, L);
-    if (b >= 0.0) return 1.0;
-    float dPerp = length(oc - L * b);
-    return smoothstep(HEAD_R * 0.8, HEAD_R * 1.45, dPerp) * 0.85 + 0.15;
+    float dCore = 1.0;
+    if (b < 0.0) {
+        float dPerp = length(oc - L * b);
+        dCore = smoothstep(HEAD_R * 0.82, HEAD_R * 1.50, dPerp) * 0.88 + 0.12;
+    }
+    // Soft hollow-canopy transmittance through neighboring pappus florets
+    const float R_CANOPY = 0.285;
+    float r2 = dot(oc, oc);
+    float disc = b * b - (r2 - R_CANOPY * R_CANOPY);
+    float canopyAtten = 1.0;
+    if (disc > 0.0) {
+        float tExit = -b + sqrt(disc);
+        if (tExit > 0.0) {
+            float chord = min(tExit, 2.0 * R_CANOPY);
+            canopyAtten = exp(-1.15 * chord);
+        }
+    }
+    return dCore * mix(0.36, 1.0, canopyAtten);
 }
 
 float headSoftShadow(vec3 p, vec3 L, vec3 headC) {
@@ -661,13 +762,17 @@ float shadeSolidGray(vec3 p, vec3 N, vec3 V, float alb, float rough, LightRig ri
 
 vec3 evalSky(vec3 rd, LightRig rig, int lightMode) {
     vec3 zenith  = vec3(0.015, 0.023, 0.040);
-    vec3 horizon = vec3(0.032, 0.046, 0.074);
+    vec3 horizon = vec3(0.036, 0.052, 0.082);
     if (lightMode == 3) {
-        horizon = vec3(0.068, 0.060, 0.075);
+        horizon = vec3(0.072, 0.062, 0.076);
     } else if (lightMode == 2) {
-        horizon = vec3(0.048, 0.044, 0.060);
+        horizon = vec3(0.052, 0.046, 0.064);
     }
     vec3 col = mix(horizon, zenith, pow(max(clamp(rd.y + 0.10, 0.0, 1.0), 1e-6), 0.65));
+
+    // Subtle twilight atmospheric horizon band
+    float mist = exp(-abs(rd.y - 0.01) * 14.0) * 0.012;
+    col += mix(vec3(0.55, 0.65, 0.85), vec3(0.85, 0.68, 0.48), float(lightMode >= 2)) * mist;
 
     vec3 sunDir = (lightMode == 3) ? rig.keyDir : rig.rimDir;
     float sunCos = max(dot(rd, sunDir), 0.0);
@@ -676,30 +781,6 @@ vec3 evalSky(vec3 rd, LightRig rig, int lightMode) {
     vec3 glowTint = (lightMode == 2 || lightMode == 3) ? vec3(0.95, 0.72, 0.44) : vec3(0.60, 0.68, 0.86);
     col += glowTint * glow * smoothstep(-0.08, 0.35, rd.y);
     return max(col, vec3(0.014, 0.020, 0.034));
-}
-
-// -----------------------------------------------------------------------------
-// Head Seed Phyllotaxis Helper
-// -----------------------------------------------------------------------------
-void getHeadSeedTransform(int idx, vec3 headC, float phase, float openAmt,
-                          out vec3 basePos, out vec3 dir, out float missing) {
-    float fi = float(idx);
-    float frac = (fi + 0.5) / float(NUM_HEAD_SEEDS);
-    // Stop above the reflexed bract collar (yLocal >= -0.22)
-    float yLocal = mix(0.95, -0.22, frac);
-    float rHoriz = sqrt(max(1.0 - yLocal * yLocal, 0.0));
-    float az = fi * GOLDEN + 0.35;
-    vec3 nDir = normalize(vec3(rHoriz * cos(az), yLocal, rHoriz * sin(az)));
-
-    missing = 0.0;
-    if (nDir.x > 0.68 && nDir.y > -0.10 && abs(nDir.z) < 0.56) {
-        missing = 1.0;
-    }
-
-    float lean = smoothstep(0.25, 0.72, nDir.x) * (0.14 + 0.24 * openAmt);
-    float sway = 0.030 * sin(TAU * phase + fi * 1.3) * (0.4 + 0.6 * max(nDir.x, 0.0));
-    dir = normalize(nDir + vec3(lean + sway, 0.03 * openAmt, 0.02 * cos(TAU * phase + fi)));
-    basePos = headC + nDir * (HEAD_R * 0.94);
 }
 
 // -----------------------------------------------------------------------------
@@ -786,16 +867,17 @@ vec4 evaluateSample(vec2 fragCoord, float phase) {
     float pxScale = (2.0 * tan(0.5 * fovRad)) / max(uResolution.y, 1.0);
 
     vec3 headC = getHeadCenter(phase, uOpen);
+    vec2 stemEntryXZ = scapeCenter(WATER_Y, headC).xz;
     LightRig rig = getLightRig(uLightMode);
     bool isGray = (uLightMode == 1);
 
-    // 1. Dark Rippled Pond Water Plane
+    // 1. Dark Rippled Pond Water Plane (with exact stem-entry meniscus)
     float tWater = 1e5;
     if (rd.y < -0.002) {
         float tPlane = (WATER_Y - ro.y) / rd.y;
         if (tPlane > NEAR_Z && tPlane < 24.0) {
             vec3 pw = ro + rd * tPlane;
-            float h = waterHeight(pw.xz, phase);
+            float h = waterHeight(pw.xz, phase, stemEntryXZ);
             tPlane = (h - ro.y) / rd.y;
             if (tPlane > NEAR_Z && tPlane < 24.0) {
                 tWater = tPlane;
@@ -869,6 +951,7 @@ vec4 evaluateSample(vec2 fragCoord, float phase) {
         if (dVis < 0.01) continue;
 
         vec3 dAcheneEnd = dBase + dAxis * 0.068;
+        vec3 dCrownPos = dAcheneEnd + dAxis * 0.155;
         vec3 midD = 0.5 * (dBase + dAcheneEnd);
         vec3 oc = ro - midD;
         float b = dot(oc, rd);
@@ -882,19 +965,37 @@ vec4 evaluateSample(vec2 fragCoord, float phase) {
                 solidAz = atan(nA.z, nA.x);
             }
         }
+        // Small discoid pappus-collar receptacle at the apex of the drifting seed beak
+        vec3 collarBase = dCrownPos - dAxis * 0.0035;
+        vec3 collarTop  = dCrownPos + dAxis * 0.0010;
+        vec3 ocC = ro - dCrownPos;
+        float bC = dot(ocC, rd);
+        if (bC * bC - (dot(ocC, ocC) - 0.009 * 0.009) >= 0.0) {
+            float tC, uC; vec3 nC;
+            if (rayTaperedSeg(ro, rd, collarBase, collarTop, 0.0012, 0.0023, tC, uC, nC) && tC < tSolid) {
+                float zC = tC * max(dot(rd, fw), 0.05);
+                if (zC > NEAR_Z + 0.035) {
+                    tSolid = tC;
+                    solidN = nC;
+                    solidType = 12;
+                    solidAux = uC;
+                    solidAz = atan(nC.z, nC.x);
+                }
+            }
+        }
     }
 
     // 4. Shade Solid / Dark Water / Twilight Sky
     vec3 baseCol = vec3(0.0);
     if (solidType == 0) {
         if (isGray) {
-            baseCol = vec3(mix(0.20, 0.13, clamp(rd.y * 0.6 + 0.4, 0.0, 1.0)));
+            baseCol = vec3(mix(0.11, 0.075, clamp(rd.y * 0.6 + 0.4, 0.0, 1.0)));
         } else {
             baseCol = evalSky(rd, rig, uLightMode);
         }
     } else if (solidType == 10) {
         vec3 pw = ro + rd * tSolid;
-        vec3 Nw = waterNormal(pw.xz, phase);
+        vec3 Nw = waterNormal(pw.xz, phase, stemEntryXZ);
         vec3 V = -rd;
         float nv = max(dot(Nw, V), 0.02);
         float om = 1.0 - nv;
@@ -902,15 +1003,15 @@ vec4 evaluateSample(vec2 fragCoord, float phase) {
         float fres = 0.03 + 0.97 * om2 * om2 * om;
 
         vec3 rRd = reflect(rd, Nw);
-        rRd.y = max(rRd.y, 0.015);
+        rRd.y = max(rRd.y, 0.012);
 
-        // Wave-broken Fresnel shimmer from dandelion head & drifting seed on dark water
-        float waveFacet = smoothstep(0.008, 0.045, abs(Nw.x) * 0.8 + abs(Nw.z) * 1.3);
+        // Wave-broken Fresnel shimmer from dandelion head, stem, & drifting seed on dark water
+        float waveFacet = smoothstep(0.006, 0.042, abs(Nw.x) * 0.8 + abs(Nw.z) * 1.3);
         float refHeadGlow = 0.0;
         {
             vec3 toH = normalize(headC - pw);
             float angDist = length(rRd - toH) * length(headC - pw);
-            refHeadGlow = smoothstep(0.22, 0.09, angDist) * 0.09 * step(0.0, dot(rRd, toH));
+            refHeadGlow = smoothstep(0.22, 0.09, angDist) * 0.085 * step(0.0, dot(rRd, toH));
             refHeadGlow *= mix(0.25, 1.0, smoothstep(0.03, 0.08, angDist)) * (0.35 + 0.65 * waveFacet);
         }
         float refDriftGlow = 0.0;
@@ -921,26 +1022,39 @@ vec4 evaluateSample(vec2 fragCoord, float phase) {
             vec3 toD = normalize(dCrown - pw);
             float angDist = length(rRd - toD) * length(dCrown - pw);
             float fadeDist = exp(-0.45 * dot(pw.xz - dCrown.xz, pw.xz - dCrown.xz));
-            refDriftGlow = smoothstep(0.09, 0.015, angDist) * 0.08 * dVis * waveFacet * fadeDist;
+            refDriftGlow = smoothstep(0.09, 0.015, angDist) * 0.075 * dVis * waveFacet * fadeDist;
+        }
+        float refStemMask = 0.0;
+        {
+            vec2 relS = pw.xz - stemEntryXZ;
+            if (dot(relS, relS) < 0.30 * 0.30) {
+                vec3 sBot = vec3(stemEntryXZ.x, WATER_Y, stemEntryXZ.y);
+                vec3 sTop = scapeCenter(headC.y - 0.058, headC);
+                vec3 sr = raySegClosest(pw, rRd, sBot, sTop);
+                float tFade = exp(-sr.y * 1.6);
+                refStemMask = smoothstep(0.022, 0.010, sr.x) * tFade * 0.55;
+            }
         }
 
-        // Subtle stem-entry water AO so scape roots cleanly in the pond surface
-        float dStemW = length(pw.xz - vec2(HEAD_POS.x - 0.055, HEAD_POS.z));
-        float stemAO = mix(0.45, 1.0, smoothstep(0.014, 0.065, dStemW));
+        // Tight capillary meniscus contact collar (centered accurately at stemEntryXZ)
+        float dStemW = length(pw.xz - stemEntryXZ);
+        float stemContact = mix(0.68, 1.0, smoothstep(0.014, 0.028, dStemW));
+        float meniscusSheen = exp(-max(dStemW - 0.015, 0.0) / 0.008) * 0.06;
 
         if (isGray) {
-            float skyG = mix(0.18, 0.12, clamp(rRd.y * 0.6 + 0.4, 0.0, 1.0));
-            float deepG = 0.060;
-            float specG = pow(max(dot(Nw, normalize(rig.keyDir + V)), 0.0), 320.0) * 0.22;
-            float lum = mix(deepG, skyG, fres) * stemAO + specG + (refHeadGlow + refDriftGlow) * 0.35;
+            float skyG = mix(0.105, 0.070, clamp(rRd.y * 0.6 + 0.4, 0.0, 1.0));
+            float deepG = 0.036;
+            float specG = pow(max(dot(Nw, normalize(rig.keyDir + V)), 0.0), 480.0) * 0.18;
+            float lum = mix(deepG, skyG, fres) * stemContact + specG + meniscusSheen + (refHeadGlow + refDriftGlow + refStemMask * 0.4) * 0.28;
             baseCol = vec3(lum);
         } else {
             vec3 reflSky = evalSky(rRd, rig, uLightMode);
-            vec3 reflObj = vec3(0.75, 0.72, 0.66) * (refHeadGlow + refDriftGlow);
+            vec3 reflObj = vec3(0.75, 0.72, 0.66) * (refHeadGlow + refDriftGlow)
+                         + vec3(0.16, 0.21, 0.09) * refStemMask;
             vec3 deepWater = vec3(0.007, 0.013, 0.022);
             vec3 specCol = vec3(0.0);
-            float specGain = (uLightMode == 0) ? 0.08 : 0.28;
-            float specExp = (uLightMode == 0) ? 680.0 : 320.0;
+            float specGain = (uLightMode == 0) ? 0.07 : 0.12;
+            float specExp = (uLightMode == 0) ? 720.0 : 620.0;
             int maxSpecLights = (uLightMode == 0) ? 2 : 3;
             for (int i = 0; i < 3; i++) {
                 if (i >= maxSpecLights) break;
@@ -950,9 +1064,10 @@ vec4 evaluateSample(vec2 fragCoord, float phase) {
                 float sp = pow(max(dot(Nw, H), 0.0), specExp) * specGain;
                 specCol += lc * sp;
             }
-            float distFade = 1.0 - exp(-0.010 * pw.z * pw.z);
-            baseCol = mix(deepWater, reflSky + reflObj, clamp(fres * 0.85 + 0.04, 0.0, 0.85)) * stemAO + specCol;
-            baseCol = mix(baseCol, evalSky(vec3(rd.x, 0.02, rd.z), rig, uLightMode), distFade * 0.55);
+            float distFade = 1.0 - exp(-0.018 * pw.z * pw.z);
+            baseCol = mix(deepWater, reflSky + reflObj, clamp(fres * 0.85 + 0.04, 0.0, 0.85)) * stemContact
+                    + specCol + reflSky * meniscusSheen;
+            baseCol = mix(baseCol, evalSky(vec3(rd.x, 0.02, rd.z), rig, uLightMode), distFade * 0.65);
         }
     } else {
         vec3 pHit = ro + rd * tSolid;
@@ -963,8 +1078,8 @@ vec4 evaluateSample(vec2 fragCoord, float phase) {
         if (isGray) {
             float alb = 0.40;
             if (solidType == 1) alb = 0.32;
-            else if (solidType == 2) alb = 0.56;
-            else if (solidType == 3) alb = 0.26;
+            else if (solidType == 2) alb = 0.54;
+            else if (solidType == 3) alb = 0.27;
             else if (solidType == 11) alb = 0.30;
             else if (solidType == 12) alb = 0.50;
             float rgh = (solidType == 2) ? 0.68 : 0.48;
@@ -974,22 +1089,32 @@ vec4 evaluateSample(vec2 fragCoord, float phase) {
             float rgh = 0.54;
             float trn = 0.22;
             if (solidType == 1) {
-                float gn = vnoise3(pHit * 30.0);
-                alb = mix(vec3(0.11, 0.16, 0.07), vec3(0.19, 0.18, 0.10), solidAux * 0.65 + gn * 0.25);
+                float gn = vnoise3(pHit * 36.0);
+                float neckWarm = smoothstep(0.82, 1.0, solidAux);
+                alb = mix(vec3(0.10, 0.15, 0.06), vec3(0.19, 0.18, 0.10), solidAux * 0.55 + gn * 0.25);
+                alb = mix(alb, vec3(0.24, 0.15, 0.11), neckWarm * 0.38);
+                rgh = 0.50; trn = 0.26;
             } else if (solidType == 2) {
-                alb = mix(vec3(0.32, 0.26, 0.15), vec3(0.46, 0.39, 0.24), clamp(solidAux * 0.5 + 0.5, 0.0, 1.0));
-                rgh = 0.70; trn = 0.10;
+                // Socket center warm-ochre tan, raised socket rim creamy-ivory
+                float micro = vnoise3(pHit * 85.0);
+                alb = mix(vec3(0.45, 0.39, 0.24), vec3(0.27, 0.21, 0.12), clamp(solidAux, 0.0, 1.0));
+                alb *= 0.92 + 0.16 * micro;
+                rgh = 0.72; trn = 0.08;
             } else if (solidType == 3) {
-                alb = mix(vec3(0.10, 0.14, 0.06), vec3(0.18, 0.13, 0.06), solidAux);
-                rgh = 0.52; trn = 0.28;
+                // Lanceolate involucre bracts: fresh olive base, papery dry bronze margin/tip
+                float vein = vnoise3(vec3(pHit.x * 55.0, pHit.y * 12.0, pHit.z * 55.0));
+                vec3 baseGreen = mix(vec3(0.09, 0.14, 0.05), vec3(0.14, 0.18, 0.07), vein);
+                vec3 dryTip = vec3(0.27, 0.20, 0.10);
+                alb = mix(baseGreen, dryTip, smoothstep(0.35, 0.95, solidAux));
+                rgh = mix(0.48, 0.72, solidAux); trn = 0.28 * (1.0 - 0.5 * solidAux);
             } else if (solidType == 11) {
                 // Longitudinal ribs along achene length
                 float rib = sin(solidAz * 9.0 + vnoise3(pHit * 50.0) * 1.2);
                 alb = mix(vec3(0.13, 0.08, 0.04), vec3(0.24, 0.15, 0.07), 0.5 + 0.5 * rib);
                 rgh = 0.52; trn = 0.14;
             } else if (solidType == 12) {
-                alb = vec3(0.34, 0.29, 0.20);
-                rgh = 0.48; trn = 0.28;
+                alb = vec3(0.36, 0.31, 0.21);
+                rgh = 0.52; trn = 0.24;
             }
             baseCol = shadeSolidPBR(pHit, solidN, V, alb, rgh, trn, rig, shKey);
         }
@@ -1027,7 +1152,7 @@ vec4 evaluateSample(vec2 fragCoord, float phase) {
                 vec3 resB = raySegClosest(ro, rd, acheneEnd, crown);
                 float zB = resB.y * cosRay;
                 if (zB > NEAR_Z && zB < zSolid) {
-                    float covB = exactStrandCoverage(resB.x, 0.0014, resB.y * pxScale);
+                    float covB = exactStrandCoverage(resB.x, mix(0.0014, 0.0009, resB.z), resB.y * pxScale, 1.0);
                     if (covB > 0.003) {
                         vec3 bCol = isGray ? vec3(0.45) : vec3(0.36, 0.30, 0.20) * (0.45 + 0.55 * headSphereShadow(ro + rd * resB.y, rig.keyDir, headC));
                         insertDepthHit(tArr, aArr, cArr, hitCount, zB, covB, bCol);
@@ -1046,7 +1171,7 @@ vec4 evaluateSample(vec2 fragCoord, float phase) {
         for (int f = 0; f < HEAD_FIL_COUNT; f++) {
             vec3 tPrev; float rPrev;
             vec3 pPrev = evalPappusFilament(crown, sDir, f, HEAD_FIL_COUNT, 0.0,
-                                            0.112, 1.05 + 0.10 * uOpen, phase, seedId, tPrev, rPrev, 0.00145);
+                                            0.112, 1.05 + 0.10 * uOpen, phase, seedId, tPrev, rPrev, 0.00125);
 
             float bestAlpha = 0.0;
             float bestT = 1e5;
@@ -1055,24 +1180,26 @@ vec4 evaluateSample(vec2 fragCoord, float phase) {
             float bestM2 = 1e5;
             float bestAniso = 1.0;
 
-            const int H_SEGS = 3;
+            const int H_SEGS = 4;
             for (int seg = 1; seg <= H_SEGS; seg++) {
+                float s0 = float(seg - 1) / float(H_SEGS);
                 float s1 = float(seg) / float(H_SEGS);
                 vec3 tCur; float rCur;
                 vec3 pCur = evalPappusFilament(crown, sDir, f, HEAD_FIL_COUNT, s1,
-                                               0.112, 1.05 + 0.10 * uOpen, phase, seedId, tCur, rCur, 0.00145);
+                                               0.112, 1.05 + 0.10 * uOpen, phase, seedId, tCur, rCur, 0.00125);
 
                 if (useGauss) {
                     float aG, zG, m2G, anG;
                     float rMid = 0.5 * (rPrev + rCur);
-                    float sLF = (seg == 1) ? 0.48 : 0.58;
-                    if (evalGaussianFootprint(pPrev, pCur, rMid, sLF, ro, rt, up, fw, fPix, pxFrag, uResolution,
+                    float sLF = (seg == 1) ? 0.42 : 0.56;
+                    float tf = filamentTipFade(0.5 * (s0 + s1));
+                    if (evalGaussianFootprint(pPrev, pCur, rMid, sLF, tf, ro, rt, up, fw, fPix, pxFrag, uResolution,
                                               aG, zG, m2G, anG)) {
                         if (zG < zSolid && aG > bestAlpha) {
                             bestAlpha = aG;
                             bestT = zG;
                             bestPos = 0.5 * (pPrev + pCur);
-                            bestTan = normalize(pCur - pPrev + vec3(1e-6));
+                            bestTan = normalize(mix(tPrev, tCur, 0.5));
                             bestM2 = m2G;
                             bestAniso = anG;
                         }
@@ -1082,7 +1209,8 @@ vec4 evaluateSample(vec2 fragCoord, float phase) {
                     float zR = res.y * cosRay;
                     if (zR > NEAR_Z && zR < zSolid) {
                         float rMid = mix(rPrev, rCur, res.z);
-                        float cov = exactStrandCoverage(res.x, rMid, res.y * pxScale);
+                        float tf = filamentTipFade(mix(s0, s1, res.z));
+                        float cov = exactStrandCoverage(res.x, rMid, res.y * pxScale, tf);
                         if (cov > bestAlpha) {
                             bestAlpha = cov;
                             bestT = zR;
@@ -1096,6 +1224,8 @@ vec4 evaluateSample(vec2 fragCoord, float phase) {
 
             if (bestAlpha > 0.003) {
                 vec3 fCol;
+                float filTone = hash11(seedId * 3.7 + float(f) * 1.9);
+                float lumenWarm = (uLightMode == 3) ? 0.85 : 0.35;
                 if (uRenderMode == 3) {
                     float ring = smoothstep(0.18, 0.0, abs(bestM2 - 1.0)) + 0.6 * smoothstep(0.24, 0.0, abs(bestM2 - 4.0));
                     vec3 anisoCol = mix(vec3(0.25, 0.65, 1.0), vec3(1.0, 0.55, 0.18), clamp((bestAniso - 1.0) / 8.0, 0.0, 1.0));
@@ -1110,9 +1240,9 @@ vec4 evaluateSample(vec2 fragCoord, float phase) {
                 } else {
                     float shK = headSphereShadow(bestPos, rig.keyDir, headC);
                     float shR = headSphereShadow(bestPos, rig.rimDir, headC);
-                    fCol = shadeFilament(bestTan, V, rig.keyDir,  rig.keyCol,  shK, 0.4)
-                         + shadeFilament(bestTan, V, rig.fillDir, rig.fillCol, 0.85, 0.4)
-                         + shadeFilament(bestTan, V, rig.rimDir,  rig.rimCol,  shR, 0.4);
+                    fCol = shadeFilament(bestTan, V, rig.keyDir,  rig.keyCol,  shK, filTone * 0.7, lumenWarm)
+                         + shadeFilament(bestTan, V, rig.fillDir, rig.fillCol, 0.85, filTone * 0.7, lumenWarm)
+                         + shadeFilament(bestTan, V, rig.rimDir,  rig.rimCol,  shR, filTone * 0.7, lumenWarm);
                 }
                 insertDepthHit(tArr, aArr, cArr, hitCount, bestT, bestAlpha, fCol);
             }
@@ -1139,7 +1269,8 @@ vec4 evaluateSample(vec2 fragCoord, float phase) {
                 vec3 resB = raySegClosest(ro, rd, dAcheneEnd, dCrown);
                 float zB = resB.y * cosRay;
                 if (zB > NEAR_Z && zB < zSolid) {
-                    float covB = exactStrandCoverage(resB.x, mix(0.0022, 0.0015, resB.z), resB.y * pxScale) * dVis;
+                    float nearB = smoothstep(NEAR_Z, NEAR_Z + 0.045, zB);
+                    float covB = exactStrandCoverage(resB.x, mix(0.0022, 0.0012, resB.z), resB.y * pxScale, 1.0) * dVis * nearB;
                     if (covB > 0.003) {
                         vec3 bCol = isGray ? vec3(0.55) : (vec3(0.42, 0.35, 0.24) * 0.85 + vec3(0.22, 0.19, 0.14) * rig.keyCol.r * 0.25);
                         insertDepthHit(tArr, aArr, cArr, hitCount, zB, covB, bCol);
@@ -1158,7 +1289,7 @@ vec4 evaluateSample(vec2 fragCoord, float phase) {
         for (int f = 0; f < DRIFT_FIL_COUNT; f++) {
             vec3 tPrev; float rPrev;
             vec3 pPrev = evalPappusFilament(dCrown, dAxis, f, DRIFT_FIL_COUNT, 0.0,
-                                            0.205, dFlare, phase, seedId, tPrev, rPrev, 0.0020);
+                                            0.205, dFlare, phase, seedId, tPrev, rPrev, 0.00155);
 
             float bestAlpha = 0.0;
             float bestT = 1e5;
@@ -1167,25 +1298,28 @@ vec4 evaluateSample(vec2 fragCoord, float phase) {
             float bestM2 = 1e5;
             float bestAniso = 1.0;
 
-            const int D_SEGS = 5;
+            const int D_SEGS = 7;
+            float s0 = 0.0;
             for (int seg = 1; seg <= D_SEGS; seg++) {
-                float s1 = float(seg) / float(D_SEGS);
+                float uSeg = float(seg) / float(D_SEGS);
+                float s1 = uSeg * mix(1.0, sqrt(uSeg), 0.70);
                 vec3 tCur; float rCur;
                 vec3 pCur = evalPappusFilament(dCrown, dAxis, f, DRIFT_FIL_COUNT, s1,
-                                               0.205, dFlare, phase, seedId, tCur, rCur, 0.0020);
+                                               0.205, dFlare, phase, seedId, tCur, rCur, 0.00155);
 
                 if (useGauss) {
                     float aG, zG, m2G, anG;
                     float rMid = 0.5 * (rPrev + rCur);
-                    float sLF = (seg == 1) ? 0.48 : 0.58;
-                    if (evalGaussianFootprint(pPrev, pCur, rMid, sLF, ro, rt, up, fw, fPix, pxFrag, uResolution,
+                    float sLF = (seg == 1) ? 0.38 : 0.56;
+                    float tf = filamentTipFade(0.5 * (s0 + s1));
+                    if (evalGaussianFootprint(pPrev, pCur, rMid, sLF, tf, ro, rt, up, fw, fPix, pxFrag, uResolution,
                                               aG, zG, m2G, anG)) {
                         aG *= dVis;
-                        if (zG < zSolid && aG > bestAlpha) {
+                        if (zG < zSolid + 0.005 && aG > bestAlpha) {
                             bestAlpha = aG;
                             bestT = zG;
                             bestPos = 0.5 * (pPrev + pCur);
-                            bestTan = normalize(pCur - pPrev + vec3(1e-6));
+                            bestTan = normalize(mix(tPrev, tCur, 0.5));
                             bestM2 = m2G;
                             bestAniso = anG;
                         }
@@ -1193,9 +1327,11 @@ vec4 evaluateSample(vec2 fragCoord, float phase) {
                 } else {
                     vec3 res = raySegClosest(ro, rd, pPrev, pCur);
                     float zR = res.y * cosRay;
-                    if (zR > NEAR_Z && zR < zSolid) {
+                    if (zR > NEAR_Z && zR < zSolid + 0.005) {
                         float rMid = mix(rPrev, rCur, res.z);
-                        float cov = exactStrandCoverage(res.x, rMid, res.y * pxScale) * dVis;
+                        float tf = filamentTipFade(mix(s0, s1, res.z));
+                        float nearR = smoothstep(NEAR_Z, NEAR_Z + 0.035, zR);
+                        float cov = exactStrandCoverage(res.x, rMid, res.y * pxScale, tf) * dVis * nearR;
                         if (cov > bestAlpha) {
                             bestAlpha = cov;
                             bestT = zR;
@@ -1204,11 +1340,14 @@ vec4 evaluateSample(vec2 fragCoord, float phase) {
                         }
                     }
                 }
+                s0 = s1;
                 pPrev = pCur; tPrev = tCur; rPrev = rCur;
             }
 
             if (bestAlpha > 0.003) {
                 vec3 fCol;
+                float filTone = hash11(seedId * 3.7 + float(f) * 1.9);
+                float lumenWarm = (uLightMode == 3) ? 0.90 : 0.45;
                 if (uRenderMode == 3) {
                     float ring = smoothstep(0.18, 0.0, abs(bestM2 - 1.0)) + 0.6 * smoothstep(0.24, 0.0, abs(bestM2 - 4.0));
                     vec3 anisoCol = mix(vec3(0.25, 0.65, 1.0), vec3(1.0, 0.55, 0.18), clamp((bestAniso - 1.0) / 8.0, 0.0, 1.0));
@@ -1219,9 +1358,9 @@ vec4 evaluateSample(vec2 fragCoord, float phase) {
                               + shadeFilamentGray(bestTan, V, rig.rimDir, dot(rig.rimCol, vec3(0.299, 0.587, 0.114)), 0.98);
                     fCol = vec3(lum);
                 } else {
-                    fCol = shadeFilament(bestTan, V, rig.keyDir,  rig.keyCol,  0.96, 0.9)
-                         + shadeFilament(bestTan, V, rig.fillDir, rig.fillCol, 0.95, 0.9)
-                         + shadeFilament(bestTan, V, rig.rimDir,  rig.rimCol,  0.98, 0.9);
+                    fCol = shadeFilament(bestTan, V, rig.keyDir,  rig.keyCol,  0.96, 0.6 + 0.4 * filTone, lumenWarm)
+                         + shadeFilament(bestTan, V, rig.fillDir, rig.fillCol, 0.95, 0.6 + 0.4 * filTone, lumenWarm)
+                         + shadeFilament(bestTan, V, rig.rimDir,  rig.rimCol,  0.98, 0.6 + 0.4 * filTone, lumenWarm);
                 }
                 insertDepthHit(tArr, aArr, cArr, hitCount, bestT, bestAlpha, fCol);
             }
