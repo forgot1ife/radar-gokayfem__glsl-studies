@@ -41,7 +41,7 @@ Inigo Quilez documents the signed distance to a box and its use in rounded boxes
 | Single-fibre scattering lobes R, TT, TRT | Marschner, Jensen, Cammarano, Worley, Hanrahan, "Light Scattering from Human Hair Fibers", 2003 | [material fibre layer](materials/lib/00_fibre.glsl) and [sculpt fibre layer](sculpt/lib/00_fibre.glsl) |
 | Pigment absorption from a target colour | Chiang, Bitterli, Tappan, Burley, "A Practical and Controllable Hair and Fur Model for Production Path Tracing", 2016 | [material fibre layer](materials/lib/00_fibre.glsl) and [sculpt fibre layer](sculpt/lib/00_fibre.glsl) |
 | Curve interpolation | Edwin Catmull and Raphael Rom, 1974 | [material fibre layer](materials/lib/00_fibre.glsl) and [sculpt fibre layer](sculpt/lib/00_fibre.glsl), `materials/lib/08_ferrofluid.glsl` |
-| Tetrahedral SDF gradient (`calcNormal`) | Inigo Quilez, ["Normals for an SDF"](https://iquilezles.org/articles/normalsSDF/) | 128 standalone studies across the expansion collections (listed per file below) |
+| Tetrahedral SDF gradient (`calcNormal`) | Inigo Quilez, ["Normals for an SDF"](https://iquilezles.org/articles/normalsSDF/) | 129 standalone studies across `plants/` and the expansion collections (listed per file below) |
 | Interleaved Gradient Noise (IGN) | Jorge Jimenez, ["Next Generation Post Processing in Call of Duty: Advanced Warfare"](http://www.iryoku.com/next-generation-post-processing-in-call-of-duty-advanced-warfare), SIGGRAPH 2014 | 10 standalone studies across the expansion collections ([notices](THIRD_PARTY_NOTICES.md#jorge-jimenez--interleaved-gradient-noise)) |
 | GGX microfacet specular (Trowbridge–Reitz / Smith) | T. S. Trowbridge and K. P. Reitz, 1975; Bruce Walter, Stephen R. Marschner, Hongsong Li and Kenneth E. Torrance, "Microfacet Models for Refraction through Rough Surfaces", EGSR 2007 | Standalone PBR studies across `deformation/`, `skin/`, `ceramics/`, `food/`, `granular/`, `thermal/`, `metals/`, `foams/`, `electronics/`, `fungi_marine/`, `urban/`, and `vfx_*` |
 | Oren–Nayar rough diffuse reflectance | Michael Oren and Shree K. Nayar, "Generalization of Lambert's Reflectance Model", SIGGRAPH 1994 | Matte mineral, soil, concrete, ceramic, and ballistic-debris studies (listed per file below) |
@@ -1934,6 +1934,14 @@ These studies follow the first 150 subjects in the project’s GLSL study union 
 - **Feature and reference** Receptacle, achenes, calyx and pedicel. [Cal Poly Strawberry Center specimen](https://strawberry.calpoly.edu/news/test-your-strawberry-anatomy-skills-part-2)
 - **Local helper or formula** [David Hoskins, hash](THIRD_PARTY_NOTICES.md#david-hoskins--hash-without-sine)
 - **First commit** [c3a6f6c](https://github.com/gokayfem/glsl-studies/commit/c3a6f6c708fc2b2c2a74247e426fe0e7d000842b)
+
+#### Shader `plants-lib-16-weathered-hollow-seed-capsule`
+
+- **Study** [Weathered hollow seed capsule](plants/lib/16_weathered_hollow_seed_capsule.glsl)
+- **Method or model it implements** Pentamerous weathered hollow seed capsule with split-shell cutaway and tapered sub-voxel thin wall; virtual uniform 3D voxel-grid trilinear SDF sampling with conservative stepping and binary bisection refinement; GGX microfacet specular (Trowbridge–Reitz 1975; Walter et al. 2007); Schlick Fresnel reflectance (1994); Beer–Lambert thin-wall subsurface transmittance.
+- **Look reference** Dried woody dehiscent botanical seed capsules (*Hibiscus* / *Lilium* / *Papaver* pentamerous carpels, fibrous longitudinal ribs, papery endocarp, central columella, and nestled seeds).
+- **Local helper or formula** [David Hoskins, hash](THIRD_PARTY_NOTICES.md#david-hoskins--hash-without-sine) · [Krzysztof Narkowicz, filmic curve](THIRD_PARTY_NOTICES.md#krzysztof-narkowicz--aces-filmic-tone-mapping-curve) · [Inigo Quilez, quadratic distance blends](THIRD_PARTY_NOTICES.md#quadratic-distance-blends) · [Inigo Quilez, capsule and ellipsoid distance bounds](THIRD_PARTY_NOTICES.md#round-cone-and-ellipsoid) · [Inigo Quilez, tetrahedral SDF normal](https://iquilezles.org/articles/normalsSDF/) · [Inigo Quilez, clearance-to-travel soft shadow](https://iquilezles.org/articles/rmshadows/)
+- **Repository history** [File history](https://github.com/gokayfem/glsl-studies/commits/main/plants/lib/16_weathered_hollow_seed_capsule.glsl)
 
 ### Animal surface structures
 
