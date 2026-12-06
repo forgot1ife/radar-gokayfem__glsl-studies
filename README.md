@@ -18,7 +18,7 @@
 | [Wear, deposits and ageing](#wear-deposits-and-ageing) | 16 | Standalone fragment shaders |
 | [Liquid behavior and water surfaces](#liquid-behavior-and-water-surfaces) | 15 | Standalone fragment shaders |
 | [Snow and ice formations](#snow-and-ice-formations) | 11 | Standalone fragment shaders |
-| [Plant structures](#plant-structures) | 16 | Standalone fragment shaders |
+| [Plant structures](#plant-structures) | 17 | Standalone fragment shaders |
 | [Animal surface structures](#animal-surface-structures) | 13 | Standalone fragment shaders |
 | [Minerals and crystals](#minerals-and-crystals) | 14 | Standalone fragment shaders |
 | [Paper, pigment, and print](#paper-pigment-and-print) | 11 | Standalone fragment shaders |
@@ -222,7 +222,7 @@ Thirty-seven standalone WebGL2 fragment shaders. See the [terrain guide](terrain
 | **[Snow ridge crossing a patch boundary](terrain/lib/34_snow_ridge_patch_boundary.glsl)** |  |  |
 | [![Snow ridge crossing a patch boundary](previews/terrain/34_snow_ridge_patch_boundary.jpg)](terrain/lib/34_snow_ridge_patch_boundary.glsl) |  |  |
 
-### Series IV — Salt-marsh topology fixtures
+### Series V — Salt-marsh topology fixtures
 
 | [Salt-marsh creek fork](terrain/lib/35_marsh_creek_fork.glsl) | [Salt-marsh blocked levee](terrain/lib/36_marsh_blocked_levee.glsl) | [Salt-marsh submerged bank](terrain/lib/37_marsh_submerged_bank.glsl) |
 | :---: | :---: | :---: |

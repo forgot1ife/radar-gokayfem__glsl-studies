@@ -942,14 +942,14 @@ The series also used  three photographs to compare tree stands and foliage.
 
 #### Shader `terrain-lib-32-backlit-tree-stand`
 
-- **Study** [31 backlit tree stand](terrain/lib/32_backlit_tree_stand.glsl)
+- **Study** [32 backlit tree stand](terrain/lib/32_backlit_tree_stand.glsl)
 - **Landform or feature** Sparse stand of three wind-sculpted upland trees on a heather-and-moorgrass slope with visible sky gaps, low golden backlight, and reference silhouette/normal/part diagnostics
 - **Method and reference** Inlined spring-gust deformation from [wind deformation](common/WIND.md); benchmark silhouette and shared-lighting problem framing informed by SamG-Coder ([`SmartImposter-WebGPU`](https://github.com/SamG-Coder/SmartImposter-WebGPU) and [`LawnGrass`](https://github.com/SamG-Coder/LawnGrass)), all geometry and shading written independently in GLSL ES 3.00
 - **Local helper or formula** [David Hoskins, hash](THIRD_PARTY_NOTICES.md#david-hoskins--hash-without-sine) · [Stephen Hill, ACES fitted transform](THIRD_PARTY_NOTICES.md#stephen-hill--aces-fitted-transform)
 
 #### Shader `terrain-lib-33-wet-slate-reed-bank`
 
-- **Study** [32 wet slate reed bank](terrain/lib/33_wet_slate_reed_bank.glsl)
+- **Study** [33 wet slate reed bank](terrain/lib/33_wet_slate_reed_bank.glsl)
 - **Landform or feature** Wet dark cleaved slate bank beside reflective water showing a bright sky break, with wind-swaying reeds crossing the reflection and temporal diagnostic views
 - **Method and reference** Inlined spring-gust deformation from [wind deformation](common/WIND.md); virtual reflection hit depth diagnostic (`tPrimary + reflVirtDepth`) informed by 0beqz ([`realism-effects`](https://github.com/0beqz/realism-effects), MIT), and camera shot presets (`still`, `strafe`, `wind-only`, `disocclusion`, `cut`) informed by SamG-Coder ([`SmartImposter-WebGPU`](https://github.com/SamG-Coder/SmartImposter-WebGPU)), all geometry and shading written independently in GLSL ES 3.00
 - **Local helper or formula** [David Hoskins, hash](THIRD_PARTY_NOTICES.md#david-hoskins--hash-without-sine) · [Stephen Hill, ACES fitted transform](THIRD_PARTY_NOTICES.md#stephen-hill--aces-fitted-transform)
