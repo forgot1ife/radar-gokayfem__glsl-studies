@@ -1173,6 +1173,13 @@ The first two series use the volume rendering equation described by Matt Pharr, 
 - **Method, data or observation** [European Southern Observatory, zodiacal light and airglow](https://www.hq.eso.org/public/images/potw1614a/)
 - **First commit** [59edae8](https://github.com/gokayfem/glsl-studies/commit/59edae8fe5afd2966f449296cb4ee51f249495cc)
 
+#### Shader `volumes-lib-41-sparse-fog-sun-shaft`
+
+- **Study** [Sparse fog sun shaft](volumes/lib/41_sparse_fog_sun_shaft.glsl)
+- **Physical model or feature** Standalone analytical sparse participating medium: collimated sun shaft crossing two narrow curling fog strands separated by a strictly zero-density empty gap, with an optical-depth diagnostic view (`uOpen >= 0.5`)
+- **Method, data or observation** [Pharr, Jakob and Humphreys, volume transport](https://pbr-book.org/4ed/Light_Transport_II_Volume_Rendering/The_Equation_of_Transfer) · [Henyey and Greenstein, phase function (PBRT)](https://pbr-book.org/4ed/Volume_Scattering/Phase_Functions) · [Jarzynski and Olano, `pcg3d` hash (JCGT 2020)](https://jcgt.org/published/0009/03/02/) · [Inigo Quilez, gradient noise](https://iquilezles.org/articles/gradientnoise/)
+- **Local helper or formula** [David Hoskins, hash](THIRD_PARTY_NOTICES.md#david-hoskins--hash-without-sine) · [Krzysztof Narkowicz, filmic curve](THIRD_PARTY_NOTICES.md#krzysztof-narkowicz--aces-filmic-tone-mapping-curve) · [Inigo Quilez, distance formulation](#distance-formulas) · [Inigo Quilez, tetrahedral SDF normal](https://iquilezles.org/articles/normalsSDF/) · [Jarzynski and Olano, `pcg3d` hash](THIRD_PARTY_NOTICES.md#mark-jarzynski-and-marc-olano--pcg3d-hash)
+
 ### Interface studies
 
 All ten scenes use a shared Snell–Fresnel dielectric renderer. Their table caustics estimate irradiance from the density of transmitted light packets, following Henrik Wann Jensen’s photon-mapping principle. [Dielectric transport](https://pbr-book.org/4ed/Reflection_Models/Specular_Reflection_and_Transmission) · [Jensen, photon mapping](https://graphics.stanford.edu/~henrik/papers/ewr7/ewr7.html) · [Implementation notes](interfaces/README.md)

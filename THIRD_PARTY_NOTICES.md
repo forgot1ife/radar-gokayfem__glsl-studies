@@ -4,7 +4,7 @@ These notices cover the identified shader helpers. Other sources and methods are
 
 ## David Hoskins — Hash without Sine
 
-Variants of this hash appear in the sculpt and material common layers, all fur, fibre, leaf and terrain studies, and 70 of the study-union shaders. Those 70 are mechanical 11, construction 01–09, textiles 05–14, wear 10–16, liquids 01–15, ice 01–11, plants 01–15 and animal 01–02, plus 135 standalone studies across the expansion collections (`deformation` 04–10, `skin`, `ceramics`, `food`, `granular`, `thermal`, `metals`, `foams`, `electronics`, `fungi_marine`, `urban`, `vfx_palette`, `vfx_stylized`, `vfx_realistic`, and `vfx_animated`). The [per-file credits](credit.md) identify each use. [Original shader](https://www.shadertoy.com/view/4djSRW) · [Published copy with notice](https://github.com/dartmouth-vcl/sparse-conv-gpis-shadertoy/blob/master/hash.glsl)
+Variants of this hash appear in the sculpt and material common layers, all fur, fibre, leaf and terrain studies, and 70 of the study-union shaders. Those 70 are mechanical 11, construction 01–09, textiles 05–14, wear 10–16, liquids 01–15, ice 01–11, plants 01–15 and animal 01–02, plus 135 standalone studies across the expansion collections (`deformation` 04–10, `skin`, `ceramics`, `food`, `granular`, `thermal`, `metals`, `foams`, `electronics`, `fungi_marine`, `urban`, `vfx_palette`, `vfx_stylized`, `vfx_realistic`, and `vfx_animated`) and [`volumes/lib/41_sparse_fog_sun_shaft.glsl`](credit.md#shader-volumes-lib-41-sparse-fog-sun-shaft). The [per-file credits](credit.md) identify each use. [Original shader](https://www.shadertoy.com/view/4djSRW) · [Published copy with notice](https://github.com/dartmouth-vcl/sparse-conv-gpis-shadertoy/blob/master/hash.glsl)
 
 ```text
 Copyright (c)2014 David Hoskins.
@@ -58,11 +58,11 @@ SOFTWARE.
 
 ## Krzysztof Narkowicz — ACES Filmic Tone Mapping Curve
 
-The ten fibre studies, ten leaf studies, fur studies 01–09, mechanical studies 01–10, and 142 standalone studies across the expansion collections use Narkowicz’s five-coefficient fit. The author offers the implementation under CC0 or MIT. GLSL Studies uses this curve under the [CC0 dedication](https://creativecommons.org/publicdomain/zero/1.0/). [Author’s publication and terms](https://knarkowicz.wordpress.com/2016/01/06/aces-filmic-tone-mapping-curve/)
+The ten fibre studies, ten leaf studies, fur studies 01–09, mechanical studies 01–10, 142 standalone studies across the expansion collections, and [`volumes/lib/41_sparse_fog_sun_shaft.glsl`](credit.md#shader-volumes-lib-41-sparse-fog-sun-shaft) use Narkowicz’s five-coefficient fit. The author offers the implementation under CC0 or MIT. GLSL Studies uses this curve under the [CC0 dedication](https://creativecommons.org/publicdomain/zero/1.0/). [Author’s publication and terms](https://knarkowicz.wordpress.com/2016/01/06/aces-filmic-tone-mapping-curve/)
 
 ## Inigo Quilez — box and capped-cylinder distance functions
 
-The material and sculpt common layers use Quilez’s box and capped-cylinder functions. Sculpt tools 21, 22 and 25, along with 62 standalone studies across the expansion collections, also use Quilez’s SDF primitive constructions, 103 use his quadratic smooth minimum/maximum (`smin`/`smax`), and 128 use his tetrahedral SDF gradient (`normalsSDF`). Microsoft’s sample preserves Quilez’s MIT notice alongside the primitives. Other studies using the same construction are listed in the [distance formula credits](credit.md#distance-formulas).
+The material and sculpt common layers use Quilez’s box and capped-cylinder functions. Sculpt tools 21, 22 and 25, along with 62 standalone studies across the expansion collections and [`volumes/lib/41_sparse_fog_sun_shaft.glsl`](credit.md#shader-volumes-lib-41-sparse-fog-sun-shaft), also use Quilez’s SDF primitive constructions, 103 use his quadratic smooth minimum/maximum (`smin`/`smax`), and 128 plus `volumes/lib/41_sparse_fog_sun_shaft.glsl` use his tetrahedral SDF gradient (`normalsSDF`). Microsoft’s sample preserves Quilez’s MIT notice alongside the primitives. Other studies using the same construction are listed in the [distance formula credits](credit.md#distance-formulas).
 
 ### Quadratic distance blends
 
@@ -112,6 +112,10 @@ The following studies adapt the integer-mixing rounds from Austin Appleby’s `f
 The following 10 standalone studies use Jorge Jimenez’s Interleaved Gradient Noise (`fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715))))`) for low-discrepancy raymarching jitter, presented in *"Next Generation Post Processing in Call of Duty: Advanced Warfare"* (SIGGRAPH 2014). [Presentation slides](http://www.iryoku.com/next-generation-post-processing-in-call-of-duty-advanced-warfare)
 
 [`thermal/lib/04_laminar_to_turbulent_candle_flame.glsl`](credit.md#shader-thermal-lib-04-laminar-to-turbulent-candle-flame) · [`vfx_palette/lib/03_arcane_blink_teleport_burst.glsl`](credit.md#shader-vfx_palette-lib-03-arcane-blink-teleport-burst) · [`vfx_realistic/lib/01_fuel_air_fireball_explosion.glsl`](credit.md#shader-vfx_realistic-lib-01-fuel-air-fireball-explosion) · [`vfx_realistic/lib/03_c4_shockwave_condensation_dome.glsl`](credit.md#shader-vfx_realistic-lib-03-c4-shockwave-condensation-dome) · [`vfx_realistic/lib/04_napalm_ground_fire_wall.glsl`](credit.md#shader-vfx_realistic-lib-04-napalm-ground-fire-wall) · [`vfx_realistic/lib/05_smoke_grenade_volumetric_plume.glsl`](credit.md#shader-vfx_realistic-lib-05-smoke-grenade-volumetric-plume) · [`vfx_realistic/lib/07_artillery_dirt_geyser_impact.glsl`](credit.md#shader-vfx_realistic-lib-07-artillery-dirt-geyser-impact) · [`vfx_realistic/lib/10_phosphorus_airburst_tendrils.glsl`](credit.md#shader-vfx_realistic-lib-10-phosphorus-airburst-tendrils) · [`vfx_animated/lib/01_charge_and_release_energy_nova.glsl`](credit.md#shader-vfx_animated-lib-01-charge-and-release-energy-nova) · [`vfx_animated/lib/03_propagating_flame_wave_corridor.glsl`](credit.md#shader-vfx_animated-lib-03-propagating-flame-wave-corridor)
+
+## Mark Jarzynski and Marc Olano — `pcg3d` hash
+
+[`volumes/lib/41_sparse_fog_sun_shaft.glsl`](credit.md#shader-volumes-lib-41-sparse-fog-sun-shaft) uses the `pcg3d` 32-bit integer hash from Mark Jarzynski and Marc Olano, *"Hash Functions for GPU Rendering"*, *Journal of Computer Graphics Techniques* (JCGT), Vol. 9, No. 3, 2020. [JCGT paper and reference code](https://jcgt.org/published/0009/03/02/)
 
 ## Non-bundled visual references
 

@@ -1,6 +1,6 @@
 # GLSL Studies
 
-454 procedural graphics studies for GLSL ES 3.00 and WebGL2. The project’s GLSL source, documentation, and rendered previews are available under the [MIT License](LICENSE).
+455 procedural graphics studies for GLSL ES 3.00 and WebGL2. The project’s GLSL source, documentation, and rendered previews are available under the [MIT License](LICENSE).
 
 | Collection | Studies | Integration |
 | --- | ---: | --- |
@@ -10,7 +10,7 @@
 | [Fibres](#fibre-rendering-and-relighting-studies) | 10 | Standalone fragment shaders |
 | [Leaves](#leaf-studies) | 10 | Standalone fragment shaders |
 | [Terrain](#procedural-terrain-studies) | 30 | Standalone fragment shaders |
-| [Volumes](#volume-studies) | 40 | Participating media, transient transport and angular optics |
+| [Volumes](#volume-studies) | 41 | Participating media, transient transport and angular optics |
 | [Interfaces](#interface-studies) | 10 | Scene modules with camera and caustic passes |
 | [Mechanical parts](#mechanical-parts) | 11 | Standalone fragment shaders |
 | [Construction, joinery and masonry](#construction-joinery-and-masonry) | 15 | Standalone fragment shaders |
@@ -237,8 +237,8 @@ Thirty standalone WebGL2 fragment shaders across three series. See the [terrain 
 | [![Fogbow to rainbow render](previews/volumes/34_fogbow_to_rainbow.jpg)](volumes/lib/34_fogbow_to_rainbow.glsl) | [![Polarized skylight render](previews/volumes/35_polarized_skylight.jpg)](volumes/lib/35_polarized_skylight.glsl) | [![Milk pencil beam render](previews/volumes/36_milk_pencil_beam.jpg)](volumes/lib/36_milk_pencil_beam.glsl) |
 | **[Marble relief](volumes/lib/37_marble_relief.glsl)** | **[Nebula pair](volumes/lib/38_nebula_pair.glsl)** | **[Zodiacal dust disk](volumes/lib/39_zodiacal_dust_disk.glsl)** |
 | [![Marble relief render](previews/volumes/37_marble_relief.jpg)](volumes/lib/37_marble_relief.glsl) | [![Nebula pair render](previews/volumes/38_nebula_pair.jpg)](volumes/lib/38_nebula_pair.glsl) | [![Zodiacal dust disk render](previews/volumes/39_zodiacal_dust_disk.jpg)](volumes/lib/39_zodiacal_dust_disk.glsl) |
-| **[Night limb airglow](volumes/lib/40_night_limb_airglow.glsl)** |  |  |
-| [![Night limb airglow render](previews/volumes/40_night_limb_airglow.jpg)](volumes/lib/40_night_limb_airglow.glsl) |  |  |
+| **[Night limb airglow](volumes/lib/40_night_limb_airglow.glsl)** | **[Sparse fog sun shaft](volumes/lib/41_sparse_fog_sun_shaft.glsl)** |  |
+| [![Night limb airglow render](previews/volumes/40_night_limb_airglow.jpg)](volumes/lib/40_night_limb_airglow.glsl) | [![Sparse fog sun shaft render](previews/volumes/41_sparse_fog_sun_shaft.jpg)](volumes/lib/41_sparse_fog_sun_shaft.glsl) |  |
 
 ## Interface studies
 
