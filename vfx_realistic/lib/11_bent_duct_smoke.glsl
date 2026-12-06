@@ -453,24 +453,29 @@ float evalSepEta(float s) {
 }
 
 // Analytical divergence-free streamfunction Psi(s, eta, phase)
-// Combining main deflected channel flow + Kármán-like wake vortex street
+// Combining main deflected channel flow + coherent shedding baffle-tip vortex street
 float evalStreamPsi(float s, float eta, float phase) {
     float etaSep = evalSepEta(s);
     float jetW = max(1.0 - etaSep, 0.42);
     // Base channel streamfunction: 0 along separating streamline, 1 at inner wall
     float psi = (eta - etaSep) / jetW;
 
-    // Downstream wake vortex street behind the baffle (3 cycles per 3.0s seamless loop)
-    float wakeEnv = smoothstep(S_BAFFLE - 0.05, S_BAFFLE + 0.18, s)
-                  * (1.0 - smoothstep(2.25, 2.85, s));
-    if (wakeEnv > 0.001) {
-        float ds = s - S_BAFFLE;
-        float kWave = 8.4;
-        float arg = kWave * ds - 3.0 * TAU * phase;
-        float shearCenter = mix(etaSep, -0.05, 0.35);
-        float dEta = eta - shearCenter;
-        float shearGauss = exp(-sq(dEta / 0.34));
-        psi += wakeEnv * 0.24 * sin(arg) * shearGauss;
+    // 4 coherent alternating vortices peeling off the baffle tip into the leeward wake
+    if (s > S_BAFFLE - 0.10 && s < 2.85) {
+        for (int k = 0; k < 4; k++) {
+            float fk = float(k);
+            float uk = fract(phase + fk * 0.25);
+            float amp = smoothstep(0.0, 0.14, uk) * (1.0 - smoothstep(0.74, 1.0, uk));
+            if (amp > 0.002) {
+                float sgn = (k == 0 || k == 2) ? 1.0 : -1.0;
+                float sk = S_BAFFLE + 0.04 + uk * 1.48;
+                float ek = mix(0.03, -0.32, smoothstep(0.0, 0.42, uk))
+                         + 0.14 * sgn * smoothstep(0.08, 0.50, uk);
+                vec2 dv = vec2(s - sk, (eta - ek) * W_HALF);
+                float r2 = dot(dv, dv);
+                psi += sgn * amp * 0.26 * exp(-r2 / 0.030);
+            }
+        }
     }
     return psi;
 }
@@ -503,27 +508,43 @@ float ductTurbulence(vec3 q, float sAlong, float eta, float psi, float phase) {
     float w1 = 1.0 - w0;
 
     float L_adv = 1.65;
-    // Slight acceleration inside constricted inner throat
     float throatBoost = 1.0 + 0.34 * exp(-sq((sAlong - S_BAFFLE) / 0.32));
 
-    // Analytical rotational vortex-street curl behind the baffle (3 cycles / 3.0s)
-    float wakeEnv = smoothstep(S_BAFFLE - 0.02, S_BAFFLE + 0.22, sAlong)
-                  * (1.0 - smoothstep(2.25, 2.85, sAlong));
-    float vArg = (sAlong - S_BAFFLE) * 8.4 - 3.0 * TAU * phase;
-    float swirlS   = wakeEnv * 0.22 * cos(vArg) * exp(-sq((eta + 0.15) / 0.45));
-    float swirlPsi = wakeEnv * 0.26 * sin(vArg) * exp(-sq((eta + 0.15) / 0.45));
+    // Coherent Lamb-Oseen vortex roll-up twist behind the baffle tip (4 vortices / 3.0s)
+    vec2 vortexTwist = vec2(0.0);
+    if (sAlong > S_BAFFLE - 0.08 && sAlong < 2.80) {
+        for (int k = 0; k < 4; k++) {
+            float fk = float(k);
+            float uk = fract(phase + fk * 0.25);
+            float amp = smoothstep(0.0, 0.14, uk) * (1.0 - smoothstep(0.74, 1.0, uk));
+            if (amp > 0.002) {
+                float sgn = (k == 0 || k == 2) ? 1.0 : -1.0;
+                float sk = S_BAFFLE + 0.04 + uk * 1.48;
+                float ek = mix(0.03, -0.32, smoothstep(0.0, 0.42, uk))
+                         + 0.14 * sgn * smoothstep(0.08, 0.50, uk);
+                vec2 dv = vec2(sAlong - sk, (eta - ek) * W_HALF);
+                float r2 = dot(dv, dv);
+                float wRot = sgn * amp * 2.6 * exp(-r2 / 0.036);
+                vortexTwist += vec2(-dv.y, dv.x) * wRot;
+            }
+        }
+    }
 
-    vec3 flowCoord0 = vec3(sAlong * 2.1 - p0 * L_adv * throatBoost + swirlS, psi * 2.4 + swirlPsi, q.z * 3.1);
-    vec3 flowCoord1 = vec3(sAlong * 2.1 - p1 * L_adv * throatBoost + swirlS, psi * 2.4 + swirlPsi, q.z * 3.1);
+    vec3 flowCoord0 = vec3(sAlong * 2.2 - p0 * L_adv * throatBoost + vortexTwist.x * 1.8, psi * 2.4 + vortexTwist.y * 2.2, q.z * 3.1);
+    vec3 flowCoord1 = vec3(sAlong * 2.2 - p1 * L_adv * throatBoost + vortexTwist.x * 1.8, psi * 2.4 + vortexTwist.y * 2.2, q.z * 3.1);
 
     // Secondary helical curl harmonic locked to integer multiples of TAU*phase
-    float swirl = sin(sAlong * 5.8 - 2.0 * TAU * phase) * 0.16;
-    flowCoord0.yz += vec2(swirl, cos(sAlong * 5.8 - 2.0 * TAU * phase) * 0.14);
-    flowCoord1.yz += vec2(swirl, cos(sAlong * 5.8 - 2.0 * TAU * phase) * 0.14);
+    float swirl = sin(sAlong * 5.8 - 2.0 * TAU * phase) * 0.15;
+    flowCoord0.yz += vec2(swirl, cos(sAlong * 5.8 - 2.0 * TAU * phase) * 0.13);
+    flowCoord1.yz += vec2(swirl, cos(sAlong * 5.8 - 2.0 * TAU * phase) * 0.13);
 
-    float b0 = billowFbm3(flowCoord0 * 1.55);
-    float b1 = billowFbm3(flowCoord1 * 1.55 + vec3(7.3, -4.1, 2.9));
-    return b0 * w0 + b1 * w1;
+    float b0 = billowFbm3(flowCoord0 * 1.60);
+    float b1 = billowFbm3(flowCoord1 * 1.60 + vec3(7.3, -4.1, 2.9));
+    float fine0 = billowFbm3Low(flowCoord0 * 3.65 + vec3(-2.1, 5.4, 1.7));
+    float fine1 = billowFbm3Low(flowCoord1 * 3.65 + vec3(5.2, 1.3, 4.6));
+    float baseTurb = b0 * w0 + b1 * w1;
+    float fineTurb = fine0 * w0 + fine1 * w1;
+    return clamp(baseTurb * 0.82 + fineTurb * 0.24 - 0.03, 0.0, 1.0);
 }
 
 // Fast 2-octave turbulence for Beer-Lambert light shadow marching
@@ -563,61 +584,94 @@ float sampleDuctSmoke(vec3 p, float phase, bool highDetail, out float wakeFactor
     vec2 tDir, nIn;
     getDuctFrame(q.xy, sAlong, eta, tDir, nIn);
 
-    // Distance to interior fluid wall (leave crisp clean wall margin so glass reads sharply)
+    // Distance to interior fluid wall (strict boundary-layer clearance so smoke never bleeds into glass)
     float wallMask = 1.0;
     float outH = max(q.y - 0.85, 0.0);
     if (q.y <= 0.85) {
-        // Inside duct: must stay inside inner cavity
+        // Inside duct: must stay strictly inside inner cavity with clean wall margin
         float dCenter = ductCenterDistXY(q.xy);
         float dCav = sdRoundBox2(vec2(dCenter, q.z), vec2(W_HALF), CORNER_R);
-        if (dCav > 0.002) return 0.0;
-        wallMask = smoothstep(0.002, -0.062, dCav);
-        // Feathered entry from inlet flange without a boxy vertical edge
-        wallMask *= smoothstep(-0.86, -0.64, q.x);
+        if (dCav > -0.004) return 0.0;
+        wallMask = smoothstep(-0.004, -0.072, dCav);
+        // Emerge cleanly through the inlet mouth (-0.86) without a blunt cotton-ball cap
+        wallMask *= smoothstep(-0.865, -0.805, q.x);
     } else {
-        // Rising plume exiting vertical outlet (q.x centered at 0.55, q.y in [0.85, 1.74])
-        float spread = max(W_HALF * 0.86 + outH * 0.32 - outH * outH * 0.24, 0.08);
-        vec2 offOut = vec2(q.x - 0.55 - 0.055 * sin(outH * 4.5 - TAU * phase), q.z);
-        float dOut = sdRoundBox2(offOut, vec2(spread), CORNER_R + outH * 0.08);
+        // Buoyant plume exiting vertical outlet (contracts smoothly from square duct to circular curls)
+        float spread = max(W_HALF * 0.78 - outH * 0.14, 0.08);
+        vec2 offOut = vec2(q.x - 0.55 - 0.065 * sin(outH * 4.6 - TAU * phase), q.z);
+        float roundBlend = mix(CORNER_R, spread, smoothstep(0.0, 0.45, outH));
+        float dOut = sdRoundBox2(offOut, vec2(spread), roundBlend);
         if (dOut > 0.04) return 0.0;
-        wallMask = smoothstep(0.04, -0.09, dOut);
+        wallMask = smoothstep(0.04, -0.11, dOut);
     }
 
     wallMask *= cutMask;
     if (wallMask <= 0.002) return 0.0;
 
-    // Exclude solid baffle interior
+    // Exclude solid baffle body & tip with clean physical boundary-layer clearance (zero bleed)
     float dBaf = sdBaffle(p);
-    if (dBaf < 0.0) return 0.0;
-    float bafEdge = smoothstep(0.0, 0.022, dBaf);
+    if (dBaf < 0.012) return 0.0;
+    float bafEdge = smoothstep(0.012, 0.045, dBaf);
 
     float etaSep = evalSepEta(sAlong);
     float psi = evalStreamPsi(sAlong, eta, phase);
 
+    // Smooth intake boundary-layer filaments at inlet merging into turbulent bend flow
+    float inletZone = 1.0 - smoothstep(0.15, 0.85, sAlong);
+    float intakeStreaks = mix(1.0, 0.80 + 0.20 * cos(eta * 16.0 + 0.5 * sin(sAlong * 5.0 - TAU * phase)), inletZone);
+    float intakeZ = mix(1.0, 0.84 + 0.16 * cos(q.z * 18.0), inletZone);
+
     // Focus smoke into a continuous stream at inlet that widens into full bend eddies
-    float inletFocus = mix(0.23, 0.44, smoothstep(0.0, 0.78, sAlong));
-    float ribbonCore  = exp(-sq((psi - 0.44) / inletFocus));
-    float ribbonShear = exp(-sq((psi - 0.08) / 0.22));
-    float ribbonInner = 0.42 * exp(-sq((psi - 0.78) / 0.18)) * smoothstep(0.20, 0.70, sAlong);
+    float inletFocus = mix(0.38, 0.48, smoothstep(0.0, 0.78, sAlong));
+    float ribbonCore  = exp(-sq((psi - 0.48) / inletFocus)) * intakeStreaks * intakeZ;
+    float ribbonShear = exp(-sq((psi - 0.14) / 0.20));
+    float ribbonInner = 0.36 * exp(-sq((psi - 0.78) / 0.18)) * smoothstep(0.20, 0.70, sAlong);
 
     // Upstream baffle impingement curl (smoke hits baffle face and deflects)
     float impinge = exp(-sq((sAlong - (S_BAFFLE - 0.13)) / 0.16)) * smoothstep(0.25, -0.82, eta);
 
-    // Leeward wake eddies behind the baffle (s > S_BAFFLE, eta < etaSep)
-    float inWake = smoothstep(S_BAFFLE + 0.02, S_BAFFLE + 0.24, sAlong)
-                 * (1.0 - smoothstep(2.30, 2.74, sAlong))
-                 * smoothstep(etaSep + 0.20, etaSep - 0.48, eta);
-    float eddyPhase = (sAlong - S_BAFFLE) * 8.6 - 3.0 * TAU * phase + eta * 4.2;
-    float wakeEddy = safePow(0.5 + 0.5 * sin(eddyPhase), 2.15);
-    float wakeSmoke = inWake * (0.09 + 0.96 * wakeEddy);
-    wakeFactor = sat(inWake + 0.72 * ribbonShear);
+    // Leeward recirculation eddy directly behind the baffle + 4 coherent shed Kármán vortices
+    float wakeVortices = 0.0;
+    if (sAlong > S_BAFFLE - 0.04 && sAlong < 2.75) {
+        // Persistent leeward recirculation pocket right behind baffle face
+        vec2 dvRec = vec2(sAlong - (S_BAFFLE + 0.20), (eta + 0.36) * W_HALF);
+        float rRec = length(dvRec);
+        float angRec = atan(dvRec.y, dvRec.x);
+        float spiralRec = 0.45 + 0.55 * sin(angRec * 2.0 + rRec * 26.0 - 2.0 * TAU * phase);
+        wakeVortices = 0.62 * exp(-sq(rRec / 0.18)) * spiralRec;
 
-    // Layered Z depth (tighter near inlet, fuller in bend & wake)
-    float zSpread = mix(0.68, 1.0, smoothstep(0.0, 0.65, sAlong));
-    float zProf = 1.0 - 0.44 * sq(q.z / (W_HALF * zSpread));
+        for (int k = 0; k < 4; k++) {
+            float fk = float(k);
+            float uk = fract(phase + fk * 0.25);
+            float amp = smoothstep(0.0, 0.14, uk) * (1.0 - smoothstep(0.76, 1.0, uk));
+            if (amp > 0.002) {
+                float sgn = (k == 0 || k == 2) ? 1.0 : -1.0;
+                float sk = S_BAFFLE + 0.05 + uk * 1.44;
+                float ek = mix(-0.04, -0.34, smoothstep(0.0, 0.42, uk))
+                         + 0.18 * sgn * smoothstep(0.08, 0.50, uk);
+                vec2 dv = vec2(sAlong - sk, (eta - ek) * W_HALF);
+                float r = length(dv);
+                float ang = atan(dv.y, dv.x);
+                float ringRad = mix(0.075, 0.165, uk);
+                float spiral = 0.50 + 0.50 * sin(ang * 2.0 + r * 28.0 - sgn * TAU * phase);
+                float ring = exp(-sq((r - ringRad) / 0.068)) * (0.55 + 0.45 * spiral)
+                           + 0.38 * exp(-sq(r / 0.088));
+                wakeVortices = max(wakeVortices, amp * ring);
+            }
+        }
+    }
+    float inWake = smoothstep(S_BAFFLE + 0.02, S_BAFFLE + 0.20, sAlong)
+                 * (1.0 - smoothstep(2.30, 2.74, sAlong))
+                 * smoothstep(etaSep + 0.18, etaSep - 0.62, eta);
+    float wakeSmoke = max(wakeVortices * 0.92, inWake * 0.14);
+    wakeFactor = sat(inWake + wakeVortices + 0.72 * ribbonShear);
+
+    // Layered Z depth (cleaner boundary layer near inlet glass walls, fuller in bend & wake)
+    float zSpread = mix(0.78, 1.0, smoothstep(0.0, 0.65, sAlong));
+    float zProf = 1.0 - 0.48 * sq(q.z / (W_HALF * zSpread));
     if (zProf <= 0.02) return 0.0;
 
-    float baseEnv = (ribbonCore * 0.84 + ribbonShear * 0.64 + ribbonInner + impinge * 0.76 + wakeSmoke * 0.98) * zProf;
+    float baseEnv = (ribbonCore * 0.68 + ribbonShear * 0.48 + ribbonInner + impinge * 0.58 + wakeSmoke * 0.86) * zProf;
     baseEnv *= wallMask * bafEdge;
     if (baseEnv <= 0.01) return 0.0;
 
@@ -625,17 +679,17 @@ float sampleDuctSmoke(vec3 p, float phase, bool highDetail, out float wakeFactor
         ? ductTurbulence(q, sAlong, eta, psi, phase)
         : ductTurbulenceLow(q, sAlong, eta, psi, phase);
 
-    // Natural ragged radial+vertical taper for rising outlet plume (never clips at bMax.y)
-    float outletFade = 1.0 - smoothstep(0.18, 0.84, outH + 0.26 * (1.0 - turb));
+    // Buoyant gradual taper into fine translucent curls above the outlet flange
+    float outletFade = (1.0 - smoothstep(0.06, 0.84, outH + 0.30 * (1.0 - turb))) * exp(-outH * 0.65);
     baseEnv *= outletFade;
     if (baseEnv <= 0.01) return 0.0;
 
-    // Carve crisp cauliflower tendrils and clear crevices so baffle wake & curls stay sharp
-    float carve = mix(0.52, 0.78, smoothstep(0.30, 1.95, sAlong));
+    // Non-saturating density ramp so dense core retains rich internal folds & crevices
+    float carve = mix(0.46, 0.72, smoothstep(0.25, 1.95, sAlong));
     float field = baseEnv - carve * (1.0 - turb);
-    float dens = smoothstep(0.08, 0.42, field);
+    float dens = smoothstep(0.08, 0.72, field) * (0.38 + 0.62 * turb);
 
-    float densScale = mix(4.2, 3.2, smoothstep(0.5, 2.4, sAlong));
+    float densScale = mix(4.1, 3.1, smoothstep(0.5, 2.4, sAlong));
     float inspectThin = mix(1.0, 0.24, smoothstep(0.45, 0.95, sat(uOpen)));
     return dens * densScale * inspectThin;
 }
@@ -785,11 +839,11 @@ vec3 shadeOpaque(vec3 p, vec3 n, vec3 rd, HitInfo hit, LightRig L, vec3 bgCol, f
         rough = 0.42;
         metal = 0.65;
     } else {
-        // MAT_BAFFLE: Dark machined graphite-slate metallic vane inside the bend
+        // MAT_BAFFLE: Dark matte anodized graphite vane inside the bend
         float brush = fbm2(p.xy * 34.0 + p.z * 12.0);
-        albedo = mix(vec3(0.075, 0.082, 0.095), vec3(0.145, 0.155, 0.172), brush);
-        rough = mix(0.28, 0.42, brush);
-        metal = 0.78;
+        albedo = mix(vec3(0.036, 0.040, 0.048), vec3(0.072, 0.078, 0.088), brush);
+        rough = mix(0.46, 0.58, brush);
+        metal = 0.45;
     }
 
     float shSolid = calcSolidShadow(p + n * 0.014, L.keyDir, 0.025, 3.6, 12.0);
@@ -875,7 +929,11 @@ vec3 evalStreamlineOverlay(vec3 p, float phase, float visMask) {
     vec3 q = p - DUCT_OFFSET;
     if (q.y > 0.85 || q.x < -0.85) return vec3(0.0);
     float dCav = sdDuctCavity(p);
-    if (dCav > -0.015 || abs(q.z) > 0.14) return vec3(0.0);
+    if (dCav > -0.022 || abs(q.z) > 0.14) return vec3(0.0);
+    // Strict baffle clearance so streamlines never bleed across the solid baffle body
+    float dBaf = sdBaffle(p);
+    if (dBaf < 0.014) return vec3(0.0);
+    float bafClear = smoothstep(0.014, 0.034, dBaf);
 
     float sAlong, eta;
     vec2 td, ni;
@@ -898,7 +956,7 @@ vec3 evalStreamlineOverlay(vec3 p, float phase, float visMask) {
         ? vec3(mix(0.35, 0.95, spdNorm))
         : mix(vec3(0.06, 0.68, 0.98), vec3(1.00, 0.48, 0.08), spdNorm);
 
-    return velCol * lineMask * (0.65 + 1.05 * packet) * zSlice * visMask * 3.6;
+    return velCol * lineMask * (0.65 + 1.05 * packet) * zSlice * bafClear * visMask * 3.6;
 }
 
 void marchDuctSmoke(
@@ -923,10 +981,10 @@ void marchDuctSmoke(
     float rayT = tStart + (0.5 + 0.22 * (jitter - 0.5)) * stepLen;
 
     float cosTheta = dot(rd, L.keyDir);
-    float hgFwd  = hgPhase(cosTheta, 0.68);
-    float hgBack = hgPhase(cosTheta, -0.22);
+    float hgFwd  = hgPhase(cosTheta, 0.74);
+    float hgBack = hgPhase(cosTheta, -0.20);
 
-    float sigmaT = 3.15;
+    float sigmaT = 2.75;
 
     for (int i = 0; i < STEPS; i++) {
         if (outTrans < 0.018) break;
@@ -946,37 +1004,39 @@ void marchDuctSmoke(
                 vec3 lp = p + L.keyDir * sDist;
                 float wfL;
                 float sd = sampleDuctSmoke(lp, phase, false, wfL);
-                tauL += sd * sDist * 1.55;
-                if (sdBaffle(lp) < 0.015) bafShadow *= 0.22;
+                tauL += sd * sDist * 1.95;
+                if (sdBaffle(lp) < 0.015) bafShadow *= 0.20;
                 sDist *= 1.65;
             }
 
             float wfD;
             float dLight = sampleDuctSmoke(p + L.keyDir * 0.048, phase, false, wfD);
-            float ridgeSlope = sat((dens - dLight) * 0.36 + 0.5);
+            float ridgeSlope = sat((dens - dLight) * 0.65 + 0.5);
 
-            float T_direct = exp(-tauL * 2.75) * bafShadow;
-            float T_multi  = 0.19 * exp(-tauL * 0.62) + 0.045 * exp(-tauL * 0.16);
+            float T_direct = exp(-tauL * 2.85) * bafShadow;
+            float T_multi  = 0.13 * exp(-tauL * 0.68) + 0.03 * exp(-tauL * 0.18);
             float directAtten = T_direct + T_multi;
 
-            float powder = 1.0 - 0.74 * exp(-dens * 1.25);
-            float relief = mix(0.32, 1.38, ridgeSlope);
+            float powder = 1.0 - 0.78 * exp(-dens * 1.35);
+            float relief = mix(0.24, 1.48, ridgeSlope);
 
-            float thinRim = max(exp(-tauL * 0.74) - exp(-tauL * 2.65), 0.0);
-            vec3 ridgeCol = mix(vec3(0.64, 0.70, 0.78), L.keyCol * 0.40, sat(T_direct * 1.45));
-            vec3 directLight = ridgeCol * directAtten * relief * (0.40 + hgBack * 1.80) * mix(0.55, 1.0, powder);
+            // Luminous silver-lining forward scattering concentrated in thin eddy margins
+            float thinRim = max(exp(-tauL * 0.55) - exp(-tauL * 2.80), 0.0);
+            float thinMargin = mix(0.28, 1.0, sat(thinRim * 1.6 + (1.0 - sat(dens * 0.55))));
+            vec3 ridgeCol = mix(vec3(0.52, 0.58, 0.68), L.keyCol * 0.42, sat(T_direct * 1.45));
+            vec3 directLight = ridgeCol * directAtten * relief * (0.36 + hgBack * 1.75) * mix(0.48, 1.0, powder);
 
-            vec3 mieRim = L.rimCol * (T_direct * hgFwd * 1.60 * L.mieBoost + thinRim * 0.62 * L.mieBoost);
+            vec3 mieRim = L.rimCol * (T_direct * hgFwd * 1.55 * thinMargin * L.mieBoost + thinRim * 0.95 * L.mieBoost);
 
             float topAO = smoothstep(0.30, 1.85, p.y);
-            float creviceAO = mix(0.22, 1.0, sat(ridgeSlope * 0.74 + exp(-dens * 0.35) * 0.26));
-            vec3 coolAmb = mix(L.ambCool * 0.24, L.ambCool * 1.02, topAO) * creviceAO;
+            float creviceAO = mix(0.18, 1.0, sat(ridgeSlope * 0.74 + exp(-dens * 0.35) * 0.26));
+            vec3 coolAmb = mix(L.ambCool * 0.18, L.ambCool * 0.92, topAO) * creviceAO;
 
             float nearBench = exp(-max(p.y, 0.0) * 1.4);
-            vec3 benchBounce = L.ambWarm * nearBench * 0.18;
+            vec3 benchBounce = L.ambWarm * nearBench * 0.16;
 
-            vec3 smokeAlbedo = mix(vec3(0.60, 0.64, 0.70), vec3(0.76, 0.78, 0.81), wf * 0.55);
-            vec3 scatterCol = smokeAlbedo * (directLight + coolAmb + benchBounce) + mieRim * 0.56;
+            vec3 smokeAlbedo = mix(vec3(0.58, 0.63, 0.70), vec3(0.75, 0.78, 0.82), wf * 0.55);
+            vec3 scatterCol = smokeAlbedo * (directLight + coolAmb + benchBounce) + mieRim * 0.60;
 
             float effDens = max(dens, 0.0);
             float stepTrans = exp(-effDens * stepLen * sigmaT);
