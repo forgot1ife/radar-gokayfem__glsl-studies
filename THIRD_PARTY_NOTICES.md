@@ -30,7 +30,7 @@ SOFTWARE.
 
 ## Stephen Hill — ACES fitted transform
 
-All 30 terrain shaders use Hill’s fit, including its input and output matrices. Baking Lab credits Hill for the implementation and distributes it under the following license. [ACES.hlsl](https://github.com/TheRealMJP/BakingLab/blob/master/BakingLab/ACES.hlsl) · [Baking Lab license](https://github.com/TheRealMJP/BakingLab/blob/master/LICENSE)
+All 33 terrain shaders use Hill’s fit, including its input and output matrices. Baking Lab credits Hill for the implementation and distributes it under the following license. [ACES.hlsl](https://github.com/TheRealMJP/BakingLab/blob/master/BakingLab/ACES.hlsl) · [Baking Lab license](https://github.com/TheRealMJP/BakingLab/blob/master/LICENSE)
 
 ```text
 MIT License

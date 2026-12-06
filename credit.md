@@ -665,7 +665,7 @@ The ginkgo wind study draws on wind-tunnel studies by Tadrist and colleagues and
 
 ## Terrain studies
 
-The 30 studies use David Hoskins’s hash and Stephen Hill’s matrix-based display transform. The following records identify the field account or photograph used to study the landform. [Shader notices](THIRD_PARTY_NOTICES.md)
+The 33 studies use David Hoskins’s hash and Stephen Hill’s matrix-based display transform. The following records identify the field account or photograph used to study the landform. [Shader notices](THIRD_PARTY_NOTICES.md)
 
 ### Field references for Series I and II
 
@@ -880,6 +880,29 @@ The 30 studies use David Hoskins’s hash and Stephen Hill’s matrix-based disp
 - **Photographic reference** [Ridge MOSAiC](https://commons.wikimedia.org/wiki/File:Ridge_MOSAiC.jpg)
 - **Credited creator or organization** Evgenii Salganik
 - **First commit** [3d29df4](https://github.com/gokayfem/glsl-studies/commit/3d29df4f72b86ef29ec46a361069c11494696918)
+
+### Salt-marsh topology fixtures (Series IV)
+
+#### Shader `terrain-lib-31-marsh-creek-fork`
+
+- **Study** [Salt-marsh creek fork](terrain/lib/31_marsh_creek_fork.glsl)
+- **Landform or feature** Bifurcating intertidal creek fixture (`outlet` to paired `inlet` sockets and `mudbank` divider) with C² analytic cross-sections and interior-windowed breakup noise on `[-16, +16]²` m
+- **Adapted helpers** David Hoskins, Hash without Sine (`hash`, MIT); Stephen Hill, ACES fitted transform (`aces`, MIT); Inigo Quilez, quadratic smooth minimum (`smin`, MIT). See [Third-party notices](THIRD_PARTY_NOTICES.md)
+- **Field reference** [NOAA salt-marsh and tidal-creek guide](https://repository.library.noaa.gov/view/noaa/42007/noaa_42007_DS1.pdf) · Companion visual target [08 tidal marsh](terrain/lib/08_tidal_marsh.glsl)
+
+#### Shader `terrain-lib-32-marsh-blocked-levee`
+
+- **Study** [Salt-marsh blocked levee](terrain/lib/32_marsh_blocked_levee.glsl)
+- **Landform or feature** Continuous raised dry earthen levee (`+1.48` m crest) across `levee` sockets blocking drainage between `outlet` and `inlet` dead-end tidal creek basins, staying strictly dry above test and flood tides
+- **Adapted helpers** David Hoskins, Hash without Sine (`hash`, MIT); Stephen Hill, ACES fitted transform (`aces`, MIT). See [Third-party notices](THIRD_PARTY_NOTICES.md)
+- **Field reference** [NOAA salt-marsh and tidal-creek guide](https://repository.library.noaa.gov/view/noaa/42007/noaa_42007_DS1.pdf) · Companion visual target [08 tidal marsh](terrain/lib/08_tidal_marsh.glsl)
+
+#### Shader `terrain-lib-33-marsh-submerged-bank`
+
+- **Study** [Salt-marsh submerged bank](terrain/lib/33_marsh_submerged_bank.glsl)
+- **Landform or feature** Intertidal ebb-tidal submerged mudbank shoal (`-0.10` m) transitioning between a narrow `inlet` channel and a broad `open-water` estuary socket alongside a continuous curved deep thalweg
+- **Adapted helpers** David Hoskins, Hash without Sine (`hash`, MIT); Stephen Hill, ACES fitted transform (`aces`, MIT). See [Third-party notices](THIRD_PARTY_NOTICES.md)
+- **Field reference** [NOAA salt-marsh and tidal-creek guide](https://repository.library.noaa.gov/view/noaa/42007/noaa_42007_DS1.pdf) · Companion visual target [08 tidal marsh](terrain/lib/08_tidal_marsh.glsl)
 
 The series also used  three photographs to compare tree stands and foliage.
 
