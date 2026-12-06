@@ -579,7 +579,7 @@ All 10 standalone files under `fibres/lib/` use David Hoskins' "Hash without Sin
 
 ## Leaf studies
 
-The ten previews are renders of the linked shaders, not photographs. The shaders use David Hoskins’ [Hash without Sine](https://www.shadertoy.com/view/4djSRW) for procedural variation and Krzysztof Narkowicz’s [ACES filmic fit](https://knarkowicz.wordpress.com/2016/01/06/aces-filmic-tone-mapping-curve/) for display. Shared lighting methods include GGX highlights, Schlick’s Fresnel approximation and Beer–Lambert attenuation through an estimated blade thickness.
+The eleven previews are renders of the linked shaders, not photographs. The shaders use David Hoskins’ [Hash without Sine](https://www.shadertoy.com/view/4djSRW) for procedural variation and Krzysztof Narkowicz’s [ACES filmic fit](https://knarkowicz.wordpress.com/2016/01/06/aces-filmic-tone-mapping-curve/) for display. Shared lighting methods include GGX highlights, Schlick’s Fresnel approximation and Beer–Lambert attenuation through an estimated blade thickness.
 
 #### Shader `leaves-lib-01-ginkgo`
 
@@ -660,6 +660,13 @@ The ten previews are renders of the linked shaders, not photographs. The shaders
 - **Structure represented** Folded keel, parallel veins and a split tip
 - **Local helper or formula** [David Hoskins, hash](THIRD_PARTY_NOTICES.md#david-hoskins--hash-without-sine) · [Krzysztof Narkowicz, filmic curve](THIRD_PARTY_NOTICES.md#krzysztof-narkowicz--aces-filmic-tone-mapping-curve) · [Inigo Quilez, distance formulation](#distance-formulas) · [Inigo Quilez, quadratic distance blend](THIRD_PARTY_NOTICES.md#quadratic-distance-blends)
 - **First commit** [0fd1e1b](https://github.com/gokayfem/glsl-studies/commit/0fd1e1b0770d2450cbcfc5bc81260cbafc53e5c1)
+
+#### Shader `leaves-lib-11-curled-leaf`
+
+- **Study** [Curled leaf transfer](leaves/lib/11_curled_leaf.glsl) · [Paired viewer](leaves/curled_leaf_viewer.html)
+- **Botanical reference** Conduplicate curled botanical leaf blade with pinnate camptodromous secondary venation and polygonal areole veinlets
+- **Structure represented** Deeply folded concave leaf trough with self-shadowing curled walls, chlorophyll-green diffuse interreflection across the crease, front/back thin-leaf transmission, and real order-2 spherical-harmonics transfer reconstruction baked from a directly integrated procedural reference
+- **Local helper or formula** [David Hoskins, hash](THIRD_PARTY_NOTICES.md#david-hoskins--hash-without-sine) · [Krzysztof Narkowicz, filmic curve](THIRD_PARTY_NOTICES.md#krzysztof-narkowicz--aces-filmic-tone-mapping-curve) · [Inigo Quilez, distance formulation & tetrahedral SDF gradient](#distance-formulas) · [Inigo Quilez, quadratic distance blend](THIRD_PARTY_NOTICES.md#quadratic-distance-blends) · [Inigo Quilez, Voronoi edges](THIRD_PARTY_NOTICES.md#voronoi-edges)
 
 The ginkgo wind study draws on wind-tunnel studies by Tadrist and colleagues and broad-leaf drag measurements by Steven Vogel. The GLSL deformation and timing were developed for this study. [Research references and implementation details](leaves/GINKGO_WIND.md)
 

@@ -58,11 +58,11 @@ SOFTWARE.
 
 ## Krzysztof Narkowicz — ACES Filmic Tone Mapping Curve
 
-The ten fibre studies, ten leaf studies, fur studies 01–09, mechanical studies 01–10, and 142 standalone studies across the expansion collections use Narkowicz’s five-coefficient fit. The author offers the implementation under CC0 or MIT. GLSL Studies uses this curve under the [CC0 dedication](https://creativecommons.org/publicdomain/zero/1.0/). [Author’s publication and terms](https://knarkowicz.wordpress.com/2016/01/06/aces-filmic-tone-mapping-curve/)
+The ten fibre studies, eleven leaf studies, fur studies 01–09, mechanical studies 01–10, and 142 standalone studies across the expansion collections use Narkowicz’s five-coefficient fit. The author offers the implementation under CC0 or MIT. GLSL Studies uses this curve under the [CC0 dedication](https://creativecommons.org/publicdomain/zero/1.0/). [Author’s publication and terms](https://knarkowicz.wordpress.com/2016/01/06/aces-filmic-tone-mapping-curve/)
 
 ## Inigo Quilez — box and capped-cylinder distance functions
 
-The material and sculpt common layers use Quilez’s box and capped-cylinder functions. Sculpt tools 21, 22 and 25, along with 62 standalone studies across the expansion collections, also use Quilez’s SDF primitive constructions, 103 use his quadratic smooth minimum/maximum (`smin`/`smax`), and 128 use his tetrahedral SDF gradient (`normalsSDF`). Microsoft’s sample preserves Quilez’s MIT notice alongside the primitives. Other studies using the same construction are listed in the [distance formula credits](credit.md#distance-formulas).
+The material and sculpt common layers use Quilez’s box and capped-cylinder functions. Sculpt tools 21, 22 and 25, along with 62 standalone studies across the expansion collections, also use Quilez’s SDF primitive constructions, 104 (including `leaves/lib/11_curled_leaf.glsl`) use his quadratic smooth minimum/maximum (`smin`/`smax`), and 129 (including `leaves/lib/11_curled_leaf.glsl`) use his tetrahedral SDF gradient (`normalsSDF`). Microsoft’s sample preserves Quilez’s MIT notice alongside the primitives. Other studies using the same construction are listed in the [distance formula credits](credit.md#distance-formulas).
 
 ### Quadratic distance blends
 
@@ -70,7 +70,7 @@ The material and sculpt common layers mix signed distances using Quilez’s quad
 
 ### Voronoi edges
 
-The common layers’ `voronoi2` and `voronoi3` and the citrus study’s `citrusVoronoi` use Quilez’s nearest-cell and bisector search. Cycles identifies the original Voronoi shaders and records Quilez’s 2013 MIT grant for them. [Original Voronoi edges shader](https://www.shadertoy.com/view/ldl3W8) · [Cycles attribution and SPDX notice](https://github.com/blender/blender/blob/c7fc78b81ecb8beb332d064f572d8e2ed9219717/intern/cycles/kernel/svm/voronoi.h#L8-L23)
+The common layers’ `voronoi2` and `voronoi3`, the citrus study’s `citrusVoronoi`, and `leaves/lib/11_curled_leaf.glsl`’s `areoleNet` use Quilez’s nearest-cell and bisector search. Cycles identifies the original Voronoi shaders and records Quilez’s 2013 MIT grant for them. [Original Voronoi edges shader](https://www.shadertoy.com/view/ldl3W8) · [Cycles attribution and SPDX notice](https://github.com/blender/blender/blob/c7fc78b81ecb8beb332d064f572d8e2ed9219717/intern/cycles/kernel/svm/voronoi.h#L8-L23)
 
 ### Round cone and ellipsoid
 

@@ -1,6 +1,6 @@
 # GLSL Studies
 
-454 procedural graphics studies for GLSL ES 3.00 and WebGL2. The project’s GLSL source, documentation, and rendered previews are available under the [MIT License](LICENSE).
+455 procedural graphics studies for GLSL ES 3.00 and WebGL2. The project’s GLSL source, documentation, and rendered previews are available under the [MIT License](LICENSE).
 
 | Collection | Studies | Integration |
 | --- | ---: | --- |
@@ -8,7 +8,7 @@
 | [Materials](#material-studies) | 19 | Function modules |
 | [Fur](#fur-studies) | 10 | Standalone fragment shaders |
 | [Fibres](#fibre-rendering-and-relighting-studies) | 10 | Standalone fragment shaders |
-| [Leaves](#leaf-studies) | 10 | Standalone fragment shaders |
+| [Leaves](#leaf-studies) | 11 | Standalone fragment shaders |
 | [Terrain](#procedural-terrain-studies) | 30 | Standalone fragment shaders |
 | [Volumes](#volume-studies) | 40 | Participating media, transient transport and angular optics |
 | [Interfaces](#interface-studies) | 10 | Scene modules with camera and caustic passes |
@@ -156,6 +156,8 @@ The grass blade accepts the same wind-strength and time controls. Its three-gust
 
 The fern uses the grass wind controls and 15-second cycle. The central stalk carries all leaflet attachments through the bend. Each leaflet adds a smaller flex that grows toward its free end. Leave `uWindStrength` at zero for the original still frond. [Fern shader](leaves/lib/07_fern_frond.glsl)
 
+The curled leaf study demonstrates relightable order-2 spherical-harmonics transfer across a deeply folded blade: neighboring curled walls cast self-shadows across the midrib crease, exchange chlorophyll-green indirect bounce light, and transmit backlit illumination through thin mesophyll. The lamp rotates smoothly over a three-second cycle (`uTime`, hero at `1.2`). Use `uTransportMode` 0–3 (`0` transfer reconstruction, `1` direct-only, `2` indirect-only, `3` directly integrated reference), `uLightMode` 0–3, `uCamMode` 0–1, and `uOpen` 0–1, or inspect interactively in the [paired curled-leaf viewer](leaves/curled_leaf_viewer.html). [Curled leaf shader](leaves/lib/11_curled_leaf.glsl)
+
 | [Ginkgo](leaves/lib/01_ginkgo.glsl) | [Japanese maple](leaves/lib/02_japanese_maple.glsl) | [English oak](leaves/lib/03_english_oak.glsl) |
 | :---: | :---: | :---: |
 | [![Ginkgo render](previews/leaves/01_ginkgo.jpg)](leaves/lib/01_ginkgo.glsl) | [![Japanese maple render](previews/leaves/02_japanese_maple.jpg)](leaves/lib/02_japanese_maple.glsl) | [![English oak render](previews/leaves/03_english_oak.jpg)](leaves/lib/03_english_oak.glsl) |
@@ -163,8 +165,8 @@ The fern uses the grass wind controls and 15-second cycle. The central stalk car
 | [![Mature Monstera render](previews/leaves/04_monstera.jpg)](leaves/lib/04_monstera.glsl) | [![Lotus render](previews/leaves/05_lotus.jpg)](leaves/lib/05_lotus.glsl) | [![Southern magnolia render](previews/leaves/06_southern_magnolia.jpg)](leaves/lib/06_southern_magnolia.glsl) |
 | **[Fern frond](leaves/lib/07_fern_frond.glsl)** | **[Olive](leaves/lib/08_olive.glsl)** | **[Pine needle fascicle](leaves/lib/09_pine_fascicle.glsl)** |
 | [![Fern frond render](previews/leaves/07_fern_frond.jpg)](leaves/lib/07_fern_frond.glsl) | [![Olive render](previews/leaves/08_olive.jpg)](leaves/lib/08_olive.glsl) | [![Pine needle fascicle render](previews/leaves/09_pine_fascicle.jpg)](leaves/lib/09_pine_fascicle.glsl) |
-| **[Grass blade](leaves/lib/10_grass_blade.glsl)** |  |  |
-| [![Grass blade render](previews/leaves/10_grass_blade.jpg)](leaves/lib/10_grass_blade.glsl) |  |  |
+| **[Grass blade](leaves/lib/10_grass_blade.glsl)** | **[Curled leaf transfer](leaves/lib/11_curled_leaf.glsl)** |  |
+| [![Grass blade render](previews/leaves/10_grass_blade.jpg)](leaves/lib/10_grass_blade.glsl) | [![Curled leaf transfer render](previews/leaves/11_curled_leaf.jpg)](leaves/lib/11_curled_leaf.glsl) |  |
 
 ## Procedural terrain studies
 
