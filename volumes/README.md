@@ -115,3 +115,7 @@ The table reports the larger of the two image differences at times 1.4 and 5.6 f
 | Nebula pair | 0.067 | 1 |
 | Zodiacal dust disk | 0.007 | 0 |
 | Night limb airglow | 0.000 | 0 |
+
+## Study 41 (standalone sparse volumetric transport)
+
+[Sparse fog sun shaft](lib/41_sparse_fog_sun_shaft.glsl) is a standalone WebGL2 / GLSL ES 3.00 fragment shader depicting a collimated sun shaft crossing two narrow fog strands separated by a strictly empty gap (`abs(x) <= 0.82`) inside canonical bounds `[-2.4, -0.8, -1.2]` to `[2.4, 1.6, 1.2]`. It supports `uResolution`, `uTime` (3.0 s loop, hero at `1.2`), `uOpen` (`>= 0.5` for analytical optical-depth view), `uLightMode` (`0..3`), and `uCamMode` (`0..1`).
