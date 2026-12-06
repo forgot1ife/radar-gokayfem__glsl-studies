@@ -1,6 +1,6 @@
 # GLSL Studies
 
-454 procedural graphics studies for GLSL ES 3.00 and WebGL2. The project’s GLSL source, documentation, and rendered previews are available under the [MIT License](LICENSE).
+455 procedural graphics studies for GLSL ES 3.00 and WebGL2. The project’s GLSL source, documentation, and rendered previews are available under the [MIT License](LICENSE).
 
 | Collection | Studies | Integration |
 | --- | ---: | --- |
@@ -18,7 +18,7 @@
 | [Wear, deposits and ageing](#wear-deposits-and-ageing) | 16 | Standalone fragment shaders |
 | [Liquid behavior and water surfaces](#liquid-behavior-and-water-surfaces) | 15 | Standalone fragment shaders |
 | [Snow and ice formations](#snow-and-ice-formations) | 11 | Standalone fragment shaders |
-| [Plant structures](#plant-structures) | 15 | Standalone fragment shaders |
+| [Plant structures](#plant-structures) | 16 | Standalone fragment shaders |
 | [Animal surface structures](#animal-surface-structures) | 13 | Standalone fragment shaders |
 | [Minerals and crystals](#minerals-and-crystals) | 14 | Standalone fragment shaders |
 | [Paper, pigment, and print](#paper-pigment-and-print) | 11 | Standalone fragment shaders |
@@ -355,6 +355,8 @@ The pine cone opens as `uOpen` moves from −1 to +1. Its default value of zero 
 | [![Seed pod splitting along a seam render](previews/plants/10_seed_pod_splitting_along_a_seam.jpg)](plants/lib/10_seed_pod_splitting_along_a_seam.glsl) | [![Sunflower seed-head packing render](previews/plants/11_sunflower_seed_head_packing.jpg)](plants/lib/11_sunflower_seed_head_packing.glsl) | [![Birch bark render](previews/plants/12_birch_bark.jpg)](plants/lib/12_birch_bark.glsl) |
 | **[Pine bark plates](plants/lib/13_pine_bark_plates.glsl)** | **[Rose petals](plants/lib/14_rose_petals.glsl)** | **[Strawberry](plants/lib/15_strawberry.glsl)** |
 | [![Pine bark plates render](previews/plants/13_pine_bark_plates.jpg)](plants/lib/13_pine_bark_plates.glsl) | [![Rose petals render](previews/plants/14_rose_petals.jpg)](plants/lib/14_rose_petals.glsl) | [![Strawberry render](previews/plants/15_strawberry.jpg)](plants/lib/15_strawberry.glsl) |
+| **[Sedge tussock](plants/lib/16_sedge_tussock.glsl)** |  |  |
+| [![Sedge tussock render](previews/plants/16_sedge_tussock.jpg)](plants/lib/16_sedge_tussock.glsl) |  |  |
 
 ## Animal surface structures
 

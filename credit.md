@@ -1935,6 +1935,12 @@ These studies follow the first 150 subjects in the project’s GLSL study union 
 - **Local helper or formula** [David Hoskins, hash](THIRD_PARTY_NOTICES.md#david-hoskins--hash-without-sine)
 - **First commit** [c3a6f6c](https://github.com/gokayfem/glsl-studies/commit/c3a6f6c708fc2b2c2a74247e426fe0e7d000842b)
 
+#### Shader `plants-lib-16-sedge-tussock`
+
+- **Study** [Sedge tussock](plants/lib/16_sedge_tussock.glsl)
+- **Feature and reference** *Carex* sedge tussock with V-keeled arching blades, trigonous culms with alternate spikelets, contact-responsive ground cover, contact shadows, and critically damped spring recovery integrated with the rest-pose wind model (`common/wind.glsl`).
+- **Local helper or formula** [David Hoskins, hash](THIRD_PARTY_NOTICES.md#david-hoskins--hash-without-sine) · [Krzysztof Narkowicz, filmic curve](THIRD_PARTY_NOTICES.md#krzysztof-narkowicz--aces-filmic-tone-mapping-curve) · [Inigo Quilez, quadratic distance blend](THIRD_PARTY_NOTICES.md#quadratic-distance-blends) · [Inigo Quilez, tetrahedral SDF gradient](THIRD_PARTY_NOTICES.md#inigo-quilez--box-and-capped-cylinder-distance-functions) · [Project wind model](common/WIND.md)
+
 ### Animal surface structures
 
 #### Shader `animal-lib-01-human-iris-fibres-responding-to-pupil-dilation`

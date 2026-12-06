@@ -4,7 +4,7 @@ These notices cover the identified shader helpers. Other sources and methods are
 
 ## David Hoskins — Hash without Sine
 
-Variants of this hash appear in the sculpt and material common layers, all fur, fibre, leaf and terrain studies, and 70 of the study-union shaders. Those 70 are mechanical 11, construction 01–09, textiles 05–14, wear 10–16, liquids 01–15, ice 01–11, plants 01–15 and animal 01–02, plus 135 standalone studies across the expansion collections (`deformation` 04–10, `skin`, `ceramics`, `food`, `granular`, `thermal`, `metals`, `foams`, `electronics`, `fungi_marine`, `urban`, `vfx_palette`, `vfx_stylized`, `vfx_realistic`, and `vfx_animated`). The [per-file credits](credit.md) identify each use. [Original shader](https://www.shadertoy.com/view/4djSRW) · [Published copy with notice](https://github.com/dartmouth-vcl/sparse-conv-gpis-shadertoy/blob/master/hash.glsl)
+Variants of this hash appear in the sculpt and material common layers, all fur, fibre, leaf and terrain studies, and 71 of the study-union shaders. Those 71 are mechanical 11, construction 01–09, textiles 05–14, wear 10–16, liquids 01–15, ice 01–11, plants 01–16 and animal 01–02, plus 135 standalone studies across the expansion collections (`deformation` 04–10, `skin`, `ceramics`, `food`, `granular`, `thermal`, `metals`, `foams`, `electronics`, `fungi_marine`, `urban`, `vfx_palette`, `vfx_stylized`, `vfx_realistic`, and `vfx_animated`). The [per-file credits](credit.md) identify each use. [Original shader](https://www.shadertoy.com/view/4djSRW) · [Published copy with notice](https://github.com/dartmouth-vcl/sparse-conv-gpis-shadertoy/blob/master/hash.glsl)
 
 ```text
 Copyright (c)2014 David Hoskins.
@@ -58,11 +58,11 @@ SOFTWARE.
 
 ## Krzysztof Narkowicz — ACES Filmic Tone Mapping Curve
 
-The ten fibre studies, ten leaf studies, fur studies 01–09, mechanical studies 01–10, and 142 standalone studies across the expansion collections use Narkowicz’s five-coefficient fit. The author offers the implementation under CC0 or MIT. GLSL Studies uses this curve under the [CC0 dedication](https://creativecommons.org/publicdomain/zero/1.0/). [Author’s publication and terms](https://knarkowicz.wordpress.com/2016/01/06/aces-filmic-tone-mapping-curve/)
+The ten fibre studies, ten leaf studies, fur studies 01–09, mechanical studies 01–10, plant study 16, and 142 standalone studies across the expansion collections use Narkowicz’s five-coefficient fit. The author offers the implementation under CC0 or MIT. GLSL Studies uses this curve under the [CC0 dedication](https://creativecommons.org/publicdomain/zero/1.0/). [Author’s publication and terms](https://knarkowicz.wordpress.com/2016/01/06/aces-filmic-tone-mapping-curve/)
 
 ## Inigo Quilez — box and capped-cylinder distance functions
 
-The material and sculpt common layers use Quilez’s box and capped-cylinder functions. Sculpt tools 21, 22 and 25, along with 62 standalone studies across the expansion collections, also use Quilez’s SDF primitive constructions, 103 use his quadratic smooth minimum/maximum (`smin`/`smax`), and 128 use his tetrahedral SDF gradient (`normalsSDF`). Microsoft’s sample preserves Quilez’s MIT notice alongside the primitives. Other studies using the same construction are listed in the [distance formula credits](credit.md#distance-formulas).
+The material and sculpt common layers use Quilez’s box and capped-cylinder functions. Sculpt tools 21, 22 and 25, along with 62 standalone studies across the expansion collections, also use Quilez’s SDF primitive constructions, 104 use his quadratic smooth minimum/maximum (`smin`/`smax`, including `plants` 16), and 129 use his tetrahedral SDF gradient (`normalsSDF`, including `plants` 16). Microsoft’s sample preserves Quilez’s MIT notice alongside the primitives. Other studies using the same construction are listed in the [distance formula credits](credit.md#distance-formulas).
 
 ### Quadratic distance blends
 
