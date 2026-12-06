@@ -167,6 +167,8 @@ vec2 sedimentDelta(vec2 p) {
     float zc = inletCenterZ(p.x);
     float distC = abs(p.y - zc);
     float chanMask = 1.0 - smoothstep(1.9, 4.1, distC);
+    float morphScale = smoothstep(0.08, 0.90, isOpen);
+    float barFrontX = mix(-5.5, -11.4, morphScale);
 
     // Scoured plunge pool immediately downstream of masonry apron (X in [-1.9, -6.9])
     float scourX = smoothstep(-1.75, -2.55, p.x) * (1.0 - smoothstep(-5.4, -7.2, p.x));
@@ -174,14 +176,15 @@ vec2 sedimentDelta(vec2 p) {
     float scour = -0.68 * (0.45 + 0.55 * scourShape) * scourX * chanMask;
     scour *= 0.86 + 0.14 * inletFbm(p * 0.65 + vec2(3.1, 1.7));
 
-    // Prograding foreset sandbar lobe downstream of scour (X in [-6.0, -14.2])
-    float barUp = smoothstep(-5.8, -8.4, p.x);
-    float barFront = 1.0 - smoothstep(-11.4, -12.8, p.x); // steep avalanche foreset face
+    // Prograding foreset sandbar lobe downstream of scour (advances with uOpen -> 0)
+    float barMask = 1.0 - smoothstep(2.4, 5.2, abs(p.y - max(zc, -1.5)));
+    float barUp = smoothstep(-5.8, -8.2, p.x);
+    float barFront = 1.0 - smoothstep(barFrontX, barFrontX - 1.4, p.x);
     float barRidge = 0.80 + 0.20 * sin((p.x + 0.25 * (p.y - zc)) * 3.8);
-    float bar = 0.42 * barUp * barFront * chanMask * barRidge;
+    float bar = 0.48 * barUp * barFront * barMask * barRidge;
     bar *= 0.85 + 0.25 * inletFbm(p * 0.85 + vec2(11.0, 4.2));
 
-    return vec2((scour + bar) * isOpen, bar * isOpen);
+    return vec2((scour + bar) * morphScale, bar * morphScale);
 }
 
 float evalBed(vec2 p) {
@@ -230,13 +233,16 @@ float waterHeightRaw(vec2 p, float phase) {
                  * smoothstep(10.0, -2.0, p.x);
     downY += ripple;
 
-    // Blend cleanly with closed-gate state when 0 < uOpen < 1
+    // Blend cleanly with closed-gate state when 0 < uOpen < 1 (advancing bore tongue)
     if (isOpen < 0.999) {
         if (p.x > 0.14) {
             return mix(headY, downY, isOpen);
         }
-        float dryMix = mix(-4.5, downY, smoothstep(0.05, 0.35, isOpen));
-        return dryMix;
+        float boreFrontX = mix(-1.8, -26.5, smoothstep(0.05, 0.92, isOpen));
+        if (p.x < boreFrontX - 1.5) return -99.0;
+        float frontDrop = smoothstep(boreFrontX - 1.2, boreFrontX + 2.4, p.x);
+        float tongueY = mix(evalBed(p) - 0.18, downY, frontDrop);
+        return mix(-99.0, tongueY, smoothstep(0.03, 0.14, isOpen));
     }
     return downY;
 }
@@ -261,25 +267,29 @@ float evalSaturation(vec2 p) {
     float tideBias = 0.14 * clamp(uTide, -1.0, 1.0);
     float headSat = 0.66 + tideBias;
 
-    // Steady seepage curve under closed gate (uOpen = 1.0): drops sharply around cutoff wall
-    float closedDrop = smoothstep(2.2, -2.8, p.x);
-    float closedDown = mix(-1.45, -2.45, smoothstep(-2.8, -18.0, p.x)) + 0.25 * tideBias;
+    // Steady seepage curve under closed gate (uOpen = 1.0): drops steeply around cutoff wall
+    float closedDrop = smoothstep(2.0, -2.4, p.x);
+    float closedDown = mix(-1.68, -2.65, smoothstep(-2.4, -18.0, p.x)) + 0.22 * tideBias;
     float closedSat = mix(headSat, closedDown, closedDrop);
 
-    // Active breach phreatic curve (uOpen = 0.0): follows headwater, dips modestly through
-    // weir sub-base, then rises under the scour pool & flood bore before sloping ahead
-    float weirDip = -0.32 * exp(-sq(p.x / 1.9));
-    float boreSat = mix(0.22, -0.32, smoothstep(-6.0, -24.0, p.x)) + 0.30 * tideBias;
-    float activeSat = mix(headSat, boreSat, smoothstep(3.5, -6.0, p.x)) + weirDip;
-    // Cap active saturation cleanly just above active bore/waterline in channel
-    float bedH = evalBed(p);
-    activeSat = max(activeSat, min(bedH + 0.12, evalWater(p) + 0.06));
+    // Active breach delayed phreatic curve (uOpen = 0.0):
+    // Drops through the masonry cutoff wall, rises slightly under the scoured plunge pool,
+    // and lags ~0.6-1.0 m BELOW the prograding foreset sandbar & bore, leaving a crisp
+    // unsaturated golden-buff vadose sand/silt lens between surface water and capillary fringe.
+    float cutoffDrop = smoothstep(2.2, -1.6, p.x);
+    float poolHump = 0.28 * exp(-sq((p.x + 3.8) / 2.1));
+    float downPhreatic = mix(-1.05, -2.15, smoothstep(-4.5, -24.0, p.x)) + poolHump + 0.24 * tideBias;
+    float activeSat = mix(headSat, downPhreatic, cutoffDrop);
 
-    float s = mix(closedSat, activeSat, isOpen);
+    // Subtle infiltration advance with gate opening progression
+    float frontReach = mix(-2.2, -25.0, smoothstep(0.08, 0.95, isOpen));
+    float infilAdvance = smoothstep(frontReach - 2.0, frontReach + 4.0, p.x);
+    float s = mix(closedSat, mix(closedSat, activeSat, infilAdvance), isOpen);
+
     // Slight natural lateral rise toward saturated marsh peat banks
     float zc = inletCenterZ(p.x);
     float bankDist = abs(p.y - zc);
-    s += 0.12 * smoothstep(2.5, 9.0, bankDist) * (0.35 + 0.65 * isOpen);
+    s += 0.14 * smoothstep(2.6, 9.0, bankDist) * (0.35 + 0.65 * isOpen);
     return s;
 }
 
@@ -340,10 +350,17 @@ vec2 mapSolid(vec3 p) {
     float bedH = evalBed(p.xz);
     float dBed = (p.y - bedH) * 0.65;
 
-    // Subtle stone masonry sill step / apron lip on downstream toe (flush with -0.36 sill)
-    if (abs(p.x) < 2.2 && abs(p.z) < 3.6) {
+    // Subtle stone masonry sill step + buried riprap apron toe blocks (exposed when scoured)
+    if (abs(p.x) < 2.8 && abs(p.z) < 3.6) {
         float dApron = sdBox(p - vec3(-1.35, -0.48, 0.0), vec3(0.92, 0.11, 2.90));
         dBed = min(dBed, dApron);
+        if (breachActive() > 0.05 && p.x < -1.85 && p.x > -2.65 && p.z > -0.1 && p.z < 2.5) {
+            float rip1 = length(p - vec3(-2.18, -0.62, 0.55)) - 0.22;
+            float rip2 = length(p - vec3(-2.28, -0.70, 1.35)) - 0.25;
+            float rip3 = length(p - vec3(-2.12, -0.58, 2.05)) - 0.20;
+            float ripBump = 0.04 * (inletNoise(p.xz * 7.0) - 0.5);
+            dBed = min(dBed, min(rip1, min(rip2, rip3)) + ripBump);
+        }
     }
 
     vec2 g = sluiceGateSDF(p);
@@ -453,10 +470,13 @@ vec4 shadeCutawayFace(vec3 p, inout vec3 N, out float satFactor, out float isMas
     float preBed = inletBed(p.xz);
     float barThick = sedimentDelta(p.xz).y;
     float satH = evalSaturation(p.xz);
+    float wH = evalWater(p.xz);
 
-    // Subsurface saturation gradient (capillary fringe 0.26 m thick above phreatic line)
-    satFactor = smoothstep(satH + 0.24, satH - 0.08, p.y);
-    float capillaryBand = exp(-sq((p.y - satH) / 0.085));
+    // Delayed subsurface phreatic saturation + thin surface infiltration skin beneath active water
+    float deepSat = smoothstep(satH + 0.16, satH - 0.06, p.y);
+    float surfWet = (wH > bedH - 0.02) ? smoothstep(bedH - 0.10, bedH - 0.01, p.y) : 0.0;
+    satFactor = max(deepSat, surfWet * 0.85);
+    float capillaryBand = exp(-sq((p.y - satH) / 0.068));
 
     // Check if inside ashlar masonry weir & deep cutoff key-wall (crisp block-aligned edges)
     float courseH = 0.38;
@@ -475,25 +495,32 @@ vec4 shadeCutawayFace(vec3 p, inout vec3 N, out float satFactor, out float isMas
     float clayTop = -2.35 + warp;
     float sandTop = -0.95 + 0.8 * warp;
 
-    // 1. Basal marine clay (slate blue-grey, fine horizontal varves)
+    // 1. Heterolithic basal marine clay + wavy pale-buff sandy-silt flaser laminae
     float varve = inletNoise(vec2(p.x * 0.6, p.y * 14.0));
-    vec3 clayDry = mix(vec3(0.22, 0.25, 0.28), vec3(0.28, 0.31, 0.33), varve);
-    vec3 clayWet = clayDry * vec3(0.46, 0.48, 0.50);
-    vec3 clayCol = mix(clayDry, clayWet, satFactor);
+    float flaser = smoothstep(0.55, 0.85, sin(p.y * 19.0 + 3.2 * inletNoise(p.xy * 0.85)));
+    vec3 clayDry = mix(vec3(0.24, 0.27, 0.31), vec3(0.32, 0.35, 0.37), varve);
+    clayDry = mix(clayDry, vec3(0.46, 0.42, 0.34), flaser * 0.42);
+    vec3 clayWet = clayDry * vec3(0.50, 0.52, 0.54);
+    vec3 clayCol = mix(clayDry, clayWet, deepSat);
 
-    // 2. Lower permeable fluvial sand & gravel lens (bright warm buff-ochre -> dark damp umber)
+    // 2. Lower permeable fluvial sand & basal scour gravel lag (warm golden-buff -> dark damp umber)
     float grain = inletFbm(vec2(p.x * 2.8, p.y * 7.5));
-    float gravel = roundSpeck(vec2(p.x * 4.5, p.y * 5.2), 0.36, 0.36)
-                 * smoothstep(clayTop + 0.65, clayTop + 0.05, p.y);
-    vec3 sandDry = mix(vec3(0.56, 0.46, 0.31), vec3(0.68, 0.57, 0.39), grain);
-    sandDry = mix(sandDry, vec3(0.36, 0.31, 0.26), gravel * 0.65);
-    vec3 sandWet = sandDry * vec3(0.32, 0.28, 0.23);
+    float gravelBase = roundSpeck(vec2(p.x * 4.2, p.y * 5.0), 0.38, 0.38)
+                     * smoothstep(clayTop + 0.72, clayTop + 0.05, p.y);
+    float scourLag = roundSpeck(vec2(p.x * 5.8, p.y * 6.5), 0.48, 0.36)
+                   * smoothstep(-0.90, -1.35, bedH) * smoothstep(bedH - 0.32, bedH - 0.01, p.y);
+    float gravel = max(gravelBase, scourLag);
+    vec3 sandDry = mix(vec3(0.60, 0.50, 0.33), vec3(0.72, 0.61, 0.42), grain);
+    sandDry = mix(sandDry, vec3(0.28, 0.25, 0.23), gravel * 0.72);
+    vec3 sandWet = sandDry * vec3(0.30, 0.26, 0.21);
     vec3 sandCol = mix(sandDry, sandWet, satFactor);
 
-    // 3. Upper tidal silt & organic marsh peat
-    float lam = inletFbm(vec2(p.x * 1.4, p.y * 11.0));
-    vec3 siltDry = mix(vec3(0.42, 0.35, 0.25), vec3(0.52, 0.44, 0.32), lam);
-    vec3 siltWet = siltDry * vec3(0.34, 0.30, 0.25);
+    // 3. Upper heterolithic tidal silt & organic marsh mud couplets
+    float lam = inletFbm(vec2(p.x * 1.6, p.y * 13.0));
+    float mudCouplet = smoothstep(0.48, 0.82, sin(p.y * 24.0 + 1.8 * inletNoise(p.xy * 1.4)));
+    vec3 siltDry = mix(vec3(0.44, 0.37, 0.26), vec3(0.56, 0.48, 0.35), lam);
+    siltDry = mix(siltDry, vec3(0.29, 0.25, 0.20), mudCouplet * 0.45);
+    vec3 siltWet = siltDry * vec3(0.32, 0.28, 0.23);
     vec3 siltCol = mix(siltDry, siltWet, satFactor);
 
     // Blend strata cleanly
@@ -504,49 +531,57 @@ vec4 shadeCutawayFace(vec3 p, inout vec3 N, out float satFactor, out float isMas
     float marshMask = smoothstep(0.18, 0.55, preBed);
     float rootMat = smoothstep(bedH - 0.20, bedH - 0.04, p.y) * marshMask;
     float rootFibre = inletFbm(vec2(p.x * 7.0, p.y * 16.0));
-    vec3 rootCol = mix(vec3(0.14, 0.10, 0.06), vec3(0.24, 0.18, 0.09), rootFibre)
+    vec3 rootCol = mix(vec3(0.14, 0.10, 0.06), vec3(0.26, 0.19, 0.10), rootFibre)
                  * mix(1.0, 0.55, satFactor);
     strataCol = mix(strataCol, rootCol, rootMat * 0.88);
 
-    // Prograding foreset sandbar wedge (uOpen = 0): crisp unconformity sitting over preBed
+    // Prograding foreset sandbar wedge (uOpen = 0): crisp ~22 deg dipping foreset cross-beds
+    float foresetBump = 0.0;
     if (barThick > 0.005) {
-        float inBar = smoothstep(preBed - 0.03, preBed + 0.03, p.y);
-        float foreset = 0.5 + 0.5 * sin((p.x + p.y * 1.8) * 14.0 + 2.0 * inletNoise(p.xy * 3.0));
-        vec3 barCol = mix(vec3(0.56, 0.45, 0.28), vec3(0.68, 0.56, 0.36), foreset * 0.5 + 0.3);
-        barCol *= mix(1.0, 0.52, satFactor);
-        // Thin dark organic horizon right at the buried pre-breach bed contact
-        float unconf = exp(-sq((p.y - preBed) / 0.025)) * smoothstep(0.02, 0.10, barThick);
+        float inBar = smoothstep(preBed - 0.025, preBed + 0.025, p.y);
+        float phaseBed = (p.x * 0.46 + p.y * 0.89) * 32.0 + 2.6 * inletNoise(p.xy * 2.4);
+        float foreset = smoothstep(-0.6, 0.75, sin(phaseBed));
+        float heavyMineral = pow(0.5 - 0.5 * cos(phaseBed * 1.0), 3.0);
+        float fineBed = inletFbm(vec2(p.x * 3.8 + p.y * 5.2, p.y * 16.0));
+        vec3 barCol = mix(vec3(0.46, 0.35, 0.21), vec3(0.78, 0.66, 0.44), foreset * 0.75 + 0.20 * fineBed);
+        barCol = mix(barCol, vec3(0.24, 0.19, 0.13), heavyMineral * 0.48);
+        // Keep internal foreset wedge bright vadose golden-buff except thin top wetted skin
+        float barSat = max(deepSat, surfWet * 0.72 * smoothstep(bedH - 0.07, bedH - 0.01, p.y));
+        barCol *= mix(1.0, 0.48, barSat);
+        // Crisp dark organic horizon right at the buried pre-breach bed contact
+        float unconf = exp(-sq((p.y - preBed) / 0.024)) * smoothstep(0.02, 0.09, barThick);
         strataCol = mix(strataCol, barCol, inBar);
-        strataCol = mix(strataCol, vec3(0.12, 0.09, 0.06), unconf * 0.72);
+        strataCol = mix(strataCol, vec3(0.11, 0.08, 0.05), unconf * 0.85);
+        foresetBump = inBar * (foreset - 0.5) * 0.55;
     }
 
     // Crisp capillary mineral-dampness line along phreatic surface satH (porous strata only)
-    float phreaticLine = capillaryBand * (1.0 - isMasonry * 0.75) * smoothstep(bedH, bedH - 0.10, p.y);
-    strataCol *= 1.0 - 0.44 * phreaticLine;
+    float phreaticLine = capillaryBand * (1.0 - isMasonry * 0.75) * smoothstep(bedH - 0.04, bedH - 0.16, p.y);
+    strataCol *= 1.0 - 0.48 * phreaticLine;
 
     // Ashlar stone masonry weir & cutoff wall shading
     float joint = masonryJoint(p);
     float stoneVar = hash12(floor(vec2((abs(p.z) < 0.08 ? p.x : p.x + p.z) / 0.78, p.y / 0.38)));
-    vec3 stoneDry = mix(vec3(0.42, 0.41, 0.38), vec3(0.54, 0.51, 0.46), stoneVar)
+    vec3 stoneDry = mix(vec3(0.44, 0.43, 0.40), vec3(0.56, 0.53, 0.48), stoneVar)
                   * (0.85 + 0.15 * inletFbm(p.xy * 3.5));
-    stoneDry = mix(stoneDry, vec3(0.19, 0.18, 0.17), joint * 0.82);
-    vec3 stoneCol = mix(stoneDry, stoneDry * vec3(0.48, 0.49, 0.47), satFactor * 0.85);
+    stoneDry = mix(stoneDry, vec3(0.18, 0.17, 0.16), joint * 0.84);
+    vec3 stoneCol = mix(stoneDry, stoneDry * vec3(0.46, 0.47, 0.45), deepSat * 0.85);
 
     vec3 albedo = mix(strataCol, stoneCol, isMasonry);
 
-    // Cut-face subtle relief normal perturbation (strata laminae + masonry joints)
+    // Cut-face subtle relief normal perturbation (strata laminae + cross-beds + masonry joints)
     vec3 nShift = vec3(0.0);
     if (abs(p.z) < 0.05) {
-        float bump = mix(varve * 0.3 + grain * 0.3, -joint * 0.9, isMasonry);
-        float bumpX = mix(inletNoise(vec2((p.x + 0.03) * 2.8, p.y * 7.5)) * 0.3,
+        float bump = mix(varve * 0.3 + grain * 0.35 + flaser * 0.25 + foresetBump, -joint * 0.9, isMasonry);
+        float bumpX = mix(inletNoise(vec2((p.x + 0.03) * 2.8, p.y * 7.5)) * 0.35,
                           -masonryJoint(p + vec3(0.03, 0.0, 0.0)) * 0.9, isMasonry);
-        float bumpY = mix(inletNoise(vec2(p.x * 2.8, (p.y + 0.03) * 7.5)) * 0.3,
+        float bumpY = mix(inletNoise(vec2(p.x * 2.8, (p.y + 0.03) * 7.5)) * 0.35,
                           -masonryJoint(p + vec3(0.0, 0.03, 0.0)) * 0.9, isMasonry);
-        nShift = vec3((bump - bumpX) * 1.4, (bump - bumpY) * 1.4, 0.0);
+        nShift = vec3((bump - bumpX) * 1.5, (bump - bumpY) * 1.5, 0.0);
     }
     N = normalize(N + nShift);
 
-    float rough = mix(0.86, 0.24, satFactor * (1.0 - isMasonry * 0.5));
+    float rough = mix(0.86, 0.19, satFactor * (1.0 - isMasonry * 0.5));
     return vec4(albedo, rough);
 }
 
@@ -555,63 +590,80 @@ vec4 shadeTerrainTop(vec3 p, float matId, inout vec3 N, out float satFactor) {
         // Steel sluice gate / gantry (10) or stainless screw stem / handwheel (11)
         satFactor = 0.0;
         if (matId > 10.5) {
-            return vec4(vec3(0.62, 0.64, 0.66), 0.28);
+            float thread = 0.5 + 0.5 * sin(p.y * 62.0);
+            N = normalize(N + vec3(0.0, 0.18 * cos(p.y * 62.0), 0.0) * smoothstep(2.6, 2.8, p.y));
+            return vec4(mix(vec3(0.56, 0.58, 0.61), vec3(0.74, 0.76, 0.79), thread), 0.18);
         }
-        float rust = smoothstep(0.55, 0.82, inletFbm(p.yz * 2.8 + vec2(p.x * 3.0, 0.0)));
+        float rust = smoothstep(0.52, 0.82, inletFbm(p.yz * 3.0 + vec2(p.x * 3.0, 0.0)));
         float waterlineRust = smoothstep(0.65, -0.35, p.y) * 0.45;
-        vec3 steel = mix(vec3(0.18, 0.22, 0.25), vec3(0.32, 0.16, 0.09), sat(rust * 0.6 + waterlineRust));
-        return vec4(steel, 0.42);
+        float rivet = roundSpeck(vec2(p.z * 7.5, p.y * 7.5), 0.35, 0.28);
+        vec3 steel = mix(vec3(0.22, 0.26, 0.30), vec3(0.36, 0.18, 0.10), sat(rust * 0.55 + waterlineRust));
+        steel = mix(steel, vec3(0.42, 0.46, 0.50), rivet * 0.40);
+        return vec4(steel, 0.28);
     }
 
     float bedH = evalBed(p.xz);
     float preBed = inletBed(p.xz);
     float barThick = sedimentDelta(p.xz).y;
     float satH = evalSaturation(p.xz);
-    satFactor = smoothstep(satH + 0.24, satH - 0.06, p.y);
+    float wH = evalWater(p.xz);
+    float surfWet = (wH > bedH - 0.02) ? 1.0 : 0.0;
+    satFactor = max(smoothstep(satH + 0.20, satH - 0.06, p.y), surfWet * 0.90);
 
-    // Ashlar weir sill & abutments on surface
+    // Ashlar weir sill, coping stones & moss-weathered mortar joints
     float weirX = 1.0 - smoothstep(1.2, 2.3, abs(p.x));
     float joint = masonryJoint(p);
     float stoneVar = hash12(floor(vec2((p.x + p.z) / 0.78, p.y / 0.38)));
-    vec3 stone = mix(vec3(0.44, 0.42, 0.39), vec3(0.54, 0.51, 0.46), stoneVar);
-    stone = mix(stone, vec3(0.18, 0.17, 0.16), joint * 0.78);
-    // Green tidal algae film near sill waterline
-    float algae = smoothstep(0.25, -0.35, p.y) * smoothstep(0.45, 0.75, inletFbm(p.xz * 2.2));
-    stone = mix(stone, vec3(0.14, 0.20, 0.10), algae * 0.55 * satFactor);
-    stone *= mix(1.0, 0.55, satFactor * 0.75);
+    vec3 stone = mix(vec3(0.44, 0.42, 0.39), vec3(0.56, 0.53, 0.47), stoneVar);
+    // Coping bevel contrast along top of abutment walls
+    float coping = smoothstep(1.42, 1.62, p.y);
+    stone = mix(stone, vec3(0.58, 0.56, 0.52), coping * 0.45);
+    float mortarMoss = joint * smoothstep(0.35, 0.75, inletFbm(p.xz * 2.5));
+    stone = mix(stone, vec3(0.16, 0.16, 0.14), joint * 0.78);
+    stone = mix(stone, vec3(0.14, 0.22, 0.08), mortarMoss * 0.55);
+    // Green tidal algae film near sill waterline & riprap boulders
+    float algae = smoothstep(0.25, -0.55, p.y) * smoothstep(0.42, 0.74, inletFbm(p.xz * 2.2));
+    stone = mix(stone, vec3(0.13, 0.20, 0.09), algae * 0.58 * satFactor);
+    stone *= mix(1.0, 0.54, satFactor * 0.75);
 
-    // Marsh vegetation & mudflat channels
-    float f = inletFbm(p.xz * 1.4);
-    float grass = smoothstep(0.36, 0.72, preBed + 0.14 * (f - 0.5)) * (1.0 - weirX);
-    float wrack = inletFbm(p.xz * 0.22);
-    vec3 cordgrass = mix(vec3(0.11, 0.17, 0.05), vec3(0.40, 0.31, 0.09), wrack + 0.3 * (f - 0.5));
-    vec3 glasswort = vec3(0.28, 0.12, 0.06);
-    vec3 sward = mix(cordgrass, glasswort, smoothstep(0.58, 0.82, inletFbm(p.xz * 0.11 + 4.0)) * 0.45);
-    float blades = (inletNoise(vec2(p.x + 0.4 * p.z, p.z) * vec2(26.0, 7.0)) - 0.5) * 0.45;
+    // Marsh vegetation: Spartina tussock clumps, glasswort & tidal wrack line
+    float f = inletFbm(p.xz * 1.6);
+    float tussock = inletFbm(p.xz * 5.5);
+    float grass = smoothstep(0.34, 0.70, preBed + 0.14 * (f - 0.5)) * (1.0 - weirX);
+    float wrack = inletFbm(p.xz * 0.26);
+    vec3 cordgrass = mix(vec3(0.09, 0.16, 0.045), vec3(0.44, 0.34, 0.10), wrack * 0.7 + 0.35 * tussock);
+    vec3 glasswort = vec3(0.30, 0.12, 0.055);
+    vec3 sward = mix(cordgrass, glasswort, smoothstep(0.56, 0.80, inletFbm(p.xz * 0.12 + 4.0)) * 0.48);
+    // Tidal wrack / dried reed line along high-water bank shoulder
+    float wrackLine = exp(-sq((preBed - 0.46) / 0.075)) * smoothstep(0.35, 0.72, inletFbm(p.xz * 2.8));
+    sward = mix(sward, vec3(0.24, 0.18, 0.11), wrackLine * 0.52);
+    float blades = (inletNoise(vec2(p.x + 0.4 * p.z, p.z) * vec2(32.0, 8.5)) - 0.5) * 0.55;
     sward *= 1.0 + blades * grass;
 
-    // Channel mud / sand / gravel / foreset bar
-    float cobble = roundSpeck(p.xz * 3.8, 0.38, 0.38) * smoothstep(-0.95, -1.45, bedH);
-    vec3 mudDry = mix(vec3(0.36, 0.30, 0.22), vec3(0.46, 0.39, 0.28), f);
+    // Channel mud, drainage rills, basal gravel lag & rippled foreset sandbar
+    float rills = sin((p.z - inletCenterZ(p.x)) * 4.5 + 3.0 * inletFbm(p.xz * 0.8));
+    float cobble = roundSpeck(p.xz * 4.5, 0.45, 0.38) * smoothstep(-0.88, -1.38, bedH);
+    vec3 mudDry = mix(vec3(0.36, 0.30, 0.22), vec3(0.48, 0.40, 0.29), f + 0.12 * rills);
     if (barThick > 0.01) {
-        float rip = 0.5 + 0.5 * sin(p.x * 4.5 + 1.5 * inletNoise(p.xz * 1.2));
-        vec3 barSand = mix(vec3(0.52, 0.42, 0.26), vec3(0.65, 0.54, 0.34), rip * 0.6 + 0.2);
-        mudDry = mix(mudDry, barSand, smoothstep(0.01, 0.09, barThick));
+        float rip = 0.5 + 0.5 * sin(p.x * 5.2 + 1.8 * inletNoise(p.xz * 1.4));
+        vec3 barSand = mix(vec3(0.54, 0.44, 0.27), vec3(0.70, 0.58, 0.36), rip * 0.65 + 0.2);
+        mudDry = mix(mudDry, barSand, smoothstep(0.01, 0.08, barThick));
     }
-    mudDry = mix(mudDry, vec3(0.28, 0.25, 0.22), cobble * 0.7);
-    vec3 mud = mix(mudDry, mudDry * vec3(0.40, 0.37, 0.33), satFactor);
+    mudDry = mix(mudDry, vec3(0.25, 0.23, 0.20), cobble * 0.78);
+    vec3 mud = mix(mudDry, mudDry * vec3(0.38, 0.35, 0.31), satFactor);
 
     vec3 natCol = mix(mud, sward, grass);
-    vec3 albedo = mix(natCol, stone, weirX);
+    float riprapZone = (breachActive() > 0.05 && p.x < -1.85 && p.x > -2.65 && abs(p.z) < 2.6) ? 1.0 : 0.0;
+    vec3 albedo = mix(natCol, stone, max(weirX, riprapZone * 0.85));
 
-    // Subtle blade/mud micro-bump
-    float bump = inletNoise(p.xz * 4.5) * (1.0 - weirX) - joint * 0.45 * weirX;
-    float bumpX = inletNoise((p.xz + vec2(0.04, 0.0)) * 4.5) * (1.0 - weirX);
-    float bumpZ = inletNoise((p.xz + vec2(0.0, 0.04)) * 4.5) * (1.0 - weirX);
-    N = normalize(N + vec3(bump - bumpX, 0.0, bump - bumpZ) * 0.45);
+    // Tussock/rill/masonry micro-bump
+    float bump = (inletNoise(p.xz * 5.5) * 0.8 + tussock * 0.35 * grass) * (1.0 - weirX) - joint * 0.52 * weirX;
+    float bumpX = (inletNoise((p.xz + vec2(0.04, 0.0)) * 5.5) * 0.8) * (1.0 - weirX);
+    float bumpZ = (inletNoise((p.xz + vec2(0.0, 0.04)) * 5.5) * 0.8) * (1.0 - weirX);
+    N = normalize(N + vec3(bump - bumpX, 0.0, bump - bumpZ) * 0.52);
 
-    float rough = mix(mix(0.84, 0.22, satFactor), 0.78, grass);
-    rough = mix(rough, 0.72, weirX);
+    float rough = mix(mix(0.84, 0.18, satFactor), 0.78, grass);
+    rough = mix(rough, 0.70, weirX);
     return vec4(albedo, rough);
 }
 
@@ -649,34 +701,36 @@ vec2 sedimentPlume(vec3 p, float phase) {
     if (isOpen < 0.001) return vec2(0.0);
 
     float zc = inletCenterZ(p.x);
-    float distC = abs(p.y - zc);
+    float distC = abs(p.z - zc); // lateral channel confinement in Z
     float chanMask = 1.0 - smoothstep(1.8, 4.3, distC);
 
-    // Seamless 2-phase advection flowing downstream (-X) from scour pool into bore roller
+    // Seamless 2-phase domain-warped swirling eddies flowing downstream (-X)
     float p0 = phase;
     float p1 = fract(phase + 0.5);
     float w0 = 1.0 - abs(2.0 * p0 - 1.0);
     float w1 = 1.0 - w0;
 
-    vec3 q0 = vec3(p.x * 0.72 + p0 * 7.2, p.y * 1.8 - p0 * 1.6, p.z * 0.72);
-    vec3 q1 = vec3(p.x * 0.72 + p1 * 7.2, p.y * 1.8 - p1 * 1.6, p.z * 0.72);
+    float swirl = 1.2 * (inletFbm(vec2(p.x * 0.45, p.y * 0.9)) - 0.5);
+    vec3 q0 = vec3(p.x * 0.82 + p0 * 7.5, p.y * 2.1 - p0 * 1.8 + swirl, p.z * 0.78);
+    vec3 q1 = vec3(p.x * 0.82 + p1 * 7.5, p.y * 2.1 - p1 * 1.8 + swirl, p.z * 0.78);
     float n0 = inletFbm(q0.xy + vec2(0.0, q0.z * 1.4));
     float n1 = inletFbm(q1.xy + vec2(0.0, q1.z * 1.4));
-    float turbNoise = smoothstep(0.25, 0.78, n0 * w0 + n1 * w1);
+    float eddyCurl = smoothstep(0.36, 0.76, n0 * w0 + n1 * w1);
 
-    // Concentrated downstream of sill (X in [-1.5, -18.5]), highest near scour lip & bore roller
-    float plumeZone = smoothstep(-0.8, -2.8, p.x) * (1.0 - smoothstep(-12.5, -21.0, p.x));
-    float boreBoost = 1.0 + 1.35 * exp(-sq((p.x + 6.5) / 2.6));
+    // Concentrated downstream of sill (X in [-1.5, -18.5]), leaving translucent windows to scour bed
+    float boreReach = mix(-2.0, -21.0, smoothstep(0.05, 0.92, isOpen));
+    float plumeZone = smoothstep(-0.8, -2.5, p.x) * (1.0 - smoothstep(boreReach + 4.0, boreReach, p.x));
+    float boreBoost = 1.0 + 1.25 * exp(-sq((p.x + 6.5) / 2.6));
     float bedH = evalBed(p.xz);
-    float heightFade = exp(-max(p.y - bedH, 0.0) * 0.55);
-    float plume = plumeZone * boreBoost * chanMask * (0.20 + 1.35 * turbNoise) * heightFade * isOpen;
+    float heightFade = exp(-max(p.y - bedH, 0.0) * 0.65);
+    float plume = plumeZone * boreBoost * chanMask * (0.08 + 1.15 * eddyCurl) * heightFade * isOpen;
 
     // Bore crest & downstream wake whitewater foam streaks advecting seamlessly
-    float foamStreak = inletFbm(vec2(p.x * 1.1 + p0 * 6.5, p.z * 2.4)) * w0
-                     + inletFbm(vec2(p.x * 1.1 + p1 * 6.5, p.z * 2.4)) * w1;
-    float boreFoam = (exp(-sq((p.x + 6.0 + 0.95 * sin(TAU * phase)) / 2.2)) * 0.85
-                   +  smoothstep(-2.0, -5.0, p.x) * (1.0 - smoothstep(-14.0, -22.0, p.x)) * 0.55)
-                   * chanMask * isOpen * smoothstep(0.40, 0.72, foamStreak);
+    float foamStreak = inletFbm(vec2(p.x * 1.15 + p0 * 6.8, p.z * 2.5)) * w0
+                     + inletFbm(vec2(p.x * 1.15 + p1 * 6.8, p.z * 2.5)) * w1;
+    float boreFoam = (exp(-sq((p.x + 6.0 + 0.95 * sin(TAU * phase)) / 2.3)) * 0.95
+                   +  smoothstep(-1.8, -4.5, p.x) * (1.0 - smoothstep(-14.0, -22.0, p.x)) * 0.62)
+                   * chanMask * isOpen * smoothstep(0.38, 0.70, foamStreak);
     return vec2(sat(plume), sat(boreFoam));
 }
 
@@ -726,11 +780,11 @@ vec3 traceUnderwater(vec3 pIn, vec3 rdW, vec3 sun, float phase, bool fromCutFace
         vec2 plume = sedimentPlume(q, phase);
         float sedDens = plume.x;
 
-        vec3 sigmaT = clearAbsorb + sedDens * vec3(1.15, 1.35, 1.85);
+        vec3 sigmaT = clearAbsorb + sedDens * vec3(0.55, 0.72, 1.05);
         vec3 stepAtten = exp(-sigmaT * stepL);
         float phaseHG = 0.65 + 0.55 * pow(max(dot(rdW, sun), 0.0), 2.0);
-        vec3 inScatter = mix(clearScat, sedScatCol, sat(sedDens * 1.25))
-                       * (0.42 + 0.78 * phaseHG) * (0.28 + 1.45 * sedDens);
+        vec3 inScatter = mix(clearScat, sedScatCol, sat(sedDens * 1.35))
+                       * (0.45 + 0.80 * phaseHG) * (0.24 + 1.35 * sedDens);
         accumLight += transmittance * (1.0 - stepAtten) * inScatter / max(sigmaT, vec3(0.05));
         transmittance *= dot(stepAtten, vec3(0.3333));
         if (transmittance < 0.02) break;
@@ -747,11 +801,11 @@ vec3 traceUnderwater(vec3 pIn, vec3 rdW, vec3 sun, float phase, bool fromCutFace
         vec4 mat = shadeTerrainTop(hitP, hitMat, N, satF);
         float sh = softShadow(hitP + N * 0.03, sun);
         bgCol = lightSolid(hitP, N, -rdW, mat, satF, sh);
-        // Subtle submerged caustic shimmer in clearer upstream water
-        if (hitP.x > -2.5 || isOpen < 0.5) {
-            float caust = pow(0.5 + 0.5 * sin(hitP.x * 3.1 + hitP.z * 2.7 + TAU * phase), 4.0);
-            bgCol += mix(vec3(0.08, 0.14, 0.12), vec3(0.10), neutral) * caust * sh * (1.0 - 0.8 * sedimentPlume(hitP, phase).x);
-        }
+        // Animated submerged caustic shimmer across clear headwater & shallow bore margins
+        float caust = pow(0.5 + 0.5 * sin(hitP.x * 3.1 + hitP.z * 2.7 - TAU * phase), 4.0)
+                    * pow(0.5 + 0.5 * cos(hitP.x * 2.3 - hitP.z * 3.4 + TAU * phase), 3.0);
+        float caustMask = 1.0 - 0.75 * sedimentPlume(hitP, phase).x;
+        bgCol += mix(vec3(0.14, 0.22, 0.18), vec3(0.16), neutral) * caust * sh * caustMask;
     }
 
     // Add gentle turquoise tint when looking straight into the cut water glass wall
