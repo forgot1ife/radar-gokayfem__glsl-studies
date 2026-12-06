@@ -59,28 +59,48 @@ float fb(vec2 p) {
 float fb2(vec2 p) { return .65 * n(p) + .35 * n(R * p * 2.07 + 11.3); }
 float ridge(vec2 p) { return 1. - abs(2. * fb(p) - 1.); }
 
-// Fast angular fractured slate block relief (2x2 Voronoi facets)
-float slateBlocks(vec2 p, float scale) {
+// Flat-topped tilted angular cleaved slate slabs (Voronoi tilted planes, no puffy domes)
+float slateSlabs(vec2 p, float scale) {
   vec2 g = R * p / scale;
   vec2 id = floor(g), f = g - id;
   float d1 = 8., d2 = 8., h = 0.;
-  for (int j = 0; j <= 1; j++) {
-    for (int i = 0; i <= 1; i++) {
-      vec2 o = vec2(float(i), float(j)) - step(f, vec2(.5));
-      vec2 r = o + .16 + .68 * hash2(id + o) - f;
+  vec2 bestR = vec2(0.), bestId = id;
+  for (int j = -1; j <= 1; j++) {
+    for (int i = -1; i <= 1; i++) {
+      vec2 o = vec2(float(i), float(j));
+      vec2 cid = id + o;
+      vec2 r = o + .18 + .64 * hash2(cid) - f;
       float d = dot(r, r);
       if (d < d1) {
         d2 = d1;
         d1 = d;
-        h = hash(id + o + 7.3);
+        bestR = r;
+        bestId = cid;
+        h = hash(cid + 7.3);
       } else if (d < d2) {
         d2 = d;
       }
     }
   }
   float edge = sqrt(d2) - sqrt(d1);
-  float flatTop = band(.02, .24, edge);
-  return flatTop * (.32 + .68 * h);
+  // Flat tilted cleavage plane per fractured slate slab with crisp chamfered fracture joints
+  vec2 tilt = (hash2(bestId + 19.1) - .5) * .24 + vec2(.14, -.07);
+  float planeH = (.22 + .78 * h) + dot(-bestR, tilt);
+  float jointBevel = clamp(edge * 4.8, 0., 1.);
+  return planeH * (.76 + .24 * jointBevel);
+}
+
+// Crisp flat-topped angular slate stepping cobble (zero hairline edge inversion)
+float slateCobble(vec2 p, vec2 ctr, vec2 rad, float rot, float hTop) {
+  float c = cos(rot), s = sin(rot);
+  vec2 q = mat2(c, -s, s, c) * (p - ctr) / rad;
+  vec2 aq = abs(q);
+  float d = max(max(aq.x, aq.y), (aq.x + aq.y) * .72);
+  if (d > 1.35)
+    return -1.0;
+  float slope = 1.0 - smoothstep(.62, 1.08, d);
+  float tilt = .06 * q.x - .04 * q.y + .018 * ridge(p * 3.8);
+  return (hTop + tilt) * slope;
 }
 
 // Inlined subset of common/wind.glsl for standalone shader hosts.
@@ -149,40 +169,42 @@ float shoreX(float z) {
 // Sharp planar cleaved slate steps (angular bevels rather than wavy ripples)
 float slateStep(float x) {
   float f = floor(x), fr = x - f;
-  return f + clamp(fr * 4.5, 0., 1.) * .88 + .12 * fr;
+  return f + clamp(fr * 3.8, 0., 1.) * .24 + clamp((fr - .18) / .82, 0., 1.) * .76;
 }
 
 float bedrock(vec2 p) {
   float sx = shoreX(p.y);
   float bank = sx - p.x; // positive on slate bank, negative in pool
-  // Angular fractured foreground slate shelf spur (for disocclusion parallax)
-  vec2 sp = p - vec2(.18, -1.65);
-  vec2 sps = sp * vec2(1.05, 1.35);
-  float sp2 = dot(sps, sps);
-  float spurRock = 0.;
-  if (sp2 < 1.05) {
-    float spurMask = 1. - smoothstep(.42, .92, sqrt(sp2));
-    spurRock = (.34 + .24 * slateBlocks(p, .68)) * spurMask;
-  }
-  // Distant slate ridge enclosing the tarn with a low valley notch around x=0.2 for sky break
+  // Foreground angular flat-topped wet slate cobbles (clean shoreline bevels, no dark edge hairline)
+  float c1 = slateCobble(p, vec2(.18, -1.65), vec2(.38, .32), .42, .24);
+  float c2 = slateCobble(p, vec2(-.18, -1.85), vec2(.24, .18), -.35, .14);
+  float c3 = slateCobble(p, vec2(.48, -1.88), vec2(.22, .16), .75, .12);
+  float cobbles = max(max(c1, c2), c3);
+
+  // Craggy atmospheric distant headland enclosing the tarn with a low valley notch for sky break
   float farBank = 0.;
-  if (p.y > 14.) {
-    float notch = 1. - .70 * exp(-sq((p.x - .15) / 4.0));
-    farBank = band(14., 26., p.y) * notch * (1.35 + 2.1 * fb2(p * .075 + 2.1) + .85 * (1. - abs(2. * fb2(p * .14) - 1.)));
+  if (p.y > 10.) {
+    float notch = 1. - .72 * exp(-sq((p.x - .15) / 4.2));
+    float crag = 1.15 + 2.2 * fb2(p * .075 + 2.1) + .95 * (1. - abs(2. * fb2(p * .16) - 1.)) +
+                 .45 * (1. - abs(2. * n(p * .42) - 1.));
+    float startZ = mix(10., 14., band(-4., 1., p.x));
+    farBank = band(startZ, startZ + 12., p.y) * notch * crag;
   }
 
-  // Monotonic shoreline transition: cleanly submerged off-bank, crisp cleaved slabs on bank
-  float onBank = band(.06, .58, bank);
-  float cleave = p.x * 1.45 - p.y * .52 + .22 * fb2(p * .35);
-  float strata = .18 * slateStep(cleave * 1.35);
+  // Non-repeating cleaved tilted slate slabs stepping down cleanly into the water
+  float onBank = band(.04, .48, bank);
+  float warp = .75 * fb2(p * .24 + 3.1) + .25 * n(p * .62);
+  float cleave = p.x * 1.05 - p.y * .32 + warp;
+  float strata = .16 * slateStep(cleave * .95);
   float blockFade = band(-14., -7., p.y) * (1. - band(14., 24., p.y));
-  if (bank > .05 && bank < 5.5 && blockFade > .01) {
-    strata += .22 * slateBlocks(p, 1.15) * blockFade;
+  if (bank > .02 && bank < 6.0 && blockFade > .01) {
+    strata += .20 * slateSlabs(p, 1.35) * blockFade;
   }
-  float microCleave = .032 * (1. - abs(2. * n(vec2(p.x * 3.1 - p.y * 1.2, p.y * 1.8)) - 1.));
-  float rise = -.52 + .52 * band(-.35, .08, bank) +
-               .68 * band(.06, .85, bank) + .92 * band(.8, 4.8, bank) * (.45 + .55 * fb2(p * .16));
-  return rise + (strata + microCleave) * onBank + spurRock + farBank;
+  float microCleave = .024 * (1. - abs(2. * n(vec2(p.x * 2.8 - p.y * 1.1, p.y * 1.9)) - 1.));
+  float rise = -.52 + .52 * band(-.38, .06, bank) +
+               .58 * band(.04, .92, bank) + .96 * band(.85, 5.2, bank) * (.45 + .55 * fb2(p * .16));
+  float bankY = rise + (strata + microCleave) * onBank + farBank;
+  return cobbles > 0. ? max(bankY, cobbles - .02) : bankY;
 }
 
 float height(vec2 p) { return max(WATER_Y, bedrock(p)); }
@@ -215,7 +237,8 @@ vec3 sky(vec3 v, vec3 sun) {
   return c;
 }
 
-// Analytical reed stem + 2 arching blades + seed plume with exact rest-vs-deformed correspondence.
+// Graceful S-arching reed culm + 2-segment drooping blades + multi-spikelet feathered plume
+// with exact rest-vs-deformed world correspondence.
 void reedStem(vec3 o, vec3 v, vec2 rootXZ, float H, float leanX, float leanZ, float seed,
               float seconds, float windAmp, inout float t, inout vec3 norm, inout vec3 pigment,
               inout int hitId, inout vec3 restOff) {
@@ -228,27 +251,29 @@ void reedStem(vec3 o, vec3 v, vec2 rootXZ, float H, float leanX, float leanZ, fl
   if (windAmp > 0.) {
     vec3 gust = windInstanceSample(seconds, 4.2, windAmp, origin, vec3(heading.x, 0., heading.y) / 9.0,
                                    uint(seed * 997. + 17.));
-    bendXZ = (.30 * H) * (heading * gust.x + .32 * vec2(-heading.y, heading.x) * gust.y);
+    bendXZ = (.32 * H) * (heading * gust.x + .32 * vec2(-heading.y, heading.x) * gust.y);
     flutter = gust.z;
   }
 
-  // Tight bounding sphere around the whole reed
-  vec3 restTip = origin + vec3(leanX, H, leanZ);
-  vec3 defTip = restTip + vec3(bendXZ.x, -.08 * length(bendXZ), bendXZ.y);
+  vec3 restTip = origin + vec3(leanX, H * .95, leanZ);
+  vec3 defTip = restTip + vec3(bendXZ.x, -.09 * length(bendXZ), bendXZ.y);
   vec3 bMid = .5 * (origin + defTip);
-  float bRad = H * .68 + .35;
+  float bRad = H * .70 + .40;
   vec3 q0 = o - bMid;
   float proj = dot(q0, v);
   if (proj * proj - (dot(q0, q0) - bRad * bRad) < 0.)
     return;
 
-  // 4-segment curved reed culm (stem)
-  vec3 prevR = origin, prevD = origin;
-  for (int s = 1; s <= 4; s++) {
-    float u = float(s) * .25;
+  // 6-segment graceful whip-arching reed culm (smooth curve + natural tip droop)
+  vec3 prevD = origin;
+  for (int s = 1; s <= 6; s++) {
+    float u = float(s) / 6.0;
+    float uPrev = float(s - 1) / 6.0;
+    float uArch = pow(u, 1.85);
+    float uDroop = -.08 * H * pow(u, 3.0) * (1. + .35 * length(vec2(leanX, leanZ)));
     float uBend = smoothstep(0., 1., u);
-    vec3 curR = origin + vec3(leanX * u * u, H * u, leanZ * u * u);
-    vec3 disp = vec3(bendXZ.x * uBend, -.08 * length(bendXZ) * uBend, bendXZ.y * uBend);
+    vec3 curR = origin + vec3(leanX * uArch, H * u + uDroop, leanZ * uArch);
+    vec3 disp = vec3(bendXZ.x * uBend, -.09 * length(bendXZ) * uBend, bendXZ.y * uBend);
     vec3 curD = curR + disp;
 
     vec3 axis = curD - prevD;
@@ -258,8 +283,8 @@ void reedStem(vec3 o, vec3 v, vec2 rootXZ, float H, float leanX, float leanZ, fl
       vec3 q = o - prevD;
       float oy = dot(q, axis), dy = dot(v, axis);
       vec3 ox = q - oy * axis, dx = v - dy * axis;
-      float r0 = mix(.022, .011, u - .25), r1 = mix(.022, .011, u);
-      float pad = .00075 * length(o - prevD);
+      float r0 = mix(.020, .009, uPrev), r1 = mix(.020, .009, u);
+      float pad = .00070 * length(o - prevD);
       float k = (r1 - r0) / L, r = max(r0, pad) + k * oy;
       float a = dot(dx, dx) - k * k * dy * dy, b = dot(ox, dx) - k * dy * r, c = dot(ox, ox) - r * r;
       float disc = b * b - a * c;
@@ -270,33 +295,34 @@ void reedStem(vec3 o, vec3 v, vec2 rootXZ, float H, float leanX, float leanZ, fl
           t = at;
           vec3 az = normalize(ox + dx * at);
           norm = normalize(az - k * axis);
-          float fracU = (u - .25) + .25 * (y / L);
-          vec3 baseStem = mix(vec3(.075, .115, .028), vec3(.32, .25, .072), fracU);
-          float nodeRing = exp(-abs(fract(fracU * 5.) - .5) * 28.);
-          pigment = mix(baseStem, vec3(.05, .04, .018), nodeRing * .65);
+          float fracU = uPrev + (y / L) / 6.0;
+          vec3 baseStem = mix(vec3(.075, .118, .028), vec3(.34, .27, .078), fracU);
+          float nodeRing = exp(-abs(fract(fracU * 5.) - .5) * 26.);
+          pigment = mix(baseStem, vec3(.06, .05, .022), nodeRing * .62);
           hitId = 3;
           float uh = smoothstep(0., 1., clamp(fracU, 0., 1.));
-          restOff = vec3(bendXZ.x * uh, -.08 * length(bendXZ) * uh, bendXZ.y * uh);
+          restOff = vec3(bendXZ.x * uh, -.09 * length(bendXZ) * uh, bendXZ.y * uh);
         }
       }
     }
-    prevR = curR;
     prevD = curD;
   }
 
-  // 2 arching ribbon reed blades + feathery tip plume
-  for (int b = 0; b < 3; b++) {
+  // 3 arching 2-segment ribbon blades + 2 feathery overlapping panicle plumelets
+  for (int b = 0; b < 5; b++) {
     float B = float(b);
-    float isPlume = B > 1.5 ? 1. : 0.;
-    float uStart = isPlume > .5 ? .84 : (.34 + .22 * B);
+    bool isPlume = b >= 3;
+    float uStart = isPlume ? (.82 + .08 * float(b - 3)) : (.28 + .18 * B);
+    float uArch0 = pow(uStart, 1.85);
+    float uDroop0 = -.08 * H * pow(uStart, 3.0) * (1. + .35 * length(vec2(leanX, leanZ)));
     float uBend = smoothstep(0., 1., uStart);
-    vec3 disp0 = vec3(bendXZ.x * uBend, -.08 * length(bendXZ) * uBend, bendXZ.y * uBend);
-    vec3 attachD = origin + vec3(leanX * uStart * uStart, H * uStart, leanZ * uStart * uStart) + disp0;
-    float ang = seed * 6.28 + B * 2.15;
-    vec3 dir = normalize(vec3(cos(ang) * .85 + leanX * .35, isPlume > .5 ? .80 : .32, sin(ang) * .85));
+    vec3 disp0 = vec3(bendXZ.x * uBend, -.09 * length(bendXZ) * uBend, bendXZ.y * uBend);
+    vec3 attachD = origin + vec3(leanX * uArch0, H * uStart + uDroop0, leanZ * uArch0) + disp0;
+    float ang = seed * 6.28 + B * 2.25;
+    vec3 dir = normalize(vec3(cos(ang) * .85 + leanX * .32, isPlume ? .72 : .42, sin(ang) * .85));
     vec3 side = normalize(cross(dir, vec3(0., 1., .01)));
     vec3 plane = normalize(cross(side, dir));
-    float bLen = isPlume > .5 ? .38 : (.58 + .18 * hash(vec2(seed, B)));
+    float bLen = isPlume ? .34 : (.54 + .18 * hash(vec2(seed, B)));
     float den = dot(v, plane);
     if (abs(den) < .03)
       continue;
@@ -307,20 +333,22 @@ void reedStem(vec3 o, vec3 v, vec2 rootXZ, float H, float leanX, float leanZ, fl
     float s = dot(pt, dir) / bLen;
     if (s < 0. || s > 1.)
       continue;
+    // Parabolic arch/droop along the ribbon blade so blades bend gracefully rather than straight spikes
+    float sag = isPlume ? (.04 * s * s) : (.14 * s * s);
     float w = dot(pt, side) - (.06 * s * s * flutter);
-    // Soft feathered tapered seed plume (no sawtooth fract) and clean blade silhouette
-    float plumeEnv = pow(sin(clamp(s, 0., 1.) * 3.14159), .75) * (.86 + .14 * sin(s * 22. + seed * 9.));
-    float halfW = isPlume > .5 ? (.042 * plumeEnv) : (.028 * (1. - s * .82));
-    if (abs(w) > halfW)
+    float plumeEnv = pow(sin(clamp(s, 0., 1.) * 3.14159), .70) * (.85 + .15 * sin(s * 20. + seed * 9.));
+    float halfW = isPlume ? (.046 * plumeEnv) : (.026 * (1. - s * .84));
+    // Shift width test smoothly to follow subtle arch in plane
+    if (abs(w - sag * sign(cos(ang))) > halfW)
       continue;
     t = at;
     norm = dot(plane, v) > 0. ? -plane : plane;
-    float plumeSilky = isPlume > .5 ? (.85 + .15 * n(vec2(s * 16., w * 40.) + seed * 7.)) : 1.;
-    pigment = isPlume > .5 ? mix(vec3(.24, .18, .11), vec3(.52, .42, .26), s) * plumeSilky
-                           : mix(vec3(.095, .145, .035), vec3(.36, .28, .078), s);
+    float plumeSilky = isPlume ? (.84 + .16 * n(vec2(s * 16., w * 40.) + seed * 7.)) : 1.;
+    pigment = isPlume ? mix(vec3(.24, .18, .12), vec3(.54, .44, .28), s) * plumeSilky
+                      : mix(vec3(.095, .145, .035), vec3(.36, .28, .078), s);
     hitId = 3;
     float uh = smoothstep(0., 1., clamp(uStart + .15 * s, 0., 1.));
-    restOff = vec3(bendXZ.x * uh, -.08 * length(bendXZ) * uh, bendXZ.y * uh);
+    restOff = vec3(bendXZ.x * uh, -.09 * length(bendXZ) * uh, bendXZ.y * uh);
   }
 }
 
@@ -333,7 +361,7 @@ bool traceReeds(vec3 o, vec3 v, float limit, float seconds, float windAmp, out f
   int hitId = 0;
 
   // Tight bounding box around the reed bank clump arching over the bright reflected sky patch
-  vec3 bMin = vec3(-1.35, -.25, -.45), bMax = vec3(2.35, 2.75, 4.45);
+  vec3 bMin = vec3(-1.35, -.25, -.45), bMax = vec3(2.45, 2.80, 4.45);
   vec3 invV = 1. / (v + sign(v) * 1e-6);
   vec3 t0 = (bMin - o) * invV, t1 = (bMax - o) * invV;
   vec3 tMin = min(t0, t1), tMax = max(t0, t1);
@@ -342,15 +370,15 @@ bool traceReeds(vec3 o, vec3 v, float limit, float seconds, float windAmp, out f
   if (tExit < max(.015, tEnter) || tEnter >= limit)
     return false;
 
-  // 20 distinct bank reeds arching across the bright water reflection patch
-  for (int i = 0; i < 20; i++) {
+  // 22 distinct bank reeds clustered along the slate ledges & arching across the sky reflection
+  for (int i = 0; i < 22; i++) {
     float I = float(i);
     float s1 = hash(vec2(I + 1.3, 7.1)), s2 = hash(vec2(I + 3.7, 19.3));
-    float rz = mix(-.15, 3.85, I / 19. + .04 * (s1 - .5));
-    float rx = shoreX(rz) + mix(-.10, .42, s2);
-    float H = mix(1.35, 2.35, hash(vec2(I, 31.7)));
-    float leanX = mix(.35, 1.15, s1); // arch clearly across the reflective sky patch
-    float leanZ = (s2 - .5) * .32;
+    float rz = mix(-.15, 3.85, I / 21. + .04 * (s1 - .5));
+    float rx = shoreX(rz) + mix(-.12, .40, s2);
+    float H = mix(1.35, 2.38, hash(vec2(I, 31.7)));
+    float leanX = mix(.32, 1.12, s1);
+    float leanZ = (s2 - .5) * .34;
     reedStem(o, v, vec2(rx, rz), H, leanX, leanZ, s1 + I * .13, seconds, windAmp, t, norm,
              pigment, hitId, restOff);
   }
@@ -380,10 +408,10 @@ bool marchBedrock(vec3 o, vec3 v, float maxDist, int stepCap, out float t, out f
 vec3 slateNormal(vec3 p, float t) {
   vec2 q = p.xz;
   float footprint = max(.0001, t / uResolution.y);
-  float e = max(.0018, footprint * .62);
+  float e = max(.0009, footprint * .48);
   vec2 dx = vec2(e, 0.);
   float hx = bedrock(q + dx) - bedrock(q - dx), hz = bedrock(q + dx.yx) - bedrock(q - dx.yx);
-  vec3 N = normalize(vec3(-hx, 2. * e, -hz));
+  vec3 N = normalize(vec3(-hx, max(.08, 2. * e), -hz));
   float bumpScale = .055;
   float fade = 1. - band(.12, .85, footprint / bumpScale);
   // Non-periodic cleaved slate micro-grain along bedding strike
@@ -391,26 +419,34 @@ vec3 slateNormal(vec3 p, float t) {
                 dot(q, vec2(.52, 1.45)) / (bumpScale * 2.8));
   float gX = fb2(b + vec2(.08, 0.)) - fb2(b - vec2(.08, 0.));
   float gZ = fb2(b + vec2(0., .08)) - fb2(b - vec2(0., .08));
-  return normalize(N + fade * .32 * vec3(gX * .9 + gZ * .3, 0., -gX * .35 + gZ * .85));
+  vec3 res = normalize(N + fade * .22 * vec3(gX * .9 + gZ * .3, 0., -gX * .35 + gZ * .85));
+  res.y = max(.05, res.y);
+  return normalize(res);
 }
 
 vec3 shadeSlate(vec3 p, vec3 N, vec3 v, vec3 sun, vec3 sunCol, vec3 skyAmb) {
   vec2 q = p.xz;
   float fine = fb(q * 3.2);
   float strata = ridge(vec2(q.x * 2.8 - q.y * 1.1, p.y * 4.5));
-  vec3 drySlate = mix(vec3(.042, .048, .060), vec3(.105, .112, .128), .62 * fine + .38 * strata);
-  float wet = 1. - band(.0, .55, p.y - WATER_Y);
-  vec3 wetSlate = drySlate * mix(1., .38, wet);
-  float moss = band(.56, .84, fb(q * .95 + 3.1)) * band(.38, .82, N.y) * (1. - wet * .88);
-  wetSlate = mix(wetSlate, vec3(.062, .092, .038), moss * .62);
+  float grain = n(q * 18.0 + p.y * 8.0);
+  vec3 drySlate = mix(vec3(.042, .048, .062), vec3(.112, .120, .136), .60 * fine + .40 * strata);
+  float wet = 1. - band(.0, .48, p.y - WATER_Y);
+  vec3 wetSlate = drySlate * mix(1., .40, wet);
+  float moss = band(.54, .82, fb(q * .95 + 3.1)) * band(.38, .82, N.y) * (1. - wet * .90);
+  wetSlate = mix(wetSlate, vec3(.062, .092, .038), moss * .65);
+  // Subtle distant crag/heather variation on the far headland
+  float farFade = band(14., 22., p.z);
+  wetSlate = mix(wetSlate, mix(vec3(.075, .072, .068), vec3(.12, .11, .085), fine), farFade * .55);
 
   float nd = max(dot(N, sun), 0.);
   vec3 env = sky(reflect(v, N), sun);
-  float fres = mix(.035, .16, wet) + mix(.18, .72, wet) * pow(1. - sat(dot(-v, N)), 4.);
+  float mineralBreak = .42 + .58 * grain;
+  float fres = (mix(.025, .10, wet) + mix(.08, .48, wet) * pow(1. - sat(dot(-v, N)), 4.5)) *
+               mix(.55, 1.0, mineralBreak);
   vec3 hv = normalize(sun - v);
-  float spec = pow(max(dot(N, hv), 0.), mix(24., 110., wet)) * mix(.12, .95, wet);
+  float spec = pow(max(dot(N, hv), 0.), mix(20., 68., wet)) * mix(.08, .55, wet) * mineralBreak;
   vec3 diff = wetSlate * (skyAmb * (.54 + .46 * N.y) + sunCol * nd * .78);
-  return mix(diff, env * (.52 + .48 * wet), fres * .68) + sunCol * spec;
+  return mix(diff, env * (.42 + .48 * wet), fres * .58) + sunCol * spec;
 }
 
 vec3 aces(vec3 x) {
@@ -472,7 +508,7 @@ void main() {
   float t = FAR, lo = 0.;
   bool hitGround = marchBedrock(eye, v, FAR, 380, t, lo);
   if (hitGround) {
-    for (int i = 0; i < 7; i++) {
+    for (int i = 0; i < 8; i++) {
       float m = (t + lo) * .5;
       vec3 p = eye + m * v;
       if (p.y > height(p.xz))
@@ -535,7 +571,11 @@ void main() {
       if (rHitR) {
         featureId = 4;
         reflVirtDepth = rtR;
-        reflCol = rRC * (skyAmb * .85 + sunCol * .55 * sat((dot(rRN, sun) + .35) / 1.35));
+        // Natural backlit + sky-lit reed reflection (rich olive-amber rather than pitch-black razor lines)
+        float rViewSun = sat(dot(reflDir, sun));
+        float rWrap = sat((dot(rRN, sun) + .40) / 1.40);
+        vec3 rSss = rRC * vec3(1.35, 1.12, .45) * pow(rViewSun, 2.4) * .80;
+        reflCol = rRC * (skyAmb * (.65 + .35 * rRN.y) + sunCol * rWrap * .75) + rSss;
       } else if (rHitG) {
         featureId = 4;
         reflVirtDepth = rtG;

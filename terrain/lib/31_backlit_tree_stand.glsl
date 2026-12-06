@@ -123,23 +123,38 @@ float height(vec2 p) {
   float rockOutcrop = .62 * ridge(p * .16 + 3.1) * band(5., 26., length(p - vec2(5., 10.)));
   float distRidge = band(70., 210., p.y) * (12.0 * sq(fb(p * .012)) + 5.5 * ridge(p * .020)) *
                     (.55 + .65 * band(-20., 60., p.x));
-  return slope + crest + mounds + rockOutcrop + distRidge;
+  // Subtle mossy root-mound swells around the 3 tree bases so trunks root organically into slope
+  float mound = 0.;
+  vec2 d0 = p - vec2(-2.95, 3.2), d1 = p - vec2(3.75, 5.2), d2 = p - vec2(.55, 10.8);
+  mound += .22 * exp(-dot(d0, d0) * 1.35) * (.8 + .2 * cos(3. * atan(d0.y, d0.x) + 1.1));
+  mound += .20 * exp(-dot(d1, d1) * 1.45) * (.8 + .2 * cos(3. * atan(d1.y, d1.x) + 2.5));
+  mound += .24 * exp(-dot(d2, d2) * 1.25) * (.8 + .2 * cos(3. * atan(d2.y, d2.x) + 3.8));
+  return slope + crest + mounds + rockOutcrop + distRidge + mound;
 }
 
 vec3 material(vec3 p, vec3 N) {
   vec2 q = p.xz;
   float fine = fb(q * 2.1);
   float patchN = fb(q * .14 + 4.2);
-  vec3 heather = mix(vec3(.13, .055, .062), vec3(.24, .11, .065), fb(q * .45));
-  vec3 moorGrass = mix(vec3(.17, .145, .042), vec3(.36, .27, .068), fine);
-  vec3 moss = mix(vec3(.075, .135, .034), vec3(.18, .22, .052), fine);
-  vec3 slateRock = mix(vec3(.085, .090, .095), vec3(.16, .165, .17), ridge(q * .9));
+  vec3 heather = mix(vec3(.11, .052, .052), vec3(.21, .098, .058), fb(q * .45));
+  vec3 moorGrass = mix(vec3(.15, .135, .040), vec3(.31, .24, .062), fine);
+  vec3 moss = mix(vec3(.065, .118, .030), vec3(.16, .19, .048), fine);
+  vec3 slateRock = mix(vec3(.082, .086, .092), vec3(.15, .155, .162), ridge(q * .9));
 
   vec3 col = mix(moorGrass, heather, band(.36, .72, patchN));
-  col = mix(col, moss, band(.52, .80, n(q * .11 + 9.)) * .68);
+  col = mix(col, moss, band(.50, .80, n(q * .11 + 9.)) * .72);
   float rockMask = (1. - band(.62, .88, N.y)) * band(.38, .75, fb(q * .32));
   col = mix(col, slateRock, rockMask * .85);
   return col;
+}
+
+float rootContactAO(vec2 q) {
+  float ao = 1.0;
+  vec2 r0 = vec2(-2.95, 3.2), r1 = vec2(3.75, 5.2), r2 = vec2(.55, 10.8);
+  ao = min(ao, band(.18, 1.55, length(q - r0)));
+  ao = min(ao, band(.18, 1.45, length(q - r1)));
+  ao = min(ao, band(.18, 1.65, length(q - r2)));
+  return mix(.38, 1.0, ao);
 }
 
 vec3 sky(vec3 v, vec3 sun) {
@@ -163,10 +178,10 @@ vec3 sky(vec3 v, vec3 sun) {
   return c;
 }
 
-// Analytical tapered wood limb (trunk, fork, primary bough, secondary twig).
-void limb(vec3 o, vec3 v, vec3 foot, vec3 tip, float r0, float r1, vec3 bark, float seed,
-          int treeIdx, inout float t, inout vec3 norm, inout vec3 pigment, inout int matId,
-          inout int hitTree, inout float occl) {
+// Analytical tapered wood limb (trunk, fork, primary bough, connected twig).
+void limb(vec3 o, vec3 v, vec3 foot, vec3 tip, float r0, float r1, vec3 bark, float baseY, float seed,
+          int treeIdx, bool shadowOnly, inout float t, inout vec3 norm, inout vec3 pigment,
+          inout int matId, inout int hitTree, inout float occl) {
   vec3 axis = tip - foot;
   float L = length(axis);
   if (L < .001)
@@ -182,37 +197,46 @@ void limb(vec3 o, vec3 v, vec3 foot, vec3 tip, float r0, float r1, vec3 bark, fl
     return;
   float at = (-b - sqrt(disc)) / a;
   float y = oy + dy * at;
-  if (at <= .015 || at >= t || y < 0. || y > L)
+  float capPad = min(L * .15, max(r0, r1) * .55);
+  if (at <= .015 || at >= t || y < -capPad || y > L + capPad)
+    return;
+
+  t = at;
+  matId = 1;
+  hitTree = treeIdx;
+  if (shadowOnly)
     return;
 
   vec3 az = normalize(ox + dx * at);
   vec3 pos = o + v * at;
   float angle = atan(az.z, az.x);
-  // Matte weathered upland birch/oak bark: horizontal lenticels, organic bark plates, dark basal fissures
-  float warp = 1.6 * n(vec2(angle * 1.7, pos.y * .75) + seed * 3.);
-  vec2 rings = vec2(angle * 3.1 + warp + seed * 5., pos.y * 1.6 + .4 * sin(angle * 2. + pos.y * .8));
-  float plate = band(.32, .72, .56 * n(rings) + .44 * n(rings * 2.4 + 4.1));
-  float lenticel = band(.60, .82, n(vec2(angle * 1.4 + warp * .25, pos.y * 14.5 + seed * 7.)));
-  float lichen = band(.60, .84, n(vec2(angle * 2.9, pos.y * 2.4) + seed * 11.));
+  // Matte weathered upland birch/rowan bark: horizontal lenticels, mossy collar, dark fissured base
+  float hAbove = max(0., pos.y - baseY);
+  float darkBase = 1. - band(.08, 1.35, hAbove);
+  float warp = 1.2 * n(vec2(angle * 1.4, pos.y * 1.1) + seed * 3.);
+  vec2 rings = vec2(angle * 2.2 + warp + seed * 5., pos.y * 2.6);
+  float plate = band(.28, .72, .55 * n(rings) + .45 * n(rings * 2.5 + 4.1));
+  float lenticel = band(.62, .82, n(vec2(angle * 1.3 + warp * .22, pos.y * 15.5 + seed * 7.)));
+  float lichen = band(.58, .82, n(vec2(angle * 2.4, pos.y * 3.1) + seed * 11.));
+  float collarMoss = (1. - band(.05, .85, hAbove)) * band(.38, .72, n(pos.xz * 4.5 + pos.y * 3.));
   vec3 tang = normalize(cross(axis, az));
   norm = normalize(az - k * axis +
-                   tang * (n(rings + vec2(.12, 0.)) - n(rings - vec2(.12, 0.))) * .55 +
-                   axis * (n(rings + vec2(0., .12)) - n(rings - vec2(0., .12))) * .65);
-  vec3 darkFurrow = bark * .22;
-  vec3 ridgeBark = mix(bark * .84, bark * vec3(.72, .78, .66), lichen * .38);
-  pigment = mix(darkFurrow, ridgeBark, plate) * (1. - .52 * lenticel) *
-            (.78 + .26 * n(pos.xy * 4.2 + pos.z));
-  occl = .48 + .52 * plate;
-  matId = 1;
-  hitTree = treeIdx;
-  t = at;
+                   tang * (n(rings + vec2(.14, 0.)) - n(rings - vec2(.14, 0.))) * .22 +
+                   axis * (n(rings + vec2(0., .14)) - n(rings - vec2(0., .14))) * .38);
+  vec3 darkFurrow = bark * .20;
+  vec3 ridgeBark = mix(bark * .80, bark * vec3(.66, .74, .58), lichen * .42);
+  vec3 upperCol = mix(darkFurrow, ridgeBark, plate) * (1. - .52 * lenticel);
+  vec3 basalCol = mix(vec3(.075, .062, .050) * (.55 + .55 * plate), vec3(.085, .135, .042), collarMoss * .65);
+  pigment = mix(upperCol, basalCol, darkBase * .88) * (.80 + .22 * n(pos.xy * 4.2 + pos.z));
+  occl = (.52 + .48 * plate) * mix(1.0, .62, 1. - band(.0, .65, hAbove));
 }
 
-// Organic clustered autumn leaf spray: 14 multi-angled twig/rosette planes with varied irregular
-// overlapping leaf silhouettes, warm petioles (no black centerline), and volumetric crown AO.
+// Organic sculpted autumn leaf spray: 14 multi-angled twig rosettes with 4 serrated/pointed ovate
+// leaves each (discrete per-leaf hash, no moiré, no disconnected ticks, rich inner-crown AO).
 void spray(vec3 o, vec3 v, vec3 center, vec3 crownCenter, float crownRad, vec3 radii, vec2 lean,
-           vec3 leafBase, float seed, float flutter, int treeIdx, inout float t, inout vec3 norm,
-           inout vec3 pigment, inout int matId, inout int hitTree, inout float occl, inout bool inHull) {
+           vec3 leafBase, float seed, float flutter, int treeIdx, bool shadowOnly, inout float t,
+           inout vec3 norm, inout vec3 pigment, inout int matId, inout int hitTree, inout float occl,
+           inout bool inHull) {
   vec3 p = o - center, dir = v;
   p.xz -= lean * p.y;
   dir.xz -= lean * dir.y;
@@ -228,20 +252,23 @@ void spray(vec3 o, vec3 v, vec3 center, vec3 crownCenter, float crownRad, vec3 r
   inHull = true;
 
   vec3 q = o - center;
-  vec3 leader = normalize(vec3(lean.x * .8 + .18 * cos(seed * 7.), 1., lean.y * .8 + .15 * sin(seed * 7.)));
+  vec3 leader = normalize(vec3(lean.x * .8 + .16 * cos(seed * 7.), 1., lean.y * .8 + .14 * sin(seed * 7.)));
+  int rosCount = shadowOnly ? 8 : 14;
   for (int j = 0; j < 14; j++) {
+    if (j >= rosCount)
+      break;
     float J = float(j);
     float k1 = hash(vec2(seed * 19.3, J + 1.7));
     float k2 = hash(vec2(J * 3.1, seed * 29.7));
     float phi = seed * 13.1 + 2.39996 * J + 1.15 * k1 + .10 * flutter * sin(J * 2.1 + seed * 5.);
-    float elev = mix(-.45, 1.05, k2) * radii.y / max(.18, radii.x);
+    float elev = mix(-.42, 1.02, k2) * radii.y / max(.18, radii.x);
     vec3 heading = normalize(vec3(cos(phi), elev, sin(phi)));
     vec3 side = normalize(cross(heading, vec3(.02, 1., .01)));
-    float roll = 2.1 * (hash(vec2(J, seed * 23.)) - .5) + .16 * flutter * cos(J + seed);
+    float roll = 2.0 * (hash(vec2(J, seed * 23.)) - .5) + .16 * flutter * cos(J + seed);
     side = normalize(side + roll * cross(heading, side));
     vec3 plane = cross(side, heading);
-    vec3 root = leader * radii.y * (-.55 + .092 * J) +
-                vec3(cos(phi + 1.3), sin(J * 1.7) * .5, sin(phi + 1.3)) * radii * (.18 * k2);
+    vec3 root = leader * radii.y * (-.48 + .082 * J) +
+                vec3(cos(phi + 1.3), sin(J * 1.7) * .45, sin(phi + 1.3)) * radii * (.14 * k2);
     vec3 ro = q - root;
     float den = dot(v, plane);
     if (abs(den) < .04)
@@ -251,52 +278,63 @@ void spray(vec3 o, vec3 v, vec3 center, vec3 crownCenter, float crownRad, vec3 r
       continue;
 
     vec3 pt = ro + at * v;
-    float span = length(radii * heading) * (.58 + .38 * k1);
+    float span = length(radii * heading) * (.56 + .34 * k1);
     vec2 lp = vec2(dot(pt, heading), dot(pt, side)) / max(.12, span);
-    if (dot(lp, lp) > 1.05)
+    if (dot(lp, lp) > 1.0)
       continue;
 
-    // 3 irregular overlapping leaf blades clustered in a natural twig rosette (no uniform herringbone)
+    // 4 sculpted serrated/pointed birch-oak leaves radiating from the rosette center
     bool hitLeaf = false;
-    float bestShade = 0.;
-    vec2 bestUv = vec2(0.);
-    for (int m = 0; m < 3; m++) {
+    float bestU = 0.;
+    float bestV = 0.;
+    float leafId = 0.;
+    for (int m = 0; m < 4; m++) {
       float M = float(m);
-      float ang = (M - 1.0) * .92 + .55 * (hash(vec2(J + M * 5.3, seed * 37.)) - .5);
+      float ang = (M - 1.5) * .88 + .48 * (hash(vec2(J + M * 5.3, seed * 37.)) - .5);
       float ca = cos(ang), sa = sin(ang);
-      vec2 off = vec2(.14 + .22 * M, .24 * (M - 1.0) * (k1 - .3));
+      vec2 off = vec2(.06 + .16 * M, .16 * sin(M * 2.1 + seed * 5.));
       vec2 q2 = mat2(ca, -sa, sa, ca) * (lp - off);
-      float lLen = .34 + .18 * hash(vec2(seed + M, J * 2.3));
-      float lWid = .19 + .10 * k2;
-      // Asymmetric ovate leaf contour with slight natural curl
+      float lLen = .28 + .14 * hash(vec2(seed + M, J * 2.3));
+      float lWid = .14 + .07 * hash(vec2(M * 7.1, seed + J));
       float u = q2.x / lLen;
-      float vLat = (q2.y - .04 * u * u) / (lWid * clamp(sin(clamp(u, 0., 1.) * 3.14159), .08, 1.));
-      if (u >= -.04 && u <= 1.0 && abs(vLat) <= 1.0) {
+      if (u < -.02 || u > 1.0)
+        continue;
+      float profile = sin(pow(clamp(u, 0., 1.), .72) * 3.14159);
+      float serration = shadowOnly ? 1.0 : (1.0 + .12 * sin(u * 24.0) * smoothstep(.1, .8, u));
+      float vLat = (q2.y - .03 * u * u) / max(.012, lWid * profile * serration);
+      if (abs(vLat) <= 1.0) {
         hitLeaf = true;
-        bestShade = u;
-        bestUv = vec2(u, vLat);
+        bestU = u;
+        bestV = vLat;
+        leafId = M;
         break;
       }
     }
-    // Subtle warm woody twiglet near cluster base (never a black centerline across leaves)
-    bool hitTwig = !hitLeaf && lp.x >= -.12 && lp.x <= .38 && abs(lp.y) < .014 * (1. - lp.x);
-    if (!hitLeaf && !hitTwig)
+    if (!hitLeaf)
       continue;
 
     t = at;
+    matId = 2;
+    hitTree = treeIdx;
+    if (shadowOnly)
+      continue;
+
     vec3 hitPos = o + at * v;
-    float tint = hash(vec2(J + bestShade * 3., seed * 17.));
-    norm = normalize(plane + side * (.35 * bestUv.y + .42 * (tint - .5)));
+    float tint = hash(vec2(J * 11. + leafId * 3.7, seed * 17.));
+    float fold = sign(bestV) * .36 * (1. - .4 * bestU);
+    norm = normalize(plane + side * (fold + .24 * (tint - .5)));
     if (dot(norm, v) > 0.)
       norm = -norm;
+
+    float midrib = exp(-abs(bestV) * 9.0) * .16;
+    float veins = .06 * sin((bestU * 14.0 - abs(bestV) * 4.5) * 3.14159);
     float radialOut = sat(length(hitPos - crownCenter) / max(.2, crownRad));
-    float innerAO = mix(.32, 1.0, smoothstep(.18, .92, radialOut));
-    vec3 autumnShift = mix(leafBase * vec3(.78, .55, .38), leafBase * vec3(1.18, .88, .52),
-                           .45 * tint + .55 * bestShade);
-    pigment = hitTwig ? vec3(.24, .18, .12) : autumnShift * (.72 + .42 * tint);
-    occl = hitTwig ? .65 : (.45 + .55 * innerAO);
-    matId = hitTwig ? 1 : 2;
-    hitTree = treeIdx;
+    float innerAO = mix(.18, 1.0, smoothstep(.15, .92, radialOut));
+    vec3 coreCol = leafBase * vec3(.62, .42, .28);
+    vec3 outerCol = leafBase * vec3(1.16, .84, .42);
+    vec3 autumnShift = mix(coreCol, outerCol, .45 * tint + .55 * smoothstep(.25, .95, radialOut));
+    pigment = autumnShift * (.74 + .32 * tint - midrib + veins);
+    occl = .28 + .72 * innerAO;
   }
 }
 
@@ -344,8 +382,9 @@ vec2 treeWindGust(vec2 rootXZ, int idx, float seconds, float windAmp, out float 
   return heading * gust.x + .28 * vec2(-heading.y, heading.x) * gust.y;
 }
 
-bool trees(vec3 o, vec3 v, float limit, float seconds, float windAmp, out float t, out vec3 norm,
-           out vec3 pigment, out int matId, out int hitTree, out float occl, out bool inHull) {
+bool trees(vec3 o, vec3 v, float limit, float seconds, float windAmp, bool shadowOnly,
+           out float t, out vec3 norm, out vec3 pigment, out int matId, out int hitTree,
+           out float occl, out bool inHull) {
   t = limit;
   norm = vec3(0, 1, 0);
   pigment = vec3(0);
@@ -381,17 +420,24 @@ bool trees(vec3 o, vec3 v, float limit, float seconds, float windAmp, out float 
       continue;
 
     float r = H * .028;
-    vec3 baseP = origin - vec3(0., .32, 0.);
-    vec3 flareTop = origin + vec3(lean.x * H * .17, H * .10, lean.y * H * .17);
+    // Smooth 5-segment exponential root-collar flare (seamless curve, no struts or cone seams)
     vec3 join = origin + vec3(lean.x * H * .56, H * .29, lean.y * H * .56);
     vec3 leader = join + vec3(lean.x * H * .44 + crownBend.x * .48, H * .45,
                               lean.y * H * .44 + crownBend.y * .48);
-    limb(o, v, baseP, flareTop, r * 1.36, r * .98, bark, seed, i, t, norm, pigment, matId,
-         hitTree, occl);
-    limb(o, v, flareTop, join, r * .98, r * .66, bark, seed, i, t, norm, pigment, matId,
-         hitTree, occl);
-    limb(o, v, join, leader, r * .66, r * .12, bark, seed + 1.1, i, t, norm, pigment, matId,
-         hitTree, occl);
+    vec3 prevP = origin - vec3(0., .24, 0.);
+    float prevR = r * 1.62;
+    for (int ts = 1; ts <= 5; ts++) {
+      float u = float(ts) / 5.0;
+      float curve = sin(u * 3.14159) * .018 * H;
+      vec3 curP = mix(origin, join, u) + vec3(curve * sign(lean.x + .01), 0., curve * .4);
+      float curR = r * (.66 + .96 * pow(1. - u, 2.2));
+      limb(o, v, prevP, curP, prevR, curR, bark, base, seed, i, shadowOnly, t, norm, pigment,
+           matId, hitTree, occl);
+      prevP = curP;
+      prevR = curR;
+    }
+    limb(o, v, join, leader, r * .66, r * .12, bark, base, seed + 1.1, i, shadowOnly, t, norm,
+         pigment, matId, hitTree, occl);
 
     // Characteristic curved twin fork on trees 0 & 1
     if (i < 2) {
@@ -399,17 +445,17 @@ bool trees(vec3 o, vec3 v, float limit, float seconds, float windAmp, out float 
                                  H * .24, -lean.y * H * .22 + .12 + crownBend.y * .20);
       vec3 twinTip = twinMid + vec3((i == 0 ? -.22 : .24) + crownBend.x * .25, H * .21,
                                     .10 + crownBend.y * .25);
-      limb(o, v, join, twinMid, r * .52, r * .28, bark, seed + 2.3, i, t, norm, pigment, matId,
-           hitTree, occl);
-      limb(o, v, twinMid, twinTip, r * .28, r * .09, bark, seed + 2.9, i, t, norm, pigment, matId,
-           hitTree, occl);
+      limb(o, v, join, twinMid, r * .52, r * .28, bark, base, seed + 2.3, i, shadowOnly, t, norm,
+           pigment, matId, hitTree, occl);
+      limb(o, v, twinMid, twinTip, r * .28, r * .09, bark, base, seed + 2.9, i, shadowOnly, t, norm,
+           pigment, matId, hitTree, occl);
     }
 
     vec3 crownCtr = origin + vec3(lean.x * H * .65 + crownBend.x * .5, H * .68,
                                   lean.y * H * .65 + crownBend.y * .5);
     float crownRad = W * .95;
 
-    // 8 primary boughs with organic upward sweep + 3 clustered leaf sprays each
+    // 8 primary boughs -> connected secondary branches -> connected woody twigs -> leaf sprays
     for (int j = 0; j < 8; j++) {
       float z = float(j), u = (z + .35) / 8.0;
       float f = hash(vec2(seed * 17., z + 3.));
@@ -423,36 +469,46 @@ bool trees(vec3 o, vec3 v, float limit, float seconds, float windAmp, out float 
       elbow.xz += crownBend * (.22 + .24 * u);
       tip.xz += crownBend * (.65 + .35 * u);
 
-      limb(o, v, joint, elbow, r * .42, r * .18, bark * .92, seed + z, i, t, norm, pigment, matId,
-           hitTree, occl);
-      limb(o, v, elbow, tip, r * .18, .016, bark, seed + z + 4., i, t, norm, pigment, matId,
-           hitTree, occl);
+      limb(o, v, joint, elbow, r * .42, r * .18, bark * .92, base - 5., seed + z, i, shadowOnly, t,
+           norm, pigment, matId, hitTree, occl);
+      limb(o, v, elbow, tip, r * .18, .018, bark, base - 5., seed + z + 4., i, shadowOnly, t, norm,
+           pigment, matId, hitTree, occl);
 
       for (int k = 0; k < 3; k++) {
         float K = float(k);
         vec3 endP = mix(elbow, tip, .38 + .31 * K);
         endP.xz += perp * (K - 1.0) * arm * .28;
         endP.y += H * .045 * (K - 1.0);
-        limb(o, v, elbow, endP, r * .11, .012, bark, seed + z + K * 3., i, t, norm, pigment, matId,
-             hitTree, occl);
-        vec3 radii = vec3(W * (.34 + .06 * f), H * .13 * (.82 + .30 * f), W * (.32 + .05 * seed));
+        vec3 subBase = mix(elbow, tip, .18 + .25 * K);
+        limb(o, v, subBase, endP, r * .12, .013, bark * .88, base - 5., seed + z + K * 3., i,
+             shadowOnly, t, norm, pigment, matId, hitTree, occl);
+        if (!shadowOnly) {
+          vec3 tw1 = endP + vec3(side.x * .38 + perp.x * .22, .24, side.y * .38 + perp.y * .22);
+          vec3 tw2 = endP + vec3(side.x * .32 - perp.x * .24, .18, side.y * .32 - perp.y * .24);
+          limb(o, v, endP, tw1, .016, .007, vec3(.24, .18, .12), base - 5., seed + z + K, i,
+               false, t, norm, pigment, matId, hitTree, occl);
+          limb(o, v, endP, tw2, .015, .007, vec3(.24, .18, .12), base - 5., seed + z + K + 2., i,
+               false, t, norm, pigment, matId, hitTree, occl);
+        }
+
+        vec3 radii = vec3(W * (.31 + .05 * f), H * .125 * (.82 + .28 * f), W * (.29 + .05 * seed));
         spray(o, v, endP, crownCtr, crownRad, radii, side * .25 + crownBend * .08,
-              leafCol * (.80 + .34 * hash(vec2(z + K, seed * 31.))), seed + z * .37 + K * .51,
-              flutter, i, t, norm, pigment, matId, hitTree, occl, inHull);
+              leafCol * (.76 + .32 * hash(vec2(z + K, seed * 31.))), seed + z * .37 + K * .51,
+              flutter, i, shadowOnly, t, norm, pigment, matId, hitTree, occl, inHull);
       }
     }
   }
   return t < limit;
 }
 
-// Foreground heather & golden moor-grass tufts on the upland slope (fades smoothly into slope).
+// Foreground wind-swept arching moor-grass & heather tussocks (fades smoothly into slope).
 void herbs(vec3 eye, vec3 ray, vec3 sun, vec3 sunCol, vec3 skyAmb, vec3 p, vec3 normal, float dist,
            float visibility, float seconds, float windAmp, inout vec3 color) {
-  float distFade = 1. - band(9., 18., dist);
+  float distFade = 1. - band(9., 17.5, dist);
   if (distFade <= .005 || normal.y < .55)
     return;
-  const float pitch = .34;
-  float span = min(4.2, .64 / max(.14, -dot(ray, normal)));
+  const float pitch = .26;
+  float span = min(3.8, .58 / max(.15, -dot(ray, normal)));
   float start = max(.01, dist - span);
   vec3 from = eye + ray * start;
   vec2 grid = R * from.xz, travel = R * ray.xz;
@@ -462,22 +518,24 @@ void herbs(vec3 eye, vec3 ray, vec3 sun, vec3 sunCol, vec3 skyAmb, vec3 p, vec3 
   vec2 next = ((id + step(vec2(0), dir)) * pitch - grid) / dir;
   float first = dist - start;
   vec3 best = color;
-  float swayPhase = windAmp * sin(seconds * 2.4 + from.x * .35);
+  float swayPhase = windAmp * sin(seconds * 2.5 + from.x * .4 + from.z * .25);
 
   for (int stepIdx = 0; stepIdx < 16; stepIdx++) {
     float seed = hash(id + 23.);
     vec2 cellCenter = transpose(R) * ((id + .25 + .50 * hash2(id)) * pitch);
-    if (seed > .24) {
+    if (seed > .28) {
       float g = height(cellCenter);
-      for (int b = 0; b < 2; b++) {
+      float tuftTone = hash(id + 41.);
+      for (int b = 0; b < 3; b++) {
         float B = float(b);
-        float ang = seed * 6.28 + B * 2.3 + hash(id + B * 7.);
+        float ang = seed * 6.28 + B * 2.09 + .4 * hash(id + B * 7.);
         vec2 d = vec2(cos(ang), sin(ang)), side = vec2(-d.y, d.x);
-        float bh = (.22 + .32 * seed) * (.76 + .34 * hash(id - B)) * distFade;
+        float bh = (.18 + .26 * seed) * (.75 + .35 * hash(id - B)) * distFade;
         float denom = dot(ray.xz, side);
         if (abs(denom) < .05)
           continue;
-        vec2 off = cellCenter - from.xz + d * .05 * (B - .5);
+        vec2 rootOff = d * .04 * (B - 1.);
+        vec2 off = cellCenter - from.xz + rootOff;
         float at = dot(off, side) / denom;
         if (at <= 0. || at >= first)
           continue;
@@ -485,19 +543,22 @@ void herbs(vec3 eye, vec3 ray, vec3 sun, vec3 sunCol, vec3 skyAmb, vec3 p, vec3 
         float u = (hitP.y - g) / max(.01, bh);
         if (u < 0. || u > 1.)
           continue;
-        float along = dot(hitP.xz - (cellCenter + d * .05 * (B - .5)), d) -
-                      (.15 * bh + .08 * swayPhase) * u * u;
-        float w = .024 * (1. - .82 * u);
+        // Graceful arching droop + wind bend (rather than stiff vertical spikes)
+        float arch = (.42 * bh + .14 * swayPhase) * u * u;
+        float along = dot(hitP.xz - (cellCenter + rootOff), d) - arch;
+        float w = .020 * (1. - .86 * u);
         if (abs(along) > w)
           continue;
         first = at;
-        vec3 bn = normalize(vec3(side.x, .38, side.y) * (denom < 0. ? 1. : -1.));
-        vec3 bladeCol = mix(vec3(.11, .07, .022), vec3(.44, .30, .060), u * .75 + .25 * seed);
-        if (hash(id + 41.) > .66)
-          bladeCol = mix(vec3(.17, .052, .064), vec3(.32, .10, .13), u);
-        float back = pow(sat(dot(ray, sun)), 3.) * .90;
-        vec3 grassLit = bladeCol * (skyAmb * (.55 + .45 * bn.y) +
-                                    sunCol * visibility * (max(0., dot(bn, sun)) * .85 + .15 + back));
+        vec3 bn = normalize(vec3(side.x, .52, side.y) * (denom < 0. ? 1. : -1.));
+        vec3 bladeCol = mix(vec3(.095, .072, .024), vec3(.32, .23, .052), u * .75 + .25 * seed);
+        if (tuftTone > .68)
+          bladeCol = mix(vec3(.11, .048, .042), vec3(.22, .095, .062), u);
+        float rootAO = .42 + .58 * u;
+        float back = pow(sat(dot(ray, sun)), 3.) * .75;
+        vec3 grassLit = bladeCol * rootAO *
+                        (skyAmb * (.55 + .45 * bn.y) +
+                         sunCol * visibility * (max(0., dot(bn, sun)) * .80 + .15 + back));
         best = mix(color, grassLit, distFade);
       }
     }
@@ -626,12 +687,14 @@ void main() {
     vec3 stN, stC;
     int stMat, stTree;
     bool stHull;
-    if (vis > .01 && trees(p + normal * max(.05, e * .65), sun, 38., uTime, windAmp, stDist, stN,
-                           stC, stMat, stTree, stOccl, stHull))
+    if (vis > .01 && trees(p + normal * max(.05, e * .65), sun, 38., uTime, windAmp, true, stDist,
+                           stN, stC, stMat, stTree, stOccl, stHull))
       vis *= .18;
 
     float nd = max(dot(normal, sun), 0.);
-    vec3 illum = skyAmb * (.45 + .55 * normal.y) + bounceCol * (.5 - .5 * normal.y) + sunCol * nd * vis;
+    float rContact = rootContactAO(q);
+    vec3 illum = skyAmb * (.45 + .55 * normal.y) * rContact + bounceCol * (.5 - .5 * normal.y) +
+                 sunCol * nd * vis;
     color = albedo * illum;
     herbs(eye, v, sun, sunCol, skyAmb, p, normal, t, vis, uTime, windAmp, color);
 
@@ -644,8 +707,8 @@ void main() {
   vec3 treeN, treeC;
   int treeMat = 0, hitTree = -1;
   bool inHull = false;
-  bool treeHit = trees(eye, v, hit ? t : FAR, uTime, windAmp, treeDist, treeN, treeC, treeMat,
-                       hitTree, treeOccl, inHull);
+  bool treeHit = trees(eye, v, hit ? t : FAR, uTime, windAmp, false, treeDist, treeN, treeC,
+                       treeMat, hitTree, treeOccl, inHull);
   if (treeHit) {
     vec3 pos = eye + v * treeDist;
     float diffuse = max(0., dot(treeN, sun));
@@ -663,19 +726,21 @@ void main() {
     vec3 shN, shC;
     int shMat, shTree;
     bool shHull;
-    if (trees(pos + treeN * .04 + sun * .08, sun, 24., uTime, windAmp, shT, shN, shC, shMat,
+    if (trees(pos + treeN * .04 + sun * .08, sun, 24., uTime, windAmp, true, shT, shN, shC, shMat,
               shTree, shOccl, shHull))
       shadow *= .36;
 
-    // Low golden backlit leaf translucency + golden rim contrasting against richer shaded inner core
+    // Low golden backlit leaf translucency + golden rim contrasting against deep shaded inner crown
     float viewSun = sat(dot(v, sun));
-    float fres = pow(1. - abs(dot(v, treeN)), 3.0);
-    float backLit = pow(viewSun, 3.0) * (treeMat == 2 ? 1. : 0.);
-    vec3 sss = treeC * vec3(1.85, 1.25, .36) * backLit * (.22 + .78 * shadow) * treeOccl * 1.45;
-    vec3 rim = sunCol * fres * pow(viewSun, 1.5) * (treeMat == 2 ? .58 : .14) * (.25 + .75 * shadow);
-    vec3 amb = skyAmb * (.45 + .55 * treeN.y) * treeOccl + bounceCol * (.5 - .5 * treeN.y) * .65;
-    float dTerm = treeMat == 2 ? (wrapDiff * .72 + .28 * diffuse) : diffuse;
-    color = treeC * (amb + shadow * sunCol * (.08 + .92 * dTerm) * treeOccl) + sss + rim;
+    float fres = pow(1. - abs(dot(v, treeN)), 3.2);
+    float outerRim = smoothstep(.35, .95, treeOccl);
+    float backLit = pow(viewSun, 3.2) * (treeMat == 2 ? outerRim : 0.);
+    vec3 sss = treeC * vec3(1.90, 1.20, .30) * backLit * (.22 + .78 * shadow) * 1.55;
+    vec3 rim = sunCol * fres * pow(viewSun, 1.6) * (treeMat == 2 ? .52 * outerRim : .08) *
+               (.25 + .75 * shadow);
+    vec3 amb = skyAmb * (.42 + .58 * treeN.y) * treeOccl + bounceCol * (.5 - .5 * treeN.y) * .60;
+    float dTerm = treeMat == 2 ? (wrapDiff * .65 + .35 * diffuse) : diffuse;
+    color = treeC * (amb + shadow * sunCol * (.06 + .94 * dTerm) * treeOccl) + sss + rim;
 
     float haze = 1. - exp(-treeDist / HAZE);
     vec3 fogCol = mix(vec3(.40, .46, .52), sky(vec3(v.x, .04, v.z), sun) * .84, .65);
