@@ -146,12 +146,12 @@ vec2 smoothstepD(float a, float b, float x) {
 
 const float UNIT = 8.0, FAR = 1200.0, SLOPE = 4.2, HAZE = 1550.0;
 
-// Winding alpine divide spine(z) crossing (0, 0) cleanly at the z = 0 patch boundary
+// Winding alpine divide spine(z) with organic wind-carved meander crossing z = 0 patch boundary
 float spine(float z) {
-  return 6.2 * sin(z * 0.034) + 2.2 * sin(z * 0.078);
+  return 6.2 * sin(z * 0.034) + 2.4 * sin(z * 0.085 + 0.4) + 0.95 * sin(z * 0.19 - 0.8);
 }
 float dSpine(float z) {
-  return 6.2 * 0.034 * cos(z * 0.034) + 2.2 * 0.078 * cos(z * 0.078);
+  return 6.2 * 0.034 * cos(z * 0.034) + 2.4 * 0.085 * cos(z * 0.085 + 0.4) + 0.95 * 0.19 * cos(z * 0.19 - 0.8);
 }
 
 // Graceful alpine ridge elevation along z
@@ -188,27 +188,28 @@ float height(vec2 p) {
     ridgelet = rMask * rAmp * exp(-rArg * rArg);
   }
 
+  // Steep alpine couloir ribs & fractured granite buttresses on both flanks
   float ribSide = band(-20.0, 2.0, d);
-  float ribs = (1.1 + 1.8 * ribSide) * ridgeS(p * vec2(0.095, 0.062));
+  float ribs = (1.3 + 2.5 * ribSide) * ridgeS(p * vec2(0.11, 0.070));
 
   float leeFlutes = 0.0;
-  if (d > 4.0) {
-    float leeSide = band(4.0, 30.0, d);
-    leeFlutes = 2.2 * leeSide * ridgeS(p * vec2(0.065, 0.15));
+  if (d > 1.5) {
+    float leeSide = band(1.5, 26.0, d);
+    leeFlutes = 3.6 * leeSide * ridgeS(p * vec2(0.075, 0.16));
   }
 
   float hBroad = 13.5 * fbm4(p * 0.0135);
 
-  // Wind-carved sastrugi snow dunes fading cleanly before the cornice brink (d in [-46, 2])
+  // Wind-carved sastrugi snow dunes sweeping right up to the cornice crest (d in [-46, 3.2])
   float sastrugi = 0.0;
   float sMicro = 0.0;
-  if (d > -46.0 && d < 2.0) {
+  if (d > -46.0 && d < 3.2) {
     float windN = fbm3(p * vec2(0.22, 0.048));
     float sBand = band(0.28, 0.74, windN);
-    float sMask = band(-46.0, -6.0, d) * (1.0 - band(-2.5, 2.0, d));
-    sastrugi = 0.72 * sBand * sBand * sMask;
-    float windMicro = fbm3(p * vec2(0.55, 0.13) + vec2(3.7, -2.1));
-    sMicro = 0.18 * band(0.32, 0.74, windMicro) * sMask;
+    float sMask = band(-46.0, -6.0, d) * (1.0 - band(-0.8, 3.2, d));
+    sastrugi = 0.78 * sBand * sBand * sMask;
+    float windMicro = fbm3(p * vec2(0.62, 0.14) + vec2(3.7, -2.1));
+    sMicro = 0.24 * band(0.30, 0.72, windMicro) * sMask;
   }
 
   // Leeward wind-slab pillows
@@ -229,14 +230,14 @@ float spineHeight(float z) {
   float ad = sqrt(7.5);
   float wInv = mix(1.0 / 54.0, 1.0 / 26.0, 0.5);
   float hRockBase = crest(z) * exp(-ad * wInv);
-  float ribs = (1.1 + 1.8 * band(-20.0, 2.0, 0.0)) * ridgeS(p * vec2(0.095, 0.062));
+  float ribs = (1.3 + 2.5 * band(-20.0, 2.0, 0.0)) * ridgeS(p * vec2(0.11, 0.070));
   float hBroad = 13.5 * fbm4(p * 0.0135);
   float windN = fbm3(p * vec2(0.22, 0.048));
   float sBand = band(0.28, 0.74, windN);
-  float sMask = 1.0 - band(-2.5, 2.0, 0.0);
-  float sastrugi = 0.72 * sBand * sBand * sMask;
-  float windMicro = fbm3(p * vec2(0.55, 0.13) + vec2(3.7, -2.1));
-  float sMicro = 0.18 * band(0.32, 0.74, windMicro) * sMask;
+  float sMask = 1.0 - band(-0.8, 3.2, 0.0);
+  float sastrugi = 0.78 * sBand * sBand * sMask;
+  float windMicro = fbm3(p * vec2(0.62, 0.14) + vec2(3.7, -2.1));
+  float sMicro = 0.24 * band(0.30, 0.72, windMicro) * sMask;
   return 0.28 + hRockBase + ribs + hBroad + sastrugi + sMicro;
 }
 
@@ -278,17 +279,17 @@ vec3 heightD(vec2 p) {
                     + rMask.x * rAmp * gradREnv;
 
   vec2 ribSide = smoothstepD(-20.0, 2.0, d);
-  vec2 ribScale = vec2(0.095, 0.062);
+  vec2 ribScale = vec2(0.11, 0.070);
   vec3 ribN = ridgeD(p * ribScale);
-  float ribGain = 1.1 + 1.8 * ribSide.x;
+  float ribGain = 1.3 + 2.5 * ribSide.x;
   float ribs = ribGain * ribN.x;
-  vec2 gradRibs = (1.8 * ribSide.y * gradD) * ribN.x + ribGain * (ribN.yz * ribScale);
+  vec2 gradRibs = (2.5 * ribSide.y * gradD) * ribN.x + ribGain * (ribN.yz * ribScale);
 
-  vec2 leeSide = smoothstepD(4.0, 30.0, d);
-  vec2 fluteScale = vec2(0.065, 0.15);
+  vec2 leeSide = smoothstepD(1.5, 26.0, d);
+  vec2 fluteScale = vec2(0.075, 0.16);
   vec3 fluteN = ridgeD(p * fluteScale);
-  float leeFlutes = 2.2 * leeSide.x * fluteN.x;
-  vec2 gradFlutes = 2.2 * (leeSide.y * gradD * fluteN.x + leeSide.x * (fluteN.yz * fluteScale));
+  float leeFlutes = 3.6 * leeSide.x * fluteN.x;
+  vec2 gradFlutes = 3.6 * (leeSide.y * gradD * fluteN.x + leeSide.x * (fluteN.yz * fluteScale));
 
   vec3 broadN = fbm4D(p * 0.0135);
   float hBroad = 13.5 * broadN.x;
@@ -298,17 +299,17 @@ vec3 heightD(vec2 p) {
   vec3 windN = fbm3D(p * windScale);
   vec2 sBand = smoothstepD(0.28, 0.74, windN.x);
   vec2 sWindMask = smoothstepD(-46.0, -6.0, d);
-  vec2 sCrestFade = smoothstepD(-2.5, 2.0, d);
+  vec2 sCrestFade = smoothstepD(-0.8, 3.2, d);
   float sMask = sWindMask.x * (1.0 - sCrestFade.x);
   vec2 gradSMask = (sWindMask.y * (1.0 - sCrestFade.x) - sWindMask.x * sCrestFade.y) * gradD;
-  float sastrugi = 0.72 * sBand.x * sBand.x * sMask;
-  vec2 gradSastrugi = 0.72 * (2.0 * sBand.x * sBand.y * (windN.yz * windScale) * sMask + sBand.x * sBand.x * gradSMask);
+  float sastrugi = 0.78 * sBand.x * sBand.x * sMask;
+  vec2 gradSastrugi = 0.78 * (2.0 * sBand.x * sBand.y * (windN.yz * windScale) * sMask + sBand.x * sBand.x * gradSMask);
 
-  vec2 windMicroScale = vec2(0.55, 0.13);
+  vec2 windMicroScale = vec2(0.62, 0.14);
   vec3 windMicro = fbm3D(p * windMicroScale + vec2(3.7, -2.1));
-  vec2 smBand = smoothstepD(0.32, 0.74, windMicro.x);
-  float sMicro = 0.18 * smBand.x * sMask;
-  vec2 gradSMicro = 0.18 * (smBand.y * (windMicro.yz * windMicroScale) * sMask + smBand.x * gradSMask);
+  vec2 smBand = smoothstepD(0.30, 0.72, windMicro.x);
+  float sMicro = 0.24 * smBand.x * sMask;
+  vec2 gradSMicro = 0.24 * (smBand.y * (windMicro.yz * windMicroScale) * sMask + smBand.x * gradSMask);
 
   vec2 slabMask = smoothstepD(4.0, 26.0, d);
   vec3 slabFbm = fbm3D(p * 0.10);
@@ -326,18 +327,19 @@ vec3 heightD(vec2 p) {
   return vec3(hTotal, gradTotal);
 }
 
-// Wind-planed overhanging snow cornice lip emerging tangentially from the windward crest
+// Wind-sculpted overhanging snow cornice lip with organic scalloped flutes across z = 0
 float clearance(vec3 p) {
   float ground = p.y - height(p.xz);
   float d = p.x - spine(p.z);
-  if (d < -4.5 || d > 9.0 || p.y > 85.0 || ground > 3.2 || ground < -2.5) return ground;
+  if (d < -4.5 || d > 9.8 || p.y > 88.0 || ground > 3.6 || ground < -2.8) return ground;
   float top = spineHeight(p.z);
-  float scallop = 0.90 + 0.16 * vnoise(vec2(p.z * 0.11, 2.7)) + 0.07 * sin(p.z * 0.24);
-  float reach = 3.35 * scallop;
+  float scallop = 0.72 + 0.44 * fbm3(vec2(p.z * 0.13, 2.7)) + 0.14 * sin(p.z * 0.34);
+  float reach = 3.65 * scallop;
+  float lipWave = 0.42 + 0.12 * sin(p.z * 0.25 + 1.1);
   vec2 a = vec2((d - reach * 0.44) / (reach * 0.58),
-                (p.y - top + 0.44 + 0.07 * d) / (0.62 * (0.92 + 0.10 * scallop)));
+                (p.y - top + lipWave + 0.07 * d) / (0.64 * (0.90 + 0.12 * scallop)));
   float lip = (length(a) - 1.0) * 0.72;
-  return smin(ground, lip, 0.42);
+  return smin(ground, lip, 0.44);
 }
 
 // Unit-sign tetrahedral SDF normal (Inigo Quilez, MIT)
@@ -432,17 +434,29 @@ vec4 patchOverlay(vec2 q, float px, vec3 p) {
   return vec4(col, sat(alpha));
 }
 
-vec3 material(vec3 p, vec3 N, float px) {
+vec3 material(vec3 p, vec3 N, float px, out float rockMask) {
   vec2 q = p.xz;
   float d = q.x - spine(q.y);
   float steep = 1.0 - N.y;
-  // Predominantly snow-clad windward slope & crest; exposed alpine granite on steep leeward cliffs & distant peaks
-  float leeCliff = band(4.5, 16.0, d) * band(0.32, 0.64, steep);
-  float distCliff = band(65.0, 140.0, abs(d)) * band(0.34, 0.66, steep);
-  float cragMask = (leeCliff + 0.85 * distCliff) * band(0.30, 0.66, ridgeS(q * vec2(0.18, 0.11)));
-  vec3 granite = mix(vec3(0.08, 0.09, 0.11), vec3(0.25, 0.24, 0.23), fbm4(q * 0.45));
+  // Windward snow slope & crest stay pure wind-sculpted snow; exposed granite ribs emerge on steep leeward couloirs & distant peak faces
+  float snowEdgeNoise = 0.10 * fbm3(q * 0.52) + 0.045 * fbm3(q * 1.85) + 0.02 * vnoise(q * 5.2);
+  float leeSignal = band(2.2, 9.5, d) * steep + snowEdgeNoise - 0.34;
+  float distSignal = band(65.0, 140.0, abs(d)) * steep + snowEdgeNoise * 0.6 - 0.39;
+
+  float ribNoise = ridgeS(q * vec2(0.18, 0.11));
+  float leeCrag = band(0.025, 0.065, leeSignal) * band(0.36, 0.50, ribNoise);
+  float distCrag = band(0.03, 0.085, distSignal) * band(0.36, 0.54, ribNoise);
+  rockMask = sat(max(leeCrag, distCrag));
+
+  // Tilted, distance-faded granite bedding (zero horizontal stripes on distant peaks)
+  float strataFade = 1.0 - band(0.06, 0.16, px);
+  float strata = 0.5 + 0.5 * sin(p.y * 1.35 + q.x * 0.14 - q.y * 0.09 + 4.2 * fbm3(q * 0.18));
+  float rockGrain = fbm4(q * 0.52);
+  vec3 slateDark = vec3(0.068, 0.074, 0.090);
+  vec3 graniteWarm = vec3(0.22, 0.20, 0.19);
+  vec3 granite = mix(slateDark, graniteWarm, 0.68 * rockGrain + 0.32 * strata) * (0.84 + 0.20 * mix(0.5, strata, strataFade));
   vec3 snowCol = mix(vec3(0.82, 0.89, 0.96), vec3(0.96, 0.97, 0.99), fbm3(q * 0.16));
-  return mix(snowCol, granite, sat(cragMask));
+  return mix(snowCol, granite, rockMask);
 }
 
 vec3 sky(vec3 v, vec3 sun, float sIntensity) {
@@ -629,18 +643,36 @@ void main() {
 
     float lipWeight = 0.0;
     vec3 normal = surfaceNormal(p, footprint, lipWeight);
-    vec3 baseAlb = material(p, normal, footprint);
-    vec3 albedo = mix(baseAlb, vec3(0.93, 0.96, 0.99), lipWeight);
-    float isSnow = band(0.45, 0.75, albedo.b);
+    float rockMask = 0.0;
+    vec3 baseAlb = material(p, normal, footprint, rockMask);
+    vec3 albedo = mix(baseAlb, vec3(0.93, 0.96, 0.99), lipWeight * (1.0 - 0.7 * rockMask));
+    float isSnow = 1.0 - rockMask;
 
-    float grainScale = UNIT * 0.028;
-    vec3 grainD = fbm4D(q / grainScale);
-    float bumpScale = UNIT * 0.026;
-    vec2 b = q / bumpScale + vec2(p.y / bumpScale * 0.55, 0.0);
-    vec3 microN = noised(b);
-    float fade = 1.0 - band(0.10, 0.75, footprint / bumpScale);
-    normal = normalize(normal + fade * 0.16 * vec3(microN.y, 0.0, microN.z));
-    albedo *= 0.90 + 0.15 * grainD.x + 0.07 * (vnoise(b * 5.2) - 0.5) * (1.0 - band(0.03, 0.18, footprint / bumpScale));
+    // Multi-band Nyquist-filtered world-space micro-normals (crisp wind-ripples + stratified rock fractures)
+    float s1 = 0.44;
+    float s2 = 0.13;
+    float s3 = 0.038;
+    float f1 = 1.0 - band(0.12, 0.78, footprint / s1);
+    float f2 = 1.0 - band(0.12, 0.78, footprint / s2);
+    float f3 = 1.0 - band(0.10, 0.72, footprint / s3);
+
+    vec3 nBand1 = noised(q / s1 + vec2(p.y * 0.35, 0.0));
+    vec3 nBand2 = noised(q / s2 + vec2(p.y * 0.65, 1.7));
+    vec3 nBand3 = noised(q / s3 + vec2(3.1, -2.4));
+
+    vec2 snowPerturb = f1 * 0.16 * nBand1.yz + f2 * 0.12 * nBand2.yz + f3 * 0.075 * nBand3.yz;
+
+    // Angular stratified granite cleavage & joint fractures on exposed rock outcrops
+    vec3 rockJointD = ridgeD(q * 0.90 + vec2(0.0, p.y * 0.45));
+    vec3 rockFineD = fbm3D(q * 2.8 + vec2(p.y * 0.8, 4.2));
+    vec2 rockPerturb = f1 * 0.36 * rockJointD.yz + f2 * 0.26 * rockFineD.yz + f3 * 0.14 * nBand3.yz;
+
+    vec2 microPerturb = mix(snowPerturb, rockPerturb, rockMask);
+    normal = normalize(normal + vec3(microPerturb.x, 0.0, microPerturb.y));
+
+    float grainMod = 0.91 + 0.13 * nBand1.x + 0.07 * (nBand2.x - 0.5) * f2 + 0.06 * (nBand3.x - 0.5) * f3;
+    float rockCrevice = 1.0 - 0.30 * rockMask * (1.0 - rockJointD.x) * f1;
+    albedo *= grainMod * rockCrevice;
 
     // Soft self-shadowing (prompt.md H.4: res = min(res, k*g/reach); open-air step scales with reach)
     float vis = 1.0;
@@ -672,19 +704,24 @@ void main() {
                + bounceCol * (0.50 - 0.50 * normal.y)
                + sunCol * nd * vis * grazingGain;
 
-    // Smooth organic glacial-blue SSS along the thin overhanging crest (independent of micro-ripple noise)
+    // Physical thickness-attenuated glacial-blue SSS through thin snow crests & cornice overhangs
     float dCrest = q.x - spine(q.y);
-    float sssEnvelope = band(-1.2, 1.4, dCrest) * (1.0 - band(3.2, 6.4, dCrest));
-    float backPhase = band(0.08, 1.0, sat(dot(v, sun) * 0.6 + 0.4));
-    float sssGain = (lightMode == 3) ? 0.68 : 0.34;
-    float sssLip = sssEnvelope * backPhase * (1.0 - 0.45 * shadowTerm) * sssGain;
-    color = albedo * illum + (neutral ? vec3(0.32) : vec3(0.14, 0.43, 0.70)) * sssLip * isSnow;
+    float thinWindward = exp(-max(0.0, 1.4 - dCrest) * 0.48);
+    float thinLeeward = exp(-max(0.0, dCrest - 2.6) * 0.58);
+    float reliefThick = 0.65 + 0.35 * fbm3(vec2(q.y * 0.24, q.x * 0.38));
+    float crestCurve = band(0.15, 0.92, normal.y * 0.5 + 0.5) * (0.45 + 0.55 * lipWeight);
+    float backPhase = pow(max(sat(dot(v, sun) * 0.55 + 0.45), 1e-6), 2.6);
+    float sssGain = (lightMode == 3) ? 0.56 : 0.26;
+    float sssLip = thinWindward * thinLeeward * reliefThick * crestCurve * backPhase * (1.0 - 0.40 * shadowTerm) * sssGain * isSnow;
+    color = albedo * illum + (neutral ? vec3(0.24) : vec3(0.09, 0.31, 0.56)) * sssLip;
 
-    // Direct sun specular & ice-grain sparkle strictly gated by N.L > 0 (zero back-face contour rings)
+    // Direct sun specular & crisp snow crystal sparkle strictly gated by N.L > 0
     vec3 halfV = normalize(sun - v);
-    float spec = pow(max(dot(normal, halfV), 0.0), 42.0) * isSnow * shadowTerm * grazingGain * 0.36;
-    float glintMask = band(0.74, 0.94, vnoise(q * 11.5)) * (1.0 - band(0.04, 0.25, footprint));
-    float glint = pow(max(dot(normal, halfV), 0.0), 96.0) * glintMask * isSnow * shadowTerm * grazingGain * 0.58;
+    float specPow = mix(22.0, 46.0, isSnow);
+    float specGain = mix(0.10, 0.38, isSnow);
+    float spec = pow(max(dot(normal, halfV), 0.0), specPow) * shadowTerm * grazingGain * specGain;
+    float glintMask = band(0.72, 0.92, vnoise(q * 13.5)) * (1.0 - band(0.04, 0.28, footprint));
+    float glint = pow(max(dot(normal, halfV), 0.0), 96.0) * glintMask * isSnow * shadowTerm * grazingGain * 0.72;
     color += sunCol * (spec + glint);
 
     if (openDiag > 0.001) {
