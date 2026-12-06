@@ -31,7 +31,7 @@ Inigo Quilez documents the signed distance to a box and its use in rounded boxes
 
 | Method | Credit | File |
 |---|---|---|
-| Value noise with analytic gradients (`noised`) | The project interpolates lattice rows and differentiates each axis. Earlier versions followed Inigo Quilez’s [value noise derivatives](https://iquilezles.org/articles/morenoise/). | [material common layer](materials/lib/00_common.glsl) and [sculpt common layer](sculpt/lib/00_common.glsl) |
+| Value noise with analytic gradients (`noised`) | The project interpolates lattice rows and differentiates each axis. Earlier versions followed Inigo Quilez’s [value noise derivatives](https://iquilezles.org/articles/morenoise/). | [material common layer](materials/lib/00_common.glsl), [sculpt common layer](sculpt/lib/00_common.glsl), and [`terrain/lib/31_snow_ridge_patch_boundary.glsl`](terrain/lib/31_snow_ridge_patch_boundary.glsl) |
 | Tapered disc sweep (`taperedDiscDistance`) | The project minimizes distance to a moving disc with linearly varying radius. Earlier versions used Inigo Quilez’s [uneven capsule](https://iquilezles.org/articles/distfunctions2d/). | [shared helper](materials/lib/00_common.glsl), [citrus](materials/lib/05_citrus.glsl), [kelp](materials/lib/12_kelp.glsl), [rosette](materials/lib/16_rosette.glsl) |
 | CIE 1931 colour matching | Chris Wyman, Peter-Pike Sloan, and Peter Shirley published the [Gaussian fit in Equation 4 and Table 1](https://jcgt.org/published/0002/02/01/paper.pdf#page=4). Thin film integrates the fit across 16 wavelength bands to compute its own linear RGB weights. Opal evaluates the lobes directly with widths rounded to 0.1 nm. | [thin film](materials/lib/06_thinfilm.glsl), [opal](materials/lib/10_opal.glsl) |
 | `bias`, `gain` | Christophe Schlick, "Fast Alternatives to Perlin's Bias and Gain Functions", Graphics Gems IV, 1994 | [material common layer](materials/lib/00_common.glsl) and [sculpt common layer](sculpt/lib/00_common.glsl) |
@@ -41,7 +41,7 @@ Inigo Quilez documents the signed distance to a box and its use in rounded boxes
 | Single-fibre scattering lobes R, TT, TRT | Marschner, Jensen, Cammarano, Worley, Hanrahan, "Light Scattering from Human Hair Fibers", 2003 | [material fibre layer](materials/lib/00_fibre.glsl) and [sculpt fibre layer](sculpt/lib/00_fibre.glsl) |
 | Pigment absorption from a target colour | Chiang, Bitterli, Tappan, Burley, "A Practical and Controllable Hair and Fur Model for Production Path Tracing", 2016 | [material fibre layer](materials/lib/00_fibre.glsl) and [sculpt fibre layer](sculpt/lib/00_fibre.glsl) |
 | Curve interpolation | Edwin Catmull and Raphael Rom, 1974 | [material fibre layer](materials/lib/00_fibre.glsl) and [sculpt fibre layer](sculpt/lib/00_fibre.glsl), `materials/lib/08_ferrofluid.glsl` |
-| Tetrahedral SDF gradient (`calcNormal`) | Inigo Quilez, ["Normals for an SDF"](https://iquilezles.org/articles/normalsSDF/) | 128 standalone studies across the expansion collections (listed per file below) |
+| Tetrahedral SDF gradient (`calcNormal`) | Inigo Quilez, ["Normals for an SDF"](https://iquilezles.org/articles/normalsSDF/) | 129 standalone studies across `terrain/lib/31_snow_ridge_patch_boundary.glsl` and the expansion collections (listed per file below) |
 | Interleaved Gradient Noise (IGN) | Jorge Jimenez, ["Next Generation Post Processing in Call of Duty: Advanced Warfare"](http://www.iryoku.com/next-generation-post-processing-in-call-of-duty-advanced-warfare), SIGGRAPH 2014 | 10 standalone studies across the expansion collections ([notices](THIRD_PARTY_NOTICES.md#jorge-jimenez--interleaved-gradient-noise)) |
 | GGX microfacet specular (Trowbridge–Reitz / Smith) | T. S. Trowbridge and K. P. Reitz, 1975; Bruce Walter, Stephen R. Marschner, Hongsong Li and Kenneth E. Torrance, "Microfacet Models for Refraction through Rough Surfaces", EGSR 2007 | Standalone PBR studies across `deformation/`, `skin/`, `ceramics/`, `food/`, `granular/`, `thermal/`, `metals/`, `foams/`, `electronics/`, `fungi_marine/`, `urban/`, and `vfx_*` |
 | Oren–Nayar rough diffuse reflectance | Michael Oren and Shree K. Nayar, "Generalization of Lambert's Reflectance Model", SIGGRAPH 1994 | Matte mineral, soil, concrete, ceramic, and ballistic-debris studies (listed per file below) |
@@ -665,7 +665,7 @@ The ginkgo wind study draws on wind-tunnel studies by Tadrist and colleagues and
 
 ## Terrain studies
 
-The 30 studies use David Hoskins’s hash and Stephen Hill’s matrix-based display transform. The following records identify the field account or photograph used to study the landform. [Shader notices](THIRD_PARTY_NOTICES.md)
+The 31 studies use David Hoskins’s hash and Stephen Hill’s matrix-based display transform. The following records identify the field account, photograph, or procedural method used to study the landform. [Shader notices](THIRD_PARTY_NOTICES.md)
 
 ### Field references for Series I and II
 
@@ -880,6 +880,13 @@ The 30 studies use David Hoskins’s hash and Stephen Hill’s matrix-based disp
 - **Photographic reference** [Ridge MOSAiC](https://commons.wikimedia.org/wiki/File:Ridge_MOSAiC.jpg)
 - **Credited creator or organization** Evgenii Salganik
 - **First commit** [3d29df4](https://github.com/gokayfem/glsl-studies/commit/3d29df4f72b86ef29ec46a361069c11494696918)
+
+#### Shader `terrain-lib-31-snow-ridge-patch-boundary`
+
+- **Study** [Snow ridge crossing a patch boundary](terrain/lib/31_snow_ridge_patch_boundary.glsl)
+- **Method or model it implements** Quintic $C^2$ value-noise analytic gradients (`noised` / `heightD`) blended with overhanging cornice SDF; 2:1 balanced quadtree patch and edge-stitching diagnostic overlay (`uOpen`)
+- **Look reference** High-alpine wind-sculpted corniced snow ridge and sastrugi divide crossing a 2:1 LOD patch boundary (inspired by Kenny Pirman's 2:1 quadtree terrain seams and SimonDev's cross-patch normal continuity problem)
+- **Local helper or formula** [David Hoskins, hash](THIRD_PARTY_NOTICES.md#david-hoskins--hash-without-sine) · [Stephen Hill, ACES fitted transform](THIRD_PARTY_NOTICES.md#stephen-hill--aces-fitted-transform) · [Inigo Quilez, quadratic distance blend](THIRD_PARTY_NOTICES.md#quadratic-distance-blends) · [Inigo Quilez, tetrahedral SDF normal](https://iquilezles.org/articles/normalsSDF/) · [Inigo Quilez, value noise derivatives](https://iquilezles.org/articles/morenoise/)
 
 The series also used  three photographs to compare tree stands and foliage.
 

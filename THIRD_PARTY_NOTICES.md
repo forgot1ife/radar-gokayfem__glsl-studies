@@ -30,7 +30,7 @@ SOFTWARE.
 
 ## Stephen Hill — ACES fitted transform
 
-All 30 terrain shaders use Hill’s fit, including its input and output matrices. Baking Lab credits Hill for the implementation and distributes it under the following license. [ACES.hlsl](https://github.com/TheRealMJP/BakingLab/blob/master/BakingLab/ACES.hlsl) · [Baking Lab license](https://github.com/TheRealMJP/BakingLab/blob/master/LICENSE)
+All 31 terrain shaders use Hill’s fit, including its input and output matrices. Baking Lab credits Hill for the implementation and distributes it under the following license. [ACES.hlsl](https://github.com/TheRealMJP/BakingLab/blob/master/BakingLab/ACES.hlsl) · [Baking Lab license](https://github.com/TheRealMJP/BakingLab/blob/master/LICENSE)
 
 ```text
 MIT License
@@ -62,7 +62,7 @@ The ten fibre studies, ten leaf studies, fur studies 01–09, mechanical studies
 
 ## Inigo Quilez — box and capped-cylinder distance functions
 
-The material and sculpt common layers use Quilez’s box and capped-cylinder functions. Sculpt tools 21, 22 and 25, along with 62 standalone studies across the expansion collections, also use Quilez’s SDF primitive constructions, 103 use his quadratic smooth minimum/maximum (`smin`/`smax`), and 128 use his tetrahedral SDF gradient (`normalsSDF`). Microsoft’s sample preserves Quilez’s MIT notice alongside the primitives. Other studies using the same construction are listed in the [distance formula credits](credit.md#distance-formulas).
+The material and sculpt common layers use Quilez’s box and capped-cylinder functions. Sculpt tools 21, 22 and 25, along with 62 standalone studies across the expansion collections, also use Quilez’s SDF primitive constructions, 104 use his quadratic smooth minimum/maximum (`smin`/`smax`, including [`terrain/lib/31_snow_ridge_patch_boundary.glsl`](terrain/lib/31_snow_ridge_patch_boundary.glsl)), and 129 use his tetrahedral SDF gradient (`normalsSDF`, including [`terrain/lib/31_snow_ridge_patch_boundary.glsl`](terrain/lib/31_snow_ridge_patch_boundary.glsl)). Microsoft’s sample preserves Quilez’s MIT notice alongside the primitives. Other studies using the same construction are listed in the [distance formula credits](credit.md#distance-formulas).
 
 ### Quadratic distance blends
 
