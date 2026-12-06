@@ -665,7 +665,7 @@ The ginkgo wind study draws on wind-tunnel studies by Tadrist and colleagues and
 
 ## Terrain studies
 
-The 30 studies use David Hoskins’s hash and Stephen Hill’s matrix-based display transform. The following records identify the field account or photograph used to study the landform. [Shader notices](THIRD_PARTY_NOTICES.md)
+The 32 studies use David Hoskins’s hash and Stephen Hill’s matrix-based display transform. The following records identify the field account or photograph used to study the landform. [Shader notices](THIRD_PARTY_NOTICES.md)
 
 ### Field references for Series I and II
 
@@ -886,6 +886,22 @@ The series also used  three photographs to compare tree stands and foliage.
 - Markus Säynevirta, [autumn foliage in Heinola](https://commons.wikimedia.org/wiki/File:Autumn_colours_in_Heinola%2C_Finland_%28October_2018%29.jpg).
 - Ximonic, Simo Räsänen, [boreal lake and snowy relief](https://commons.wikimedia.org/wiki/File:Skjomtinden_%26_Kongsbakktinden_from_Bogen%2C_2010_September.JPG).
 - kallerna, [mountain birch at Saana](https://commons.wikimedia.org/wiki/File:Betula_pubescens_subsp._tortuosa_Saana.jpg).
+
+### Series IV — Temporal and LOD reference studies
+
+#### Shader `terrain-lib-31-backlit-tree-stand`
+
+- **Study** [31 backlit tree stand](terrain/lib/31_backlit_tree_stand.glsl)
+- **Landform or feature** Sparse stand of three wind-sculpted upland trees on a heather-and-moorgrass slope with visible sky gaps, low golden backlight, and reference silhouette/normal/part diagnostics
+- **Method and reference** Inlined spring-gust deformation from [wind deformation](common/WIND.md); benchmark silhouette and shared-lighting problem framing informed by SamG-Coder ([`SmartImposter-WebGPU`](https://github.com/SamG-Coder/SmartImposter-WebGPU) and [`LawnGrass`](https://github.com/SamG-Coder/LawnGrass)), all geometry and shading written independently in GLSL ES 3.00
+- **Local helper or formula** [David Hoskins, hash](THIRD_PARTY_NOTICES.md#david-hoskins--hash-without-sine) · [Stephen Hill, ACES fitted transform](THIRD_PARTY_NOTICES.md#stephen-hill--aces-fitted-transform)
+
+#### Shader `terrain-lib-32-wet-slate-reed-bank`
+
+- **Study** [32 wet slate reed bank](terrain/lib/32_wet_slate_reed_bank.glsl)
+- **Landform or feature** Wet dark cleaved slate bank beside reflective water showing a bright sky break, with wind-swaying reeds crossing the reflection and temporal diagnostic views
+- **Method and reference** Inlined spring-gust deformation from [wind deformation](common/WIND.md); virtual reflection hit depth diagnostic (`tPrimary + reflVirtDepth`) informed by 0beqz ([`realism-effects`](https://github.com/0beqz/realism-effects), MIT), and camera shot presets (`still`, `strafe`, `wind-only`, `disocclusion`, `cut`) informed by SamG-Coder ([`SmartImposter-WebGPU`](https://github.com/SamG-Coder/SmartImposter-WebGPU)), all geometry and shading written independently in GLSL ES 3.00
+- **Local helper or formula** [David Hoskins, hash](THIRD_PARTY_NOTICES.md#david-hoskins--hash-without-sine) · [Stephen Hill, ACES fitted transform](THIRD_PARTY_NOTICES.md#stephen-hill--aces-fitted-transform)
 
 ## Volume and interface studies
 

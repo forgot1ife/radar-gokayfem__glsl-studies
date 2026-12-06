@@ -30,7 +30,7 @@ SOFTWARE.
 
 ## Stephen Hill — ACES fitted transform
 
-All 30 terrain shaders use Hill’s fit, including its input and output matrices. Baking Lab credits Hill for the implementation and distributes it under the following license. [ACES.hlsl](https://github.com/TheRealMJP/BakingLab/blob/master/BakingLab/ACES.hlsl) · [Baking Lab license](https://github.com/TheRealMJP/BakingLab/blob/master/LICENSE)
+All 32 terrain shaders use Hill’s fit, including its input and output matrices. Baking Lab credits Hill for the implementation and distributes it under the following license. [ACES.hlsl](https://github.com/TheRealMJP/BakingLab/blob/master/BakingLab/ACES.hlsl) · [Baking Lab license](https://github.com/TheRealMJP/BakingLab/blob/master/LICENSE)
 
 ```text
 MIT License
@@ -116,3 +116,5 @@ The following 10 standalone studies use Jorge Jimenez’s Interleaved Gradient N
 ## Non-bundled visual references
 
 The four game VFX collections (`vfx_palette/`, `vfx_stylized/`, `vfx_realistic/`, and `vfx_animated/`) were authored using non-bundled visual moodboard stills generated with ByteDance Seedream v4.5 (`fal-ai/bytedance/seedream/v4.5/text-to-image` via `fal.ai`) strictly as visual look-development inspiration. No generated images, textures, meshes, or model weights are included or distributed in this repository; every shader is standalone procedural GLSL ES 3.00 under the repository’s [MIT License](LICENSE).
+
+Terrain studies 31–32 ([`31_backlit_tree_stand.glsl`](terrain/lib/31_backlit_tree_stand.glsl) and [`32_wet_slate_reed_bank.glsl`](terrain/lib/32_wet_slate_reed_bank.glsl)) draw diagnostic and benchmark method inspiration from 0beqz’s [`realism-effects`](https://github.com/0beqz/realism-effects) (MIT, virtual reflection ray-length hit depth) and SamG-Coder’s [`SmartImposter-WebGPU`](https://github.com/SamG-Coder/SmartImposter-WebGPU) / [`LawnGrass`](https://github.com/SamG-Coder/LawnGrass) (silhouette/sky-gap and motion-shot diagnostics); no external shader code is bundled, and both studies are standalone GLSL ES 3.00 under the repository’s [MIT License](LICENSE).
