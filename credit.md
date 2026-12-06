@@ -495,7 +495,7 @@ All 10 standalone files under `fur/lib/` use David Hoskins' "Hash without Sine" 
 
 ## Fibre studies
 
-All 10 standalone files under `fibres/lib/` use David Hoskins' "Hash without Sine" ([Shadertoy 4djSRW](https://www.shadertoy.com/view/4djSRW)) for hashing. They implement Marschner et al. (2003) R/TT/TRT single-fibre lobes (with Chiang et al. 2016 roughness conventions) or Kajiya–Kay (1989) anisotropic highlights, plus ACES filmic tone mapping (Narkowicz fit). Two techniques come from Yuri Artiukh's [Cocoon](https://akella.github.io/codevember-2026/20/) ([notes](https://akella.github.io/codevember-2026/20/notes.html)): fibres never drawn thinner than a pixel, with opacity scaled instead, and outside and inside light kept separate until composited. Cocoon is a technique and look reference only; no code, data or trained weights were taken. Approximations, QA and limitations are in [fibres/README.md](fibres/README.md).
+All 11 standalone files under `fibres/lib/` use David Hoskins' "Hash without Sine" ([Shadertoy 4djSRW](https://www.shadertoy.com/view/4djSRW)) for hashing. They implement Marschner et al. (2003) R/TT/TRT single-fibre lobes (with Chiang et al. 2016 roughness conventions) or Kajiya–Kay (1989) anisotropic highlights, plus ACES filmic tone mapping (Narkowicz fit). Two techniques come from Yuri Artiukh's [Cocoon](https://akella.github.io/codevember-2026/20/) ([notes](https://akella.github.io/codevember-2026/20/notes.html)): fibres never drawn thinner than a pixel, with opacity scaled instead, and outside and inside light kept separate until composited. Cocoon is a technique and look reference only; no code, data or trained weights were taken. Approximations, QA and limitations are in [fibres/README.md](fibres/README.md).
 
 #### Shader `fibres-lib-01-milkweed-seed`
 
@@ -576,6 +576,13 @@ All 10 standalone files under `fibres/lib/` use David Hoskins' "Hash without Sin
 - **Look or physical reference** Fricker et al. 2017 (mycelial networks); Bartnicki-Garcia 2002 (hyphal tip); Inigo Quilez, ["Smooth minimum"](https://iquilezles.org/articles/smin/)
 - **Local helper or formula** [David Hoskins, hash](THIRD_PARTY_NOTICES.md#david-hoskins--hash-without-sine) · [Krzysztof Narkowicz, filmic curve](THIRD_PARTY_NOTICES.md#krzysztof-narkowicz--aces-filmic-tone-mapping-curve) · [Inigo Quilez, quadratic distance blend](THIRD_PARTY_NOTICES.md#quadratic-distance-blends)
 - **First commit** [e421a96](https://github.com/gokayfem/glsl-studies/commit/e421a96597169f3ac1ab040c243eb2f1ae48dbec)
+
+#### Shader `fibres-lib-11-dandelion-seed-dispersal`
+
+- **Study** [11 dandelion seed dispersal](fibres/lib/11_dandelion_seed_dispersal.glsl)
+- **Method or model it implements** Exact Bézier pappus filaments vs. 2D projected anisotropic Gaussian covariance splats (Zwicker et al. 2001 EWA Splatting; Kerbl et al. 2023 3DGS) with finite positive eigenvalue checks, minimum screen-footprint opacity compensation, and near-plane guard inspired by Michael Moroz ([`VRChatGaussianSplatting/GSMath.cginc#L74`](https://github.com/MichaelMoroz/VRChatGaussianSplatting/blob/main/Assets/GaussianSplatting/Shaders/GSMath.cginc#L74)); Marschner R/TT/TRT with hollow-lumen TT boost; seamless 3.0 s wind dispersal over dark Fresnel-reflected water
+- **Look or physical reference** Dandelion (*Taraxacum officinale*) seed head and drifting diaspore; Cummins et al. 2018 (pappus vortex flight); Yan et al. 2015 (medullated fibre scattering)
+- **Local helper or formula** [David Hoskins, hash](THIRD_PARTY_NOTICES.md#david-hoskins--hash-without-sine) · [Krzysztof Narkowicz, filmic curve](THIRD_PARTY_NOTICES.md#krzysztof-narkowicz--aces-filmic-tone-mapping-curve) · [Inigo Quilez, tetrahedral SDF gradient](THIRD_PARTY_NOTICES.md#inigo-quilez--box-and-capped-cylinder-distance-functions) · [Inigo Quilez, quadratic distance blend](THIRD_PARTY_NOTICES.md#quadratic-distance-blends)
 
 ## Leaf studies
 

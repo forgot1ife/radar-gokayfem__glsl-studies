@@ -1,13 +1,13 @@
 # GLSL Studies
 
-454 procedural graphics studies for GLSL ES 3.00 and WebGL2. The project’s GLSL source, documentation, and rendered previews are available under the [MIT License](LICENSE).
+455 procedural graphics studies for GLSL ES 3.00 and WebGL2. The project’s GLSL source, documentation, and rendered previews are available under the [MIT License](LICENSE).
 
 | Collection | Studies | Integration |
 | --- | ---: | --- |
 | [Sculpt](#sculpt-studies) | 28 | Function modules |
 | [Materials](#material-studies) | 19 | Function modules |
 | [Fur](#fur-studies) | 10 | Standalone fragment shaders |
-| [Fibres](#fibre-rendering-and-relighting-studies) | 10 | Standalone fragment shaders |
+| [Fibres](#fibre-rendering-and-relighting-studies) | 11 | Standalone fragment shaders |
 | [Leaves](#leaf-studies) | 10 | Standalone fragment shaders |
 | [Terrain](#procedural-terrain-studies) | 30 | Standalone fragment shaders |
 | [Volumes](#volume-studies) | 40 | Participating media, transient transport and angular optics |
@@ -130,7 +130,7 @@ Keep existing IDs stable. Use `<collection>/lib/NN_name.glsl` and `previews/<col
 
 ## Fibre rendering and relighting studies
 
-Ten fibre architectures with analytic fibre shading and matched-camera relighting presets, each one standalone GLSL ES 3.00 fragment shader. Uniforms, reference cameras, approximations, QA record and limitations are in [fibres/README.md](fibres/README.md). For matched-camera lighting comparisons, see [fibres/review/relighting_comparison.png](fibres/review/relighting_comparison.png).
+Eleven fibre architectures with analytic fibre shading and matched-camera relighting presets, each one standalone GLSL ES 3.00 fragment shader. Uniforms, reference cameras, approximations, QA record and limitations are in [fibres/README.md](fibres/README.md). For matched-camera lighting comparisons, see [fibres/review/relighting_comparison.png](fibres/review/relighting_comparison.png).
 
 | [Milkweed seed tuft](fibres/lib/01_milkweed_seed.glsl) | [Dew on spider web](fibres/lib/02_spider_web_dew.glsl) | [Translucent silk membrane](fibres/lib/03_silk_membrane.glsl) |
 | :---: | :---: | :---: |
@@ -139,8 +139,8 @@ Ten fibre architectures with analytic fibre shading and matched-camera relightin
 | [![Torn paper edge render](previews/fibres/04_torn_paper_edge.jpg)](fibres/lib/04_torn_paper_edge.glsl) | [![Bent glass-fibre bundle render](previews/fibres/05_glass_fibre_bundle.jpg)](fibres/lib/05_glass_fibre_bundle.glsl) | [![Copper wire wool render](previews/fibres/06_copper_wire_wool.jpg)](fibres/lib/06_copper_wire_wool.glsl) |
 | **[Splayed carbon-fibre tow](fibres/lib/07_carbon_fibre_tow.glsl)** | **[Dry grass awns](fibres/lib/08_dry_grass_awns.glsl)** | **[Frayed hemp rope end](fibres/lib/09_hemp_rope_end.glsl)** |
 | [![Splayed carbon-fibre tow render](previews/fibres/07_carbon_fibre_tow.jpg)](fibres/lib/07_carbon_fibre_tow.glsl) | [![Dry grass awns render](previews/fibres/08_dry_grass_awns.jpg)](fibres/lib/08_dry_grass_awns.glsl) | [![Frayed hemp rope end render](previews/fibres/09_hemp_rope_end.jpg)](fibres/lib/09_hemp_rope_end.glsl) |
-| **[Hyphal mat](fibres/lib/10_hyphal_mat.glsl)** |  |  |
-| [![Hyphal mat render](previews/fibres/10_hyphal_mat.jpg)](fibres/lib/10_hyphal_mat.glsl) |  |  |
+| **[Hyphal mat](fibres/lib/10_hyphal_mat.glsl)** | **[Dandelion seed dispersal](fibres/lib/11_dandelion_seed_dispersal.glsl)** |  |
+| [![Hyphal mat render](previews/fibres/10_hyphal_mat.jpg)](fibres/lib/10_hyphal_mat.glsl) | [![Dandelion seed dispersal render](previews/fibres/11_dandelion_seed_dispersal.jpg)](fibres/lib/11_dandelion_seed_dispersal.glsl) |  |
 
 ## Shared wind deformation
 
