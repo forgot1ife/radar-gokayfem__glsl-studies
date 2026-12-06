@@ -41,8 +41,8 @@ Inigo Quilez documents the signed distance to a box and its use in rounded boxes
 | Single-fibre scattering lobes R, TT, TRT | Marschner, Jensen, Cammarano, Worley, Hanrahan, "Light Scattering from Human Hair Fibers", 2003 | [material fibre layer](materials/lib/00_fibre.glsl) and [sculpt fibre layer](sculpt/lib/00_fibre.glsl) |
 | Pigment absorption from a target colour | Chiang, Bitterli, Tappan, Burley, "A Practical and Controllable Hair and Fur Model for Production Path Tracing", 2016 | [material fibre layer](materials/lib/00_fibre.glsl) and [sculpt fibre layer](sculpt/lib/00_fibre.glsl) |
 | Curve interpolation | Edwin Catmull and Raphael Rom, 1974 | [material fibre layer](materials/lib/00_fibre.glsl) and [sculpt fibre layer](sculpt/lib/00_fibre.glsl), `materials/lib/08_ferrofluid.glsl` |
-| Tetrahedral SDF gradient (`calcNormal`) | Inigo Quilez, ["Normals for an SDF"](https://iquilezles.org/articles/normalsSDF/) | 128 standalone studies across the expansion collections (listed per file below) |
-| Interleaved Gradient Noise (IGN) | Jorge Jimenez, ["Next Generation Post Processing in Call of Duty: Advanced Warfare"](http://www.iryoku.com/next-generation-post-processing-in-call-of-duty-advanced-warfare), SIGGRAPH 2014 | 10 standalone studies across the expansion collections ([notices](THIRD_PARTY_NOTICES.md#jorge-jimenez--interleaved-gradient-noise)) |
+| Tetrahedral SDF gradient (`calcNormal`) | Inigo Quilez, ["Normals for an SDF"](https://iquilezles.org/articles/normalsSDF/) | 129 standalone studies across the expansion collections (listed per file below) |
+| Interleaved Gradient Noise (IGN) | Jorge Jimenez, ["Next Generation Post Processing in Call of Duty: Advanced Warfare"](http://www.iryoku.com/next-generation-post-processing-in-call-of-duty-advanced-warfare), SIGGRAPH 2014 | 11 standalone studies across the expansion collections ([notices](THIRD_PARTY_NOTICES.md#jorge-jimenez--interleaved-gradient-noise)) |
 | GGX microfacet specular (Trowbridge–Reitz / Smith) | T. S. Trowbridge and K. P. Reitz, 1975; Bruce Walter, Stephen R. Marschner, Hongsong Li and Kenneth E. Torrance, "Microfacet Models for Refraction through Rough Surfaces", EGSR 2007 | Standalone PBR studies across `deformation/`, `skin/`, `ceramics/`, `food/`, `granular/`, `thermal/`, `metals/`, `foams/`, `electronics/`, `fungi_marine/`, `urban/`, and `vfx_*` |
 | Oren–Nayar rough diffuse reflectance | Michael Oren and Shree K. Nayar, "Generalization of Lambert's Reflectance Model", SIGGRAPH 1994 | Matte mineral, soil, concrete, ceramic, and ballistic-debris studies (listed per file below) |
 | Schlick Fresnel approximation | Christophe Schlick, "An Inexpensive BRDF Model for Physically-based Rendering", Computer Graphics Forum, 1994 | Used across dielectric, metallic, liquid, and VFX studies |
@@ -3338,7 +3338,7 @@ All 10 standalone shaders in this collection are 100% procedural GLSL ES 3.00 wi
 
 ### Realistic physically-based VFX
 
-All 10 standalone shaders in this collection are 100% procedural GLSL ES 3.00 with zero external textures, meshes, or model weights. Non-bundled visual moodboard stills generated via ByteDance Seedream v4.5 (`fal.ai`) were used strictly as look-development references during authoring and are not distributed in this repository.
+The first 10 standalone shaders in this collection are 100% procedural GLSL ES 3.00 with zero external textures, meshes, or model weights; non-bundled visual moodboard stills generated via ByteDance Seedream v4.5 (`fal.ai`) were used strictly as look-development references for studies 01–10 and are not distributed in this repository. Study 11 (`11_bent_duct_smoke.glsl`) is 100% standalone procedural GLSL ES 3.00 authored directly from analytical fluid/optics principles.
 
 #### Shader `vfx_realistic-lib-01-fuel-air-fireball-explosion`
 
@@ -3419,6 +3419,13 @@ All 10 standalone shaders in this collection are 100% procedural GLSL ES 3.00 wi
 - **Look reference** Non-bundled ByteDance Seedream v4.5 (`fal.ai`) photorealistic film/AAA VFX visual moodboard reference (zero generated assets included in repository)
 - **Local helper or formula** [David Hoskins, hash](THIRD_PARTY_NOTICES.md#david-hoskins--hash-without-sine) · [Krzysztof Narkowicz, filmic curve](THIRD_PARTY_NOTICES.md#krzysztof-narkowicz--aces-filmic-tone-mapping-curve) · [Jorge Jimenez, Interleaved Gradient Noise](THIRD_PARTY_NOTICES.md#jorge-jimenez--interleaved-gradient-noise)
 - **First commit** [afde0bc](https://github.com/gokayfem/glsl-studies/commit/afde0bc34706372920956266f4f5a221d6676ed6)
+
+#### Shader `vfx_realistic-lib-11-bent-duct-smoke`
+
+- **Study** [Bent duct smoke](vfx_realistic/lib/11_bent_duct_smoke.glsl)
+- **Method or model it implements** GGX microfacet specular (Trowbridge–Reitz 1975; Walter et al. 2007); Schlick Fresnel reflectance (1994); Beer–Lambert volumetric absorption/attenuation; Henyey–Greenstein scattering phase function (1941); analytical divergence-free streamfunction & dual-phase curl-warped advection in a 90-degree elbow duct with an interior baffle
+- **Look reference** Procedural extension of [Self shadowed plume](volumes/lib/02_self_shadowed_plume.glsl) into a transparent borosilicate elbow duct rig, sharing canonical geometry with the paired staggered-grid multigrid solver study (inspired by [vassvik/vertex-grid-multigrid](https://github.com/vassvik/vertex-grid-multigrid))
+- **Local helper or formula** [David Hoskins, hash](THIRD_PARTY_NOTICES.md#david-hoskins--hash-without-sine) · [Krzysztof Narkowicz, filmic curve](THIRD_PARTY_NOTICES.md#krzysztof-narkowicz--aces-filmic-tone-mapping-curve) · [Inigo Quilez, distance formulation](#distance-formulas) · [Inigo Quilez, quadratic distance blend](THIRD_PARTY_NOTICES.md#quadratic-distance-blends) · [Inigo Quilez, tetrahedral SDF normal](https://iquilezles.org/articles/normalsSDF/) · [Jorge Jimenez, Interleaved Gradient Noise](THIRD_PARTY_NOTICES.md#jorge-jimenez--interleaved-gradient-noise)
 
 ### Choreographed animated game VFX
 

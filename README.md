@@ -1,6 +1,6 @@
 # GLSL Studies
 
-454 procedural graphics studies for GLSL ES 3.00 and WebGL2. The project’s GLSL source, documentation, and rendered previews are available under the [MIT License](LICENSE).
+455 procedural graphics studies for GLSL ES 3.00 and WebGL2. The project’s GLSL source, documentation, and rendered previews are available under the [MIT License](LICENSE).
 
 | Collection | Studies | Integration |
 | --- | ---: | --- |
@@ -36,7 +36,7 @@
 | [Urban paving and architectural finishes](#urban-paving-and-architectural-finishes) | 10 | Standalone fragment shaders |
 | [Consistent-palette game VFX](#consistent-palette-game-vfx) | 10 | Standalone fragment shaders |
 | [Stylized multi-color game VFX](#stylized-multi-color-game-vfx) | 10 | Standalone fragment shaders |
-| [Realistic physically-based VFX](#realistic-physically-based-vfx) | 10 | Standalone fragment shaders |
+| [Realistic physically-based VFX](#realistic-physically-based-vfx) | 11 | Standalone fragment shaders |
 | [Choreographed animated game VFX](#choreographed-animated-game-vfx) | 10 | Standalone fragment shaders |
 
 ## Running a study
@@ -575,8 +575,8 @@ In the iris study, vary `uDilation` from 0 to 1 to widen the pupil and compress 
 | [![Napalm ground fire wall render](previews/vfx_realistic/04_napalm_ground_fire_wall.jpg)](vfx_realistic/lib/04_napalm_ground_fire_wall.glsl) | [![Smoke grenade volumetric plume render](previews/vfx_realistic/05_smoke_grenade_volumetric_plume.jpg)](vfx_realistic/lib/05_smoke_grenade_volumetric_plume.glsl) | [![Thermite molten spark shower render](previews/vfx_realistic/06_thermite_molten_spark_shower.jpg)](vfx_realistic/lib/06_thermite_molten_spark_shower.glsl) |
 | **[Artillery dirt geyser impact](vfx_realistic/lib/07_artillery_dirt_geyser_impact.glsl)** | **[Underwater depth charge plume](vfx_realistic/lib/08_underwater_depth_charge_plume.glsl)** | **[Jet afterburner Mach diamonds](vfx_realistic/lib/09_jet_afterburner_mach_diamonds.glsl)** |
 | [![Artillery dirt geyser impact render](previews/vfx_realistic/07_artillery_dirt_geyser_impact.jpg)](vfx_realistic/lib/07_artillery_dirt_geyser_impact.glsl) | [![Underwater depth charge plume render](previews/vfx_realistic/08_underwater_depth_charge_plume.jpg)](vfx_realistic/lib/08_underwater_depth_charge_plume.glsl) | [![Jet afterburner Mach diamonds render](previews/vfx_realistic/09_jet_afterburner_mach_diamonds.jpg)](vfx_realistic/lib/09_jet_afterburner_mach_diamonds.glsl) |
-| **[Phosphorus airburst tendrils](vfx_realistic/lib/10_phosphorus_airburst_tendrils.glsl)** |  |  |
-| [![Phosphorus airburst tendrils render](previews/vfx_realistic/10_phosphorus_airburst_tendrils.jpg)](vfx_realistic/lib/10_phosphorus_airburst_tendrils.glsl) |  |  |
+| **[Phosphorus airburst tendrils](vfx_realistic/lib/10_phosphorus_airburst_tendrils.glsl)** | **[Bent duct smoke](vfx_realistic/lib/11_bent_duct_smoke.glsl)** |  |
+| [![Phosphorus airburst tendrils render](previews/vfx_realistic/10_phosphorus_airburst_tendrils.jpg)](vfx_realistic/lib/10_phosphorus_airburst_tendrils.glsl) | [![Bent duct smoke render](previews/vfx_realistic/11_bent_duct_smoke.jpg)](vfx_realistic/lib/11_bent_duct_smoke.glsl) |  |
 
 ## Choreographed animated game VFX
 
