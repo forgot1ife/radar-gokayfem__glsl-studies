@@ -175,7 +175,7 @@ struct BurnMosaic {
 BurnMosaic sampleBurnMosaic(vec2 p) {
   vec2 pShift = p + vec2(6.5, 4.5);
   vec2 qRot = ROT_MOSAIC * pShift * vec2(1.0, 0.64);
-  // Multi-scale domain warp + fine bush-scale fire-creep tongues along patch margins
+  // Multi-scale domain warp + crisp bush-clump fire-creep tongues along patch margins
   vec2 warp = vec2(
     fb3(p * 0.022 + vec2(3.1, -7.4)) - 0.5,
     fb3(p * 0.022 + vec2(-8.7, 5.2)) - 0.5
@@ -183,11 +183,15 @@ BurnMosaic sampleBurnMosaic(vec2 p) {
   + vec2(
     fb2(p * 0.088 + vec2(11.2, 2.8)) - 0.5,
     fb2(p * 0.088 + vec2(-4.5, 9.6)) - 0.5
-  ) * 4.4
+  ) * 4.8
   + vec2(
-    fb2(p * 0.32 + vec2(-7.1, 14.3)) - 0.5,
-    fb2(p * 0.32 + vec2(13.4, -5.8)) - 0.5
-  ) * 1.6;
+    fb2(p * 0.28 + vec2(-7.1, 14.3)) - 0.5,
+    fb2(p * 0.28 + vec2(13.4, -5.8)) - 0.5
+  ) * 2.4
+  + vec2(
+    fb2(p * 0.72 + vec2(5.4, -9.2)) - 0.5,
+    fb2(p * 0.72 + vec2(-12.1, 3.7)) - 0.5
+  ) * 1.05;
 
   vec2 q = (qRot + warp) / PATCH_SCALE;
   vec2 nCell = floor(q);
@@ -214,8 +218,9 @@ BurnMosaic sampleBurnMosaic(vec2 p) {
   float dBorder = 8.0;
   float minD = sqrt(md);
 
-  // Sharpness k controls organic fire-edge mixing width (~2.4 m smooth feathered transition)
-  const float SOFT_K = 14.5;
+  // Crisp botanical sharpness k eliminates muddy airbrushed gradients while remaining C-infinity smooth
+  // at every triple junction; paired with bush-scale fire-creep warp for organic ragged patch mixing!
+  const float SOFT_K = 28.0;
   for (int j = -1; j <= 1; j++) {
     for (int i = -1; i <= 1; i++) {
       vec2 g = vec2(float(i), float(j));
@@ -291,12 +296,12 @@ CanopySample sampleCanopy(vec2 p, float rockMask) {
   float rim2 = sat(0.28 + 0.52 * billow1 + 0.36 * billow2);
   float h2 = 0.34 + 0.38 * rim2 + 0.06 * sprigFine;
 
-  // Stage 3: Senescent heather (shaggy woody mats sloping smoothly into open pale-lichen gaps)
+  // Stage 3: Senescent heather (shaggy woody mats sloping naturally into pale-lichen & Molinia gaps)
   float gapNoise = fb3(p * 0.44 + vec2(7.3, -4.1)) + 0.20 * (billow2 - 0.5);
-  float rawGap = band(0.54, 0.78, gapNoise) * growMask;
+  float rawGap = band(0.55, 0.80, gapNoise) * growMask;
   float rim3 = sat(0.25 + 0.55 * billow1 + 0.34 * billow2) * (1.0 - 0.75 * rawGap);
-  float shaggyH = 0.32 + 0.32 * sat(0.25 + 0.55 * billow1 + 0.34 * billow2) + 0.05 * sprigFine;
-  float h3 = mix(shaggyH, 0.04, smoothstep(0.10, 0.90, rawGap));
+  float shaggyH = 0.28 + 0.28 * sat(0.25 + 0.55 * billow1 + 0.34 * billow2) + 0.05 * sprigFine;
+  float h3 = mix(shaggyH, 0.06, smoothstep(0.08, 0.92, rawGap));
 
   vec4 hVec = vec4(h0, h1, h2, h3);
   vec4 rVec = vec4(rim0, rim1, rim2, rim3);
@@ -381,35 +386,38 @@ void terrainMaterial(vec3 p, inout vec3 N, float px, float openAmt,
   float sprig = vnoise(q * 24.0 + vec2(1.4, -6.2));
   float mFade = 1.0 - band(0.03, 0.36, px);
 
-  // Stage 0 albedo: charred dark fibrous peat, grey mineral ash grit, fresh lime-olive young shoots
-  vec3 charPeat = mix(vec3(0.030, 0.024, 0.021), vec3(0.086, 0.064, 0.046), fine);
-  vec3 youngTip = mix(vec3(0.14, 0.26, 0.055), vec3(0.28, 0.39, 0.095), sprig);
-  vec3 c0 = mix(charPeat, vec3(0.23, 0.21, 0.18), band(0.64, 0.88, fine) * 0.42);
-  c0 = mix(c0, youngTip, band(0.03, 0.11, C.canopyH) * (0.72 + 0.28 * micro));
+  // Stage 0 albedo: charred dark fibrous peat, grey mineral ash grit, vibrant fresh lime-olive young shoots
+  vec3 charPeat = mix(vec3(0.028, 0.022, 0.019), vec3(0.082, 0.060, 0.042), fine);
+  vec3 youngTip = mix(vec3(0.15, 0.29, 0.052), vec3(0.32, 0.44, 0.095), sprig);
+  vec3 c0 = mix(charPeat, vec3(0.24, 0.22, 0.19), band(0.64, 0.88, fine) * 0.44);
+  c0 = mix(c0, youngTip, band(0.03, 0.11, C.canopyH) * (0.74 + 0.26 * micro));
 
-  // Stage 1 albedo: dense emerald-olive building cushions tipped with rose-magenta buds
-  vec3 deepOlive = mix(vec3(0.055, 0.118, 0.042), vec3(0.16, 0.26, 0.080), C.cushionRim);
-  vec3 roseBud   = mix(vec3(0.38, 0.13, 0.24), vec3(0.35, 0.16, 0.085), openAmt);
-  vec3 c1 = mix(deepOlive, roseBud, band(0.42, 0.84, C.cushionRim * (0.65 + 0.55 * micro)) * 0.54) * (0.72 + 0.48 * sprig);
+  // Stage 1 albedo: lush dense emerald-olive building cushions with crisp rose-magenta buds
+  vec3 deepOlive = mix(vec3(0.052, 0.135, 0.040), vec3(0.175, 0.295, 0.075), C.cushionRim);
+  vec3 roseBud   = mix(vec3(0.42, 0.135, 0.26), vec3(0.36, 0.17, 0.085), openAmt);
+  vec3 c1 = mix(deepOlive, roseBud, band(0.46, 0.86, C.cushionRim * (0.62 + 0.58 * micro)) * 0.46) * (0.72 + 0.48 * sprig);
 
   // Stage 2 albedo: lush billowing imperial plum-purple & crimson-russet mature woody heather
-  vec3 plum   = mix(vec3(0.24, 0.082, 0.210), vec3(0.45, 0.168, 0.335), 0.45 * fine + 0.55 * sprig);
-  vec3 russet = mix(vec3(0.28, 0.115, 0.058), vec3(0.45, 0.20, 0.085), fine);
-  vec3 crown2 = mix(plum, russet, sat(0.20 + 0.64 * openAmt + 0.18 * (micro - 0.5)));
-  vec3 c2 = mix(vec3(0.050, 0.034, 0.030), crown2, band(0.10, 0.72, C.cushionRim)) * (0.76 + 0.44 * sprig);
+  vec3 plum   = mix(vec3(0.26, 0.082, 0.235), vec3(0.50, 0.175, 0.375), 0.42 * fine + 0.58 * sprig);
+  vec3 russet = mix(vec3(0.30, 0.120, 0.058), vec3(0.48, 0.21, 0.085), fine);
+  vec3 crown2 = mix(plum, russet, sat(0.18 + 0.66 * openAmt + 0.18 * (micro - 0.5)));
+  vec3 c2 = mix(vec3(0.046, 0.032, 0.028), crown2, band(0.10, 0.72, C.cushionRim)) * (0.76 + 0.46 * sprig);
 
-  // Stage 3 albedo: gnarled dark mahogany-umber woody rim + pale silvery Cladonia lichen & golden Molinia gaps
-  vec3 woodyMat = mix(vec3(0.062, 0.042, 0.034), vec3(0.18, 0.102, 0.092), C.cushionRim * (0.6 + 0.4 * sprig));
-  vec3 oldMauve = mix(vec3(0.24, 0.115, 0.16), vec3(0.28, 0.15, 0.08), openAmt);
-  vec3 outerRim = mix(woodyMat, oldMauve, band(0.48, 0.86, C.cushionRim) * 0.58);
-  vec3 lichen   = mix(vec3(0.42, 0.45, 0.38), vec3(0.60, 0.62, 0.53), micro);
-  vec3 molinia  = mix(vec3(0.39, 0.30, 0.12), vec3(0.56, 0.44, 0.19), fine);
+  // Stage 3 albedo: gnarled dark mahogany-umber woody rim + crisp pale silvery Cladonia lichen & golden Molinia gaps
+  vec3 woodyMat = mix(vec3(0.068, 0.044, 0.034), vec3(0.19, 0.102, 0.088), C.cushionRim * (0.6 + 0.4 * sprig));
+  vec3 oldMauve = mix(vec3(0.25, 0.115, 0.165), vec3(0.30, 0.155, 0.08), openAmt);
+  vec3 outerRim = mix(woodyMat, oldMauve, band(0.48, 0.86, C.cushionRim) * 0.54);
+  vec3 lichen   = mix(vec3(0.46, 0.49, 0.41), vec3(0.66, 0.68, 0.58), micro);
+  vec3 molinia  = mix(vec3(0.44, 0.34, 0.13), vec3(0.62, 0.49, 0.20), fine);
   vec3 gapFloor = mix(lichen, molinia, band(0.36, 0.74, fb2(q * 1.15 + vec2(-3.2, 1.8))));
-  gapFloor = mix(vec3(0.062, 0.046, 0.036), gapFloor, band(0.22, 0.55, micro));
-  vec3 c3 = mix(outerRim, gapFloor, band(0.18, 0.64, C.senGap / max(C.stageW.w, 0.15)));
+  gapFloor = mix(vec3(0.075, 0.056, 0.042), gapFloor, band(0.18, 0.50, micro));
+  vec3 c3 = mix(outerRim, gapFloor, band(0.15, 0.58, C.senGap / max(C.stageW.w, 0.15)));
 
-  // Exact partition-of-unity color blend across all 4 stages (seamless at borders & triple junctions!)
+  // Exact partition-of-unity blend with subtle dark charred-litter margin along fire-edge transitions
   vec3 moorCol = C.stageW.x * c0 + C.stageW.y * c1 + C.stageW.z * c2 + C.stageW.w * c3;
+  float edgeEntropy = 1.0 - max(max(C.stageW.x, C.stageW.y), max(C.stageW.z, C.stageW.w));
+  float charMargin = band(0.12, 0.45, edgeEntropy) * band(0.42, 0.76, micro);
+  moorCol = mix(moorCol, vec3(0.055, 0.042, 0.034), charMargin * 0.48);
 
   // Wet peat beck channel with emerald sphagnum moss margins
   float bd = beckDist(q);
@@ -418,14 +426,15 @@ void terrainMaterial(vec3 p, inout vec3 N, float px, float openAmt,
   vec3 wetPeat  = mix(vec3(0.038, 0.030, 0.024), vec3(0.075, 0.055, 0.038), fine);
   moorCol = mix(moorCol, mix(wetPeat, sphagnum, band(0.75, 2.5, bd)), beckMask * 0.88);
 
-  // Coarse fractured Millstone Grit sandstone (dark weathered soot patina, buff iron grit, pale crustose lichen)
+  // Coarse fractured Millstone Grit sandstone: warm buff quartz grit, iron-stained bands, pale lichen crusts
   float strata = ridge2(vec2(q.x * 0.5 + q.y * 0.35, p.y * 4.2 + 0.4 * fb2(q * 0.6)));
-  vec3 gritDark = vec3(0.095, 0.090, 0.088);
-  vec3 gritBuff = mix(vec3(0.26, 0.23, 0.19), vec3(0.42, 0.36, 0.28), fine);
-  vec3 gritIron = vec3(0.38, 0.25, 0.15);
-  vec3 gritLich = vec3(0.45, 0.50, 0.38);
-  vec3 rockCol  = mix(gritDark, gritBuff, 0.30 + 0.70 * band(0.42, 0.85, N.y));
-  rockCol       = mix(rockCol, gritIron, band(0.48, 0.82, fb2(q * 0.65 + 4.0)) * 0.42);
+  float gritGrain = vnoise(q * 32.0 + vec2(3.4, -7.1));
+  vec3 gritDark = vec3(0.095, 0.088, 0.082);
+  vec3 gritBuff = mix(vec3(0.29, 0.25, 0.20), vec3(0.47, 0.40, 0.30), 0.55 * fine + 0.45 * gritGrain);
+  vec3 gritIron = vec3(0.42, 0.27, 0.15);
+  vec3 gritLich = vec3(0.48, 0.53, 0.40);
+  vec3 rockCol  = mix(gritDark, gritBuff, 0.32 + 0.68 * band(0.40, 0.84, N.y));
+  rockCol       = mix(rockCol, gritIron, band(0.46, 0.80, fb2(q * 0.65 + 4.0)) * 0.46);
   rockCol       = mix(rockCol, gritLich, band(0.56, 0.82, micro) * band(0.65, 0.92, N.y) * 0.62);
   rockCol      *= (0.72 + 0.36 * strata) * (1.0 - 0.65 * jointCrack);
 

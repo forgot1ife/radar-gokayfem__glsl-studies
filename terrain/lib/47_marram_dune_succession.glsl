@@ -329,21 +329,38 @@ void terrainMaterial(vec3 p, inout vec3 N, float px, float seaY,
   float rippleDeriv = cos(ripplePhase) * dryMask * nyqRipple;
 
   float microFade = 1.0 - band(0.05, 0.42, px);
-  vec2 ripGrad = WIND_DIR * (0.20 * rippleDeriv);
-  float g1 = vnoise(q * 6.8) - 0.5;
-  float g2 = vnoise(q * 6.8 + vec2(3.1, -1.7)) - 0.5;
-  N = normalize(N + vec3(ripGrad.x + 0.11 * g1 * microFade, 0.0, ripGrad.y + 0.11 * g2 * microFade));
+  // Multi-scale Nyquist-filtered quartz sand grain micro-texture & mineral sorting
+  // Clearly separates loose crystalline mineral sand grains from fibrous matte marram grass!
+  float grainFade = 1.0 - band(0.008, 0.085, px);
+  float grainA = vnoise(q * 38.0 + vec2(4.1, -2.7));
+  float grainB = vnoise(q * 88.0 + vec2(-9.3, 6.4));
+  float grainSpec = grainA * 0.55 + grainB * 0.45;
+  // Dark heavy-mineral / tiny broken shell grains concentrate subtly in ripple troughs
+  float troughMask = sat(-ripple * 0.5 + 0.5);
+  float darkFleck = band(0.76, 0.92, grainB) * (0.45 + 0.55 * troughMask) * grainFade * dryMask;
+  float quartzFleck = band(0.74, 0.91, grainA) * grainFade * dryMask;
+
+  vec2 ripGrad = WIND_DIR * (0.22 * rippleDeriv);
+  float g1 = vnoise(q * 7.2) - 0.5;
+  float g2 = vnoise(q * 7.2 + vec2(3.1, -1.7)) - 0.5;
+  float grX = (vnoise(q * 48.0 + vec2(0.4, 0.0)) - grainA) * grainFade;
+  float grZ = (vnoise(q * 48.0 + vec2(0.0, 0.4)) - grainA) * grainFade;
+  N = normalize(N + vec3(ripGrad.x + 0.11 * g1 * microFade + 0.24 * grX, 0.0,
+                         ripGrad.y + 0.11 * g2 * microFade + 0.24 * grZ));
 
   float wetHeight = p.y - seaY;
   float wet = (1.0 - band(0.0, 0.44, wetHeight)) * (1.0 - band(2.8, 5.5, s));
 
   float sandVar = fb3(q * 0.18 + vec2(1.2, -3.4));
-  vec3 wetSandCol = mix(vec3(0.15, 0.135, 0.11), vec3(0.24, 0.21, 0.165), sandVar);
-  vec3 drySandCol = mix(vec3(0.51, 0.43, 0.30), vec3(0.72, 0.63, 0.47), 0.42 + 0.44 * sandVar + 0.16 * sat(transp.y));
-  // Subtle damp mineral darkening inside windward scour hollows + organic straw litter right around roots
-  drySandCol = mix(drySandCol, vec3(0.35, 0.29, 0.21), sat(-transp.y) * 0.52);
-  drySandCol = mix(drySandCol, vec3(0.42, 0.36, 0.24), transp.z * 0.35);
-  drySandCol *= (1.0 + 0.068 * ripple);
+  vec3 wetSandCol = mix(vec3(0.14, 0.125, 0.102), vec3(0.23, 0.20, 0.158), sandVar);
+  // Warm golden-ivory quartz dune sand with crisp grain variation & mineral sorting
+  vec3 drySandCol = mix(vec3(0.54, 0.45, 0.31), vec3(0.76, 0.66, 0.49), 0.40 + 0.44 * sandVar + 0.16 * sat(transp.y));
+  drySandCol = mix(drySandCol, vec3(0.36, 0.30, 0.21), sat(-transp.y) * 0.50);
+  drySandCol = mix(drySandCol, vec3(0.32, 0.27, 0.20), darkFleck * 0.48);
+  drySandCol = mix(drySandCol, vec3(0.86, 0.80, 0.66), quartzFleck * 0.22);
+  // Subtle dry straw litter collar right around marram root crown
+  drySandCol = mix(drySandCol, vec3(0.38, 0.31, 0.19), transp.z * 0.42);
+  drySandCol *= (1.0 + 0.075 * ripple) * (0.94 + 0.12 * grainSpec * grainFade);
 
   vec3 baseSand = mix(drySandCol, wetSandCol, wet);
 
@@ -399,33 +416,50 @@ bool rayEllipsoid(vec3 ro, vec3 rd, vec3 center, vec3 rad, out float t0, out flo
   return t1 > 0.0;
 }
 
-// Explicit 3D arched marram grass blades + seed panicles rooted cleanly into sand with basal straw sheath
+// Explicit 3D arched marram grass blades with diverse per-tussock growth silhouettes
+// (wind-combed asymmetrical pioneer sweep, sprawling multi-crowned arching dome, or tall sparse straw clump)
+// breaking repeated shuttlecock silhouettes while clearly separating glaucous-green grass from quartz sand.
 bool intersectExplicitBlades(vec3 ro, vec3 rd, vec3 rootPos, Tussock T, float wind, float tNear, float tFar,
                              bool refMode, inout float bestT, inout vec3 bestN, inout vec3 bestCol, inout float bestOcc) {
   bool hit = false;
-  int nBlades = refMode ? 32 : 24;
+  int nBlades = refMode ? 36 : 28;
   float maxT = min(tFar, bestT);
 
-  for (int j = 0; j < 32; j++) {
+  // Per-tussock silhouette archetype: 0 = wind-combed low sweep, 1 = sprawling multi-tier dome, 2 = ragged upright/droop clump
+  float archHash = hash12(T.rootXZ * 0.73 + vec2(T.seed * 19.0, 5.3));
+  float sweepBias = mix(0.25, 0.95, band(0.15, 0.85, archHash)); // how strongly wind combs blades downwind
+  float droopStyle = mix(0.78, 1.48, hash12(T.rootXZ * 1.17 - vec2(11.2, T.seed * 31.0)));
+  // Dominant azimuthal wind-parting gap angle unique to each tussock
+  float partAng = T.seed * TAU + 1.4 * archHash;
+
+  for (int j = 0; j < 36; j++) {
     if (j >= nBlades) break;
     float J = float(j);
     float k1 = hash12(vec2(T.seed * 37.1 + J * 1.13, T.rootXZ.x * 0.7));
     float k2 = hash12(vec2(T.seed * 71.9 - J * 2.31, T.rootXZ.y * 0.7));
+    float k3 = hash12(vec2(T.seed * 19.7 + J * 3.41, T.rootXZ.x - T.rootXZ.y));
 
-    float phi = T.seed * TAU * 7.0 + 2.39996 * J + 0.55 * (k1 - 0.5);
-    vec2 rad2 = vec2(cos(phi), sin(phi));
+    // Irregular clumped azimuths (wind-parted & combed toward WIND_DIR rather than uniform shuttlecock wheel!)
+    float basePhi = T.seed * TAU * 7.0 + 2.39996 * J + 0.85 * (k1 - 0.5);
+    vec2 rawDir = vec2(cos(basePhi), sin(basePhi));
+    // Comb a fraction of blades preferentially downwind so silhouette is asymmetrical & wind-sculpted
+    vec2 rad2 = normalize(rawDir + WIND_DIR * (sweepBias * (0.28 + 0.58 * k3)));
+    // Skip occasional blades inside the tussock's unique wind-parted cleft for irregular silhouette gaps
+    float cleft = 0.5 + 0.5 * cos(basePhi - partAng);
+    if (cleft < 0.14 && j > 8) continue;
+
     vec3 rad  = vec3(rad2.x, 0.0, rad2.y);
     vec3 tanV = vec3(-rad2.y, 0.0, rad2.x);
 
-    float roll = (k2 - 0.5) * 1.14;
+    float roll = (k2 - 0.5) * 1.24;
     vec3 planeN = normalize(tanV * cos(roll) + vec3(0.0, sin(roll), 0.0));
 
-    // Anchor blade bases 0.07 m inside the captured sand cushion so roots never appear detached
-    float rBase = T.radius * (0.04 + 0.30 * k1);
+    // Multi-crown irregular root offsets anchored -0.07 m inside the sand
+    float rBase = T.radius * (0.02 + 0.38 * sq(k1));
     vec3 bOrigin = rootPos + rad * rBase + vec3(0.0, -0.07, 0.0);
 
     float denom = dot(rd, planeN);
-    if (abs(denom) < 0.022) continue;
+    if (abs(denom) < 0.020) continue;
     float at = dot(bOrigin - ro, planeN) / denom;
     if (at < tNear || at >= maxT) continue;
 
@@ -434,23 +468,29 @@ bool intersectExplicitBlades(vec3 ro, vec3 rd, vec3 rootPos, Tussock T, float wi
     float y = q.y;
 
     float windAlign = dot(rad2, WIND_DIR);
-    float windBend = wind * (0.38 + 0.24 * k2) * (0.65 + 0.55 * windAlign);
+    float windBend = wind * (0.40 + 0.34 * k2) * (0.55 + 0.65 * windAlign);
 
-    float span = T.radius * (0.68 + 0.44 * k2);
-    float hMax = T.height * (0.66 + 0.46 * k1);
+    // Strong inner-vs-outer tier differentiation: short upright green spears + long deeply drooping outer blades!
+    bool isInner = (j % 3 == 0);
+    float span = T.radius * (isInner ? (0.42 + 0.34 * k2) : (0.78 + 0.54 * k2));
+    float hMax = T.height * (isInner ? (0.56 + 0.42 * k1) : (0.48 + 0.58 * k1));
 
-    if (u < -0.10 || u > span * (1.32 + max(0.0, windBend)) || y < -0.06 || y > hMax * 1.16) continue;
+    if (u < -0.10 || u > span * (1.35 + max(0.0, windBend)) || y < -0.06 || y > hMax * 1.20) continue;
 
-    float sGuess = sat(u / max(span * (1.0 + 0.46 * windBend), 0.08));
-    float yArch = hMax * (1.72 * sGuess - 0.96 * sGuess * sGuess) - 0.18 * max(0.0, windBend) * hMax * sGuess * sGuess;
-    float dyDu = (hMax * (1.72 - 1.92 * sGuess)) / max(span, 0.08);
+    float sGuess = sat(u / max(span * (1.0 + 0.48 * windBend), 0.08));
+    // Varied arch curvature: inner spears rise steep; outer blades droop gracefully past horizontal toward the sand!
+    float riseCoef = isInner ? (1.92 + 0.25 * k3) : (1.58 + 0.32 * k3);
+    float droopCoef = isInner ? (0.72 + 0.25 * k2) : (1.08 + 0.46 * k2) * droopStyle * 0.88;
+    float yArch = hMax * (riseCoef * sGuess - droopCoef * sGuess * sGuess)
+                - 0.20 * max(0.0, windBend) * hMax * sGuess * sGuess;
+    float dyDu = (hMax * (riseCoef - 2.0 * droopCoef * sGuess)) / max(span, 0.08);
     float perpDist = abs(y - yArch) * inversesqrt(1.0 + dyDu * dyDu);
 
-    bool isSpike = (j < 2) && (T.age > 0.20) && (T.vigor > 0.52);
-    float baseW = isSpike ? 0.019 : (0.015 + 0.009 * k1);
+    bool isSpike = (j < 2) && (T.age > 0.18) && (T.vigor > 0.48);
+    float baseW = isSpike ? 0.020 : (0.015 + 0.009 * k1);
     float halfW = isSpike
                 ? baseW * (0.36 + 0.64 * band(0.58, 0.78, sGuess) * (1.0 - 0.65 * band(0.88, 1.0, sGuess)))
-                : baseW * (1.0 - 0.85 * sGuess);
+                : baseW * (1.0 - 0.86 * sGuess);
 
     if (perpDist > halfW) continue;
 
@@ -459,25 +499,27 @@ bool intersectExplicitBlades(vec3 ro, vec3 rd, vec3 rootPos, Tussock T, float wi
     bestT = at;
 
     float sideSign = (y >= yArch) ? 1.0 : -1.0;
-    vec3 archTan = normalize(rad * span + vec3(0.0, hMax * (1.72 - 1.92 * sGuess), 0.0));
+    vec3 archTan = normalize(rad * span + vec3(0.0, hMax * (riseCoef - 2.0 * droopCoef * sGuess), 0.0));
     vec3 archUp  = normalize(cross(tanV, archTan));
     vec3 nrm = normalize(mix(planeN * (dot(planeN, rd) > 0.0 ? -1.0 : 1.0), archUp, 0.44)
                        + sideSign * 0.26 * archUp);
     if (dot(nrm, rd) > 0.0) nrm = -nrm;
     bestN = nrm;
 
-    float dryFrac = sat(0.24 + 0.56 * k2 + 0.30 * T.age + 0.26 * sGuess);
-    vec3 youngGreen = mix(vec3(0.11, 0.20, 0.10), vec3(0.22, 0.31, 0.19), k1);
-    vec3 strawGold  = mix(vec3(0.46, 0.38, 0.20), vec3(0.64, 0.53, 0.31), k2);
-    vec3 sandSheath = vec3(0.46, 0.39, 0.25); // pale straw/sand-dusted basal leaf sheath
-    vec3 spikeCol   = vec3(0.72, 0.64, 0.42);
+    // Distinct fibrous marram palette cleanly separated from warm ivory-buff quartz sand:
+    // rich cool glaucous blue-green interior blades vs warm weathered golden-straw outer blades
+    float dryFrac = sat((isInner ? 0.08 : 0.34) + 0.48 * k2 + 0.28 * T.age + 0.24 * sGuess);
+    vec3 youngGreen = mix(vec3(0.075, 0.185, 0.095), vec3(0.165, 0.285, 0.165), k1);
+    vec3 strawGold  = mix(vec3(0.42, 0.35, 0.17), vec3(0.60, 0.50, 0.26), k2);
+    vec3 sandSheath = vec3(0.36, 0.30, 0.18);
+    vec3 spikeCol   = vec3(0.74, 0.65, 0.40);
 
-    vec3 bCol = mix(youngGreen, strawGold, band(0.36, 0.80, dryFrac));
-    bCol = mix(sandSheath, bCol, band(0.04, 0.22, sGuess));
+    vec3 bCol = mix(youngGreen, strawGold, band(0.38, 0.82, dryFrac));
+    bCol = mix(sandSheath, bCol, band(0.03, 0.18, sGuess));
     if (isSpike && sGuess > 0.55) bCol = spikeCol;
-    bCol *= (0.56 + 0.44 * band(0.0, 0.42, sGuess));
+    bCol *= (0.54 + 0.46 * band(0.0, 0.42, sGuess));
     bestCol = bCol;
-    bestOcc = sat(0.26 + 0.74 * sGuess);
+    bestOcc = sat(0.24 + 0.76 * sGuess);
   }
   return hit;
 }
@@ -507,23 +549,26 @@ bool intersectCoverageProxy(vec3 ro, vec3 rd, vec3 rootPos, Tussock T, float win
     float hFrac = rel.y / max(T.height, 0.1);
     if (hFrac < -0.02 || hFrac > 1.04) continue;
 
-    vec2 xz = rel.xz - WIND_DIR * (wind * 0.34 * T.height * sq(sat(hFrac)));
+    // Per-tussock asymmetrical splayed-fountain silhouette matching explicit archetype diversity
+    float leanMag = 0.24 + 0.36 * hash12(T.rootXZ * 0.73 + vec2(T.seed * 19.0, 5.3));
+    vec2 xz = rel.xz - WIND_DIR * ((wind * 0.34 + leanMag * 0.32) * T.height * sq(sat(hFrac)));
     float rHoriz = length(xz) / max(T.radius, 0.1);
     float ang = atan(xz.y, xz.x + 1e-5);
 
-    float flareR = mix(0.28, 0.96, pow(sat(hFrac * 1.25), 0.58));
-    float rawRays = 0.48 * (0.5 + 0.5 * sin(ang * 13.0 + T.seed * TAU + 2.6 * hFrac))
-                  + 0.34 * (0.5 + 0.5 * cos(ang * 19.0 - T.seed * 19.0 - 3.2 * hFrac))
+    float flareR = mix(0.26, 1.02, pow(sat(hFrac * 1.25), 0.55));
+    float rawRays = 0.46 * (0.5 + 0.5 * sin(ang * (10.0 + 5.0 * T.seed) + T.seed * TAU + 2.6 * hFrac))
+                  + 0.36 * (0.5 + 0.5 * cos(ang * 17.0 - T.seed * 19.0 - 3.2 * hFrac))
                   + 0.18 * vnoise(vec2(ang * 7.5 + T.seed * 13.0, hFrac * 10.0));
-    float rays = pow(sat(rawRays), 1.52);
-    float topTaper = 1.0 - 0.78 * sq(max(0.0, hFrac - 0.44) / 0.58);
-    float maxR = flareR * (0.52 + 0.68 * rays) * max(0.05, topTaper);
+    float asymLobe = 0.72 + 0.38 * cos(ang - T.seed * TAU);
+    float rays = pow(sat(rawRays), 1.50);
+    float topTaper = 1.0 - 0.80 * sq(max(0.0, hFrac - 0.42) / 0.58);
+    float maxR = flareR * asymLobe * (0.50 + 0.70 * rays) * max(0.05, topTaper);
     float hollowCore = band(0.14, 0.46, rHoriz) + (1.0 - band(0.28, 0.62, hFrac));
 
     float shell = (maxR - rHoriz) * sat(hollowCore) * (0.26 + 1.38 * rays);
     if (shell <= 0.03) continue;
 
-    float sigma = (3.9 + 2.2 * T.vigor) * shell / max(T.radius, 0.28);
+    float sigma = (4.0 + 2.2 * T.vigor) * shell / max(T.radius, 0.28);
     float dAlpha = 1.0 - exp(-sigma * ds);
     float w = trans * dAlpha;
 
@@ -531,11 +576,11 @@ bool intersectCoverageProxy(vec3 ro, vec3 rd, vec3 rootPos, Tussock T, float win
     vec3 outN = normalize(vec3(radDir.x * 0.72, 0.44 + 0.48 * (1.0 - hFrac), radDir.y * 0.72)
               + 0.62 * vec3(vnoise(p.xz * 16.0) - 0.5, 0.18 * (rays - 0.5), vnoise(p.xz * 16.0 + 7.1) - 0.5));
 
-    // Warm golden-straw & olive-green value parity with explicit foreground blades
+    // Matched cool glaucous-green interior + warm golden-straw tips clearly separated from quartz sand
     float tipFrac = sat(0.45 * rHoriz + 0.55 * hFrac);
-    vec3 innerGreen = mix(vec3(0.065, 0.115, 0.054), vec3(0.145, 0.210, 0.105), rays);
-    vec3 outerStraw = mix(vec3(0.36, 0.30, 0.15), vec3(0.54, 0.45, 0.23), sat(0.28 + 0.42 * T.age + 0.34 * rays));
-    vec3 col = mix(innerGreen, outerStraw, band(0.30, 0.86, tipFrac));
+    vec3 innerGreen = mix(vec3(0.055, 0.135, 0.068), vec3(0.125, 0.215, 0.115), rays);
+    vec3 outerStraw = mix(vec3(0.34, 0.29, 0.14), vec3(0.52, 0.43, 0.21), sat(0.28 + 0.42 * T.age + 0.34 * rays));
+    vec3 col = mix(innerGreen, outerStraw, band(0.32, 0.86, tipFrac));
     col *= (0.46 + 0.54 * band(0.0, 0.48, hFrac));
 
     tAcc += w * tk; nAcc += w * outN; cAcc += w * col; oAcc += w * sat(0.18 + 0.82 * tipFrac);
@@ -847,9 +892,11 @@ void main() {
       float specPow = mix(96.0, 26.0, rough);
       float specGain = mix(0.42, 0.09, rough);
       float spec = pow(max(dot(normal, hV), 0.0), specPow) * vis * band(0.0, 0.12, nd) * specGain;
-      float glint = pow(max(dot(normal, hV), 0.0), 80.0)
-                  * band(0.76, 0.94, vnoise(q * 19.0)) * (1.0 - band(0.02, 0.18, footprint))
-                  * band(2.5, 6.0, coastDist(q)) * vis * 0.35;
+      // Crisp dry quartz sand grain specular sparkle (strictly gated on dry sand, absent on grass)
+      float qSparkle = band(0.72, 0.92, vnoise(q * 34.0)) * band(0.68, 0.90, vnoise(q * 74.0 + 5.1));
+      float glint = pow(max(dot(normal, hV), 0.0), 64.0)
+                  * qSparkle * (1.0 - band(0.015, 0.14, footprint))
+                  * band(2.2, 5.8, coastDist(q)) * (1.0 - band(24.0, 34.0, coastDist(q))) * vis * 0.75;
       groundCol += sunCol * (spec + glint);
 
       if (rough < 0.45) {

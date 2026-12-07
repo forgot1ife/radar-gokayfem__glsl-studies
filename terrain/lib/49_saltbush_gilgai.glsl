@@ -359,31 +359,32 @@ vec3 sky(vec3 v, vec3 sun, float neutralMix, float phase) {
 
 vec3 saltbushColor(int pheno, float seed, float outer, float openAmt) {
   if (pheno == 0) {
-    // Silvery-glaucous Old-Man / Bladder Saltbush (Atriplex): deep shadowed core -> frosty blue-sage foliage -> papery straw fruits
-    vec3 core  = vec3(0.09, 0.12, 0.10);
-    vec3 leaf  = mix(vec3(0.27, 0.36, 0.30), vec3(0.40, 0.47, 0.41), seed);
-    vec3 fruit = mix(vec3(0.52, 0.44, 0.27), vec3(0.58, 0.40, 0.22), openAmt);
-    vec3 top   = mix(leaf, fruit, band(0.56, 0.94, seed) * 0.40 * outer);
+    // Silvery-glaucous Old-Man / Bladder Saltbush (Atriplex): cool sage-glaucous foliage clearly distinct from red clay
+    vec3 core  = vec3(0.075, 0.125, 0.105);
+    vec3 leaf  = mix(vec3(0.24, 0.37, 0.31), vec3(0.38, 0.49, 0.43), seed);
+    vec3 fruit = mix(vec3(0.50, 0.46, 0.32), vec3(0.54, 0.42, 0.25), openAmt);
+    vec3 top   = mix(leaf, fruit, band(0.58, 0.94, seed) * 0.34 * outer);
     return mix(core, top, band(0.14, 0.84, outer));
   } else if (pheno == 1) {
     // Frosty Pearl Bluebush (Maireana sedifolia): luminous cool silver-blue-cyan knotted velvet tufts
-    vec3 core = vec3(0.10, 0.14, 0.15);
-    vec3 blue = mix(vec3(0.30, 0.42, 0.44), vec3(0.46, 0.56, 0.56), seed);
+    vec3 core = vec3(0.085, 0.145, 0.165);
+    vec3 blue = mix(vec3(0.28, 0.44, 0.47), vec3(0.45, 0.59, 0.61), seed);
     return mix(core, blue, band(0.12, 0.84, outer));
   } else if (pheno == 2) {
-    // Drought-flushed seasonal saltbush / copperburr: deep olive-bronze core -> warm russet-ochre tips
-    vec3 olive = mix(vec3(0.14, 0.18, 0.085), vec3(0.26, 0.28, 0.12), seed);
-    vec3 amber = mix(vec3(0.42, 0.24, 0.095), vec3(0.54, 0.30, 0.11), seed);
-    return mix(olive, amber, sat(0.30 + 0.48 * openAmt + 0.32 * outer));
+    // Seasonal Ruby / Copperburr Saltbush: rich olive-sage foliage with warm bronze-olive tips (clearly separate from ochre clay!)
+    vec3 olive  = mix(vec3(0.095, 0.175, 0.075), vec3(0.20, 0.30, 0.12), seed);
+    vec3 bronze = mix(vec3(0.34, 0.28, 0.10), vec3(0.46, 0.30, 0.12), sat(seed + 0.35 * openAmt));
+    return mix(olive, bronze, sat(0.22 + 0.44 * openAmt + 0.28 * outer));
   } else {
-    // Senescent gnarled saltbush: weathered bleached-silver twigs with sparse dark olive-grey surviving tufts
-    vec3 wood = mix(vec3(0.26, 0.23, 0.19), vec3(0.42, 0.39, 0.34), seed);
-    vec3 tuft = vec3(0.20, 0.23, 0.17);
-    return mix(wood, tuft, band(0.50, 0.88, outer) * 0.55);
+    // Senescent gnarled saltbush: weathered bleached-silver twigs with sparse cool grey-sage surviving tufts
+    vec3 wood = mix(vec3(0.26, 0.24, 0.21), vec3(0.44, 0.42, 0.38), seed);
+    vec3 tuft = vec3(0.18, 0.24, 0.18);
+    return mix(wood, tuft, band(0.48, 0.88, outer) * 0.55);
   }
 }
 
-void terrainMaterial(vec3 p, inout vec3 N, float px, float openAmt, out vec3 albedo, out float rough, out float crackVis) {
+void terrainMaterial(vec3 p, inout vec3 N, float px, float openAmt, float litterApron,
+                     out vec3 albedo, out float rough, out float crackVis) {
   vec2 q = p.xz;
   float plainM = alluvialPlainMask(q);
   vec2 g = gilgaiField(q);
@@ -401,24 +402,23 @@ void terrainMaterial(vec3 p, inout vec3 N, float px, float openAmt, out vec3 alb
   float crumb = fb3(q * 8.5 + vec2(-2.1, 7.4));
   float grit  = vnoise(q * 28.0 + vec2(6.4, -3.9));
 
-  // Band 0: Bare cracking clay pan (sun-baked grey-buff smectite silt crust, dark shadowed desiccation clefts)
-  vec3 panCrust  = mix(vec3(0.48, 0.39, 0.30), vec3(0.65, 0.57, 0.46), 0.35 + 0.65 * fine);
-  vec3 crackDark = vec3(0.048, 0.032, 0.024);
-  vec3 panCol    = mix(panCrust, crackDark, ck.x * 0.92);
-  panCol         = mix(panCol, vec3(0.74, 0.68, 0.58), ck.y * 0.28);
+  // Band 0: Bare cracking clay pan (sun-baked cool grey-taupe mineral smectite crust, dark shadowed desiccation clefts)
+  vec3 panCrust  = mix(vec3(0.46, 0.41, 0.35), vec3(0.64, 0.59, 0.52), 0.35 + 0.65 * fine);
+  vec3 crackDark = vec3(0.042, 0.030, 0.024);
+  vec3 panCol    = mix(panCrust, crackDark, ck.x * 0.94);
+  panCol         = mix(panCol, vec3(0.75, 0.71, 0.64), ck.y * 0.30);
 
-  // Band 1: Runoff shelf (warm ochre clay with sheet-wash silt streaks & finer crazing)
+  // Band 1: Runoff shelf (warm iron-ochre clay with pale calcic sheet-wash streaks & finer crazing)
   float washStreaks = ridge2(ROT_GIL * q * vec2(1.8, 0.65) + vec2(1.4 * fb2(q * 0.6), 0.0));
-  vec3 shelfClay  = mix(vec3(0.42, 0.25, 0.14), vec3(0.58, 0.39, 0.24), fine);
-  vec3 siltStreak = vec3(0.66, 0.55, 0.42);
+  vec3 shelfClay  = mix(vec3(0.42, 0.22, 0.12), vec3(0.58, 0.36, 0.21), fine);
+  vec3 siltStreak = vec3(0.66, 0.55, 0.43);
   vec3 shelfCol   = mix(shelfClay, siltStreak, band(0.56, 0.86, washStreaks) * 0.44);
-  shelfCol        = mix(shelfCol, crackDark, ck.x * 0.55);
+  shelfCol        = mix(shelfCol, crackDark, ck.x * 0.58);
 
-  // Band 2: Raised calcareous puff mound (earthy self-mulching terracotta crumb clay + angular grit & gibber stones)
-  vec3 puffClay = mix(vec3(0.30, 0.135, 0.068), vec3(0.48, 0.24, 0.118), 0.50 * fine + 0.50 * crumb);
+  // Band 2: Raised calcareous puff mound (deep terracotta-ochre friable self-mulching clay + fine calcic grit & gibber)
+  vec3 puffClay = mix(vec3(0.32, 0.130, 0.064), vec3(0.50, 0.23, 0.112), 0.50 * fine + 0.50 * crumb);
   float crumbCrack = 1.0 - band(0.08, 0.36, ridge2(q * 7.2 + vec2(3.1, -2.4)));
   float fineGrit = vnoise(q * 42.0 + vec2(-4.1, 7.2));
-  // Subtle irregular calcic flecks & angular dark gibber pebbles (never round polka-dots)
   float calcFleck = band(0.76, 0.90, vnoise(q * 19.0 + vec2(3.1, 9.2)) * fineGrit) * mFade;
   float gibFleck  = band(0.74, 0.89, vnoise(q * 15.0 + vec2(-8.4, 2.7)) * (1.0 - fineGrit)) * mFade;
   vec3 moundCol = puffClay * (0.78 + 0.36 * grit) * (1.0 - 0.28 * crumbCrack * mFade);
@@ -427,6 +427,14 @@ void terrainMaterial(vec3 p, inout vec3 N, float px, float openAmt, out vec3 alb
 
   vec3 clayCol = mix(panCol, shelfCol, band(0.26, 0.42, bVal));
   clayCol      = mix(clayCol, moundCol, band(0.60, 0.76, bVal));
+
+  // Basal saltbush root-collar apron: wind-trapped pale dry leaf litter, fallen twigs & dark organic humus
+  // grounding every shrub root visibly into the gilgai shelf & puff mound!
+  if (litterApron > 0.01) {
+    float twigMat = ridge2(q * 16.0 + vec2(3.4, -2.1));
+    vec3 dryLitter = mix(vec3(0.24, 0.17, 0.11), vec3(0.44, 0.37, 0.26), 0.55 * grit + 0.45 * twigMat);
+    clayCol = mix(clayCol, dryLitter, sat(litterApron * 0.78));
+  }
 
   // Seamless far-field alluvial shrubland continuity calibrated to match DDA saltbush + clay average luminance
   float distCam = length(q - vec2(0.0, 20.0));
@@ -518,9 +526,17 @@ bool intersectSaltbush(vec3 ro, vec3 rd, vec3 rootPos, Saltbush S, float wind, f
   hitWood = false;
   cov = 0.0;
 
-  // 1. Crooked gnarled woody stems & secondary forks (most visible on tall Atriplex & senescent deadwood)
+  // 1. Flared gnarled root-collar crown & crooked woody stems rooted deeply (-0.08 m) into the gilgai clay
   bool stemFound = false;
   if (lodW < 0.85 && S.bandId >= 1 && S.pheno != 1) {
+    // Gnarled basal woody root-stock collar emerging directly out of the shelf/mound soil
+    float collarR = (S.bandId == 2) ? 0.052 : 0.036;
+    vec3 collarA = rootPos + vec3(0.0, -0.09, 0.0);
+    vec3 collarB = rootPos + vec3(S.lean.x * 0.06, S.height * 0.16, S.lean.y * 0.06);
+    if (rayStem(ro, rd, collarA, collarB, collarR, collarR * 0.62, tNear, tFar, hitT, hitN)) {
+      stemFound = true;
+    }
+
     int nStems = (S.pheno == 3) ? 5 : (S.bandId == 2 ? 4 : 3);
     for (int k = 0; k < 5; k++) {
       if (k >= nStems) break;
@@ -528,27 +544,33 @@ bool intersectSaltbush(vec3 ro, vec3 rd, vec3 rootPos, Saltbush S, float wind, f
       float phi = S.seed * TAU * 3.0 + K * 1.95 + 0.65 * hash12(vec2(S.instId * 29.0, K));
       vec2 dir = vec2(cos(phi), sin(phi));
       float hScale = (S.pheno == 3) ? (0.68 + 0.24 * hash12(vec2(K, S.seed * 11.0)))
-                                    : (0.50 + 0.20 * hash12(vec2(K, S.seed * 17.0)));
-      vec3 baseP = rootPos + vec3(dir.x * 0.04, -0.04, dir.y * 0.04);
-      vec3 midP  = rootPos + vec3(dir.x * S.radius * 0.34 + S.lean.x * S.height * 0.18,
+                                    : (0.48 + 0.22 * hash12(vec2(K, S.seed * 17.0)));
+      // Exposed woody root-flare buttress anchoring into the gilgai clay
+      vec3 rootButt = rootPos + vec3(dir.x * (0.08 + 0.07 * S.vigor), -0.05, dir.y * (0.08 + 0.07 * S.vigor));
+      vec3 baseP = collarB * 0.75 + rootPos * 0.25 + vec3(dir.x * 0.03, 0.0, dir.y * 0.03);
+      vec3 midP  = rootPos + vec3(dir.x * S.radius * 0.36 + S.lean.x * S.height * 0.18,
                                   S.height * hScale * 0.52,
-                                  dir.y * S.radius * 0.34 + S.lean.y * S.height * 0.18);
-      vec3 tipP  = rootPos + vec3(dir.x * S.radius * 0.72 + S.lean.x * S.height * 0.42 + dir.y * 0.12 * S.radius,
+                                  dir.y * S.radius * 0.36 + S.lean.y * S.height * 0.18);
+      vec3 tipP  = rootPos + vec3(dir.x * S.radius * 0.74 + S.lean.x * S.height * 0.42 + dir.y * 0.12 * S.radius,
                                   S.height * hScale,
-                                  dir.y * S.radius * 0.72 + S.lean.y * S.height * 0.42 - dir.x * 0.12 * S.radius);
-      float rBase = (S.bandId == 2) ? 0.025 : 0.017;
-      if (rayStem(ro, rd, baseP, midP, rBase, rBase * 0.68, tNear, tFar, hitT, hitN)) stemFound = true;
-      if (rayStem(ro, rd, midP, tipP, rBase * 0.65, rBase * 0.26, tNear, tFar, hitT, hitN)) stemFound = true;
+                                  dir.y * S.radius * 0.74 + S.lean.y * S.height * 0.42 - dir.x * 0.12 * S.radius);
+      float rBase = (S.bandId == 2) ? 0.027 : 0.019;
+      if (rayStem(ro, rd, rootButt, baseP, rBase * 1.15, rBase * 0.85, tNear, tFar, hitT, hitN)) stemFound = true;
+      if (rayStem(ro, rd, baseP, midP, rBase, rBase * 0.66, tNear, tFar, hitT, hitN)) stemFound = true;
+      if (rayStem(ro, rd, midP, tipP, rBase * 0.64, rBase * 0.25, tNear, tFar, hitT, hitN)) stemFound = true;
     }
     if (stemFound) {
       hitWood = true;
-      hitCol = mix(vec3(0.24, 0.21, 0.17), vec3(0.42, 0.38, 0.33), S.seed);
-      hitOcc = 0.56;
+      // Darken woody bark near the root collar for grounded soil contact
+      vec3 wp = ro + rd * hitT;
+      float rootDark = 0.55 + 0.45 * band(0.0, 0.22, wp.y - rootPos.y);
+      hitCol = mix(vec3(0.22, 0.19, 0.16), vec3(0.40, 0.37, 0.33), S.seed) * rootDark;
+      hitOcc = 0.45 + 0.35 * rootDark;
       cov = 1.0;
     }
   }
 
-  // 2. Knobby irregular multi-cluster scurfy chenopod foliage pads (crisp lacy woody dryland silhouettes!)
+  // 2. Knobby irregular multi-cluster scurfy chenopod foliage pads (lower basal skirt + airy upper sprays)
   float span = min(tFar, hitT) - tNear;
   if (span <= 0.004) return stemFound;
 
@@ -558,9 +580,8 @@ bool intersectSaltbush(vec3 ro, vec3 rd, vec3 rootPos, Saltbush S, float wind, f
   float wSum = 0.0, tAcc = 0.0, oAcc = 0.0;
   vec3 nAcc = vec3(0.0), cAcc = vec3(0.0);
 
-  // 4-8 smaller irregular twig-tip leaf clusters spread unevenly across crooked limbs
   int nPads = (S.pheno == 3) ? 4 : (S.pheno == 1) ? 7 : 8;
-  float padBaseLift = (S.pheno == 1) ? 0.04 : (S.pheno == 2) ? 0.10 : 0.22;
+  float padBaseLift = (S.pheno == 1) ? 0.02 : (S.pheno == 2) ? 0.07 : 0.15;
 
   for (int k = 0; k < 18; k++) {
     if (k >= nSteps) break;
@@ -725,10 +746,11 @@ BushHit traceSaltbush(vec3 ro, vec3 rd, float maxT, float phase, float openAmt, 
   return B;
 }
 
-// Local shrub cast shadow + basal root-litter contact AO onto clay pans, shelves & mounds
-vec2 saltbushShadowAndContact(vec3 p, vec3 sun) {
+// Local shrub cast shadow + basal root-collar AO + trapped leaf-litter apron on gilgai shelves
+vec3 saltbushShadowAndContact(vec3 p, vec3 sun) {
   float sh = 1.0;
   float contact = 1.0;
+  float litter = 0.0;
   vec2 baseCell = floor((ROT_DDA * p.xz) / CELL);
   for (int j = -1; j <= 1; j++) {
     for (int i = -1; i <= 1; i++) {
@@ -736,8 +758,13 @@ vec2 saltbushShadowAndContact(vec3 p, vec3 sun) {
       if (S.vigor <= 0.001) continue;
       vec2 rel = p.xz - S.rootXZ;
       float r2 = dot(rel, rel);
-      // Soft basal leaf-litter & canopy drip-line contact ambient occlusion
-      contact = min(contact, 1.0 - 0.44 * exp(-r2 / (0.62 * S.radius * S.radius + 0.02)));
+      // Tight dark root-collar shadow + broader drip-line contact AO
+      float tightRoot = exp(-r2 / (0.14 * S.radius * S.radius + 0.01));
+      float dripAO    = exp(-r2 / (0.72 * S.radius * S.radius + 0.03));
+      contact = min(contact, 1.0 - 0.52 * tightRoot - 0.32 * dripAO);
+      // Organic wind-trapped dry saltbush leaf-litter & twig apron around root base
+      float apronNoise = 0.65 + 0.70 * vnoise(p.xz * 7.5 + S.rootXZ);
+      litter = max(litter, exp(-r2 / (0.85 * S.radius * S.radius + 0.04)) * apronNoise);
 
       float rootY = height(S.rootXZ);
       vec3 domC = vec3(S.rootXZ.x + S.lean.x * S.height * 0.25, rootY + 0.50 * S.height,
@@ -750,7 +777,7 @@ vec2 saltbushShadowAndContact(vec3 p, vec3 sun) {
       }
     }
   }
-  return vec2(sat(sh), sat(contact));
+  return vec3(sat(sh), sat(contact), sat(litter));
 }
 
 vec3 instanceColor(float id) {
@@ -853,9 +880,11 @@ void main() {
     float hz = height(q + vec2(0.0, e)) - height(q - vec2(0.0, e));
     vec3 normal = normalize(vec3(-hx, 2.0 * e, -hz));
 
+    vec3 sc = (t < 88.0) ? saltbushShadowAndContact(p, sun) : vec3(1.0, 1.0, 0.0);
+
     vec3 albedo;
     float rough, crackVis;
-    terrainMaterial(p, normal, footprint, openAmt, albedo, rough, crackVis);
+    terrainMaterial(p, normal, footprint, openAmt, sc.z, albedo, rough, crackVis);
 
     float vis = 1.0;
     float reach = 0.06;
@@ -868,13 +897,8 @@ void main() {
       if (vis < 0.01 || reach > 70.0) break;
       reach += clamp(g * 0.55, 0.04 + 0.02 * reach, 0.45 + 0.16 * reach);
     }
-    vis = sat(vis);
-    float contactAO = 1.0;
-    if (t < 88.0) {
-      vec2 sc = saltbushShadowAndContact(p, sun);
-      vis *= sc.x;
-      contactAO = sc.y;
-    }
+    vis = sat(vis) * sc.x;
+    float contactAO = sc.y;
 
     float nd = max(dot(normal, sun), 0.0);
     float crackAO = (1.0 - 0.68 * crackVis) * contactAO;
