@@ -222,7 +222,8 @@ vec3 studioEnv(vec3 d, float rough, int mode) {
     float strip1 = 1.0 - smoothstep(-blur, blur, max(abs(uv.x + 1.15) - 0.30, abs(uv.y + 0.65) - 0.85));
     float strip2 = 1.0 - smoothstep(-blur, blur, max(abs(uv.x - 1.45) - 0.20, abs(uv.y - 0.35) - 1.10));
 
-    float az = atan(d.z, d.x);
+    // At the environment pole the surface normal has no azimuth.
+    float az = dot(d.xz, d.xz) > 1e-12 ? atan(d.z, d.x) : 0.0;
     float win1 = exp(-sq((az - 2.35) / (0.14 + rough * 0.42))) * smoothstep(-0.05, 0.18, d.y) * smoothstep(0.65, 0.25, d.y);
     float win2 = exp(-sq((az + 0.75) / (0.16 + rough * 0.48))) * smoothstep(-0.05, 0.18, d.y) * smoothstep(0.62, 0.22, d.y);
 

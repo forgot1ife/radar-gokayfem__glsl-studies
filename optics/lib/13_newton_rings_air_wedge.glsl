@@ -300,7 +300,8 @@ vec3 studioEnv(vec3 d, float rough, int mode) {
     float softbox = 1.0 - smoothstep(-blur, blur, max(abs(uv.x + 0.18) - 0.95, abs(uv.y + 0.15) - 0.72));
     float accentStrip = 1.0 - smoothstep(-blur, blur, max(abs(uv.x - 1.35) - 0.22, abs(uv.y - 0.20) - 1.25));
 
-    float az = atan(d.z, d.x);
+    // At the environment pole the surface normal has no azimuth.
+    float az = dot(d.xz, d.xz) > 1e-12 ? atan(d.z, d.x) : 0.0;
     float win1 = exp(-sq((az - 2.15) / (0.16 + rough * 0.45))) * smoothstep(-0.05, 0.18, d.y) * smoothstep(0.72, 0.32, d.y);
     float win2 = exp(-sq((az + 0.85) / (0.18 + rough * 0.52))) * smoothstep(-0.05, 0.18, d.y) * smoothstep(0.68, 0.28, d.y);
 
