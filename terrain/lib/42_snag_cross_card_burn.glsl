@@ -318,7 +318,8 @@ struct SnagHit {
 };
 
 // --- Procedural World-Anchored Alpha-Tested Silhouette Plane Evaluator ---
-void evalSnagCard(float u, float v, int pIdx, SnagSpec sp, float tauPhase, float pxFoot,
+// `forkProj` is the consistent 3D fork direction projected onto this plane's horizontal tangent so all 3 planes agree in 3D!
+void evalSnagCard(float u, float v, int pIdx, float forkProj, SnagSpec sp, float tauPhase, float pxFoot,
                   out float alpha, out vec3 albedo, out float ao, out int matId, out float cylU, out float barkCrack) {
   alpha = 0.0;
   albedo = vec3(0.06);
@@ -331,7 +332,7 @@ void evalSnagCard(float u, float v, int pIdx, SnagSpec sp, float tauPhase, float
 
   float pSeed = sp.seed + float(pIdx) * 0.371;
   float h = sp.h;
-  float aa = max(0.014, pxFoot * 1.15);
+  float aa = max(0.012, pxFoot * 1.05);
 
   // 1. Crooked tapered charred stem with flared root collar & jagged diagonal break cap
   float cx = trunkCrook(v, sp.seed, float(pIdx) * 1.1);
@@ -345,15 +346,14 @@ void evalSnagCard(float u, float v, int pIdx, SnagSpec sp, float tauPhase, float
   float capCut = (v - breakH) * h + u * diagTilt - 0.32 * (vnoise(vec2(u * 14.0, pSeed * 13.0)) - 0.35);
   float dStem = max(abs(u - cx) - rStem, capCut);
 
-  // Forked double-leader secondary crown stem (sp.kind == 1)!
-  if (sp.kind == 1) {
-    float forkV = 0.42 + 0.16 * sp.seed;
-    if (v > forkV - 0.04) {
-      float fSide = (mod(float(pIdx), 2.0) < 0.5) ? 1.0 : -1.0;
-      float fv = sat((v - forkV) / max(1.0 - forkV, 0.2));
-      float fx = trunkCrook(forkV, sp.seed, float(pIdx) * 1.1) + fSide * sp.width * 0.34 * pow(fv, 0.75);
-      float rFork = sp.trunkR * 0.54 * (1.0 - 0.78 * fv);
-      float forkCut = (v - (breakH - 0.06)) * h - 0.22 * (vnoise(vec2(u * 12.0, pSeed * 7.0)) - 0.35);
+  // 3D-consistent forked double-leader secondary crown stem (sp.kind == 1): projected cleanly onto each plane!
+  if (sp.kind == 1 && abs(forkProj) > 0.22) {
+    float forkV = 0.44 + 0.14 * sp.seed;
+    if (v > forkV - 0.03) {
+      float fv = sat((v - forkV) / max(0.90 - forkV, 0.2));
+      float fx = trunkCrook(forkV, sp.seed, float(pIdx) * 1.1) + forkProj * sp.width * 0.44 * pow(fv, 0.82);
+      float rFork = sp.trunkR * 0.46 * (1.0 - 0.80 * fv);
+      float forkCut = (v - (breakH - 0.07)) * h - 0.20 * (vnoise(vec2(u * 12.0, pSeed * 7.0)) - 0.35);
       dStem = min(dStem, max(abs(u - fx) - rFork, forkCut));
     }
   }
@@ -504,6 +504,10 @@ void intersectSnagCrossCards(vec3 o, vec3 v, SnagSpec sp, float tauPhase, float 
   if (tP[ord[1]] > tP[ord[2]]) { int tmp = ord[1]; ord[1] = ord[2]; ord[2] = tmp; }
   if (tP[ord[0]] > tP[ord[1]]) { int tmp = ord[0]; ord[0] = ord[1]; ord[1] = tmp; }
 
+  // Consistent 3D fork direction shared across all 3 crossed planes (prevents contradicting ghost double-poles!)
+  float fAng3D = sp.yaw + 1.05;
+  vec3 forkDir3D = vec3(cos(fAng3D), 0.0, sin(fAng3D));
+
   for (int s = 0; s < 3; s++) {
     int idx = ord[s];
     float ti = tP[idx];
@@ -515,13 +519,16 @@ void intersectSnagCrossCards(vec3 o, vec3 v, SnagSpec sp, float tauPhase, float 
     float uCoord = dot(dHit, tangP[idx]);
     if (vCoord < -0.02 || vCoord > 1.02 || abs(uCoord) > sp.width) continue;
 
-    float grazingFade = shadowOnly ? smoothstep(0.05, 0.20, facP[idx]) : smoothstep(0.08, 0.28, facP[idx]);
-    float pxFoot = max(0.012, ti * pxScale);
+    // Crisp edge-on card suppression so grazing planes against the sky never flash as vertical slivers
+    float grazingFade = shadowOnly ? smoothstep(0.06, 0.22, facP[idx]) : smoothstep(0.14, 0.34, facP[idx]);
+    if (grazingFade < 0.02) continue;
+    float pxFoot = max(0.011, ti * pxScale);
 
     float alpha, ao, cylU, barkCrack;
     vec3 alb;
     int matId;
-    evalSnagCard(uCoord, vCoord, idx, sp, tauPhase, pxFoot, alpha, alb, ao, matId, cylU, barkCrack);
+    float forkProj = dot(forkDir3D, tangP[idx]);
+    evalSnagCard(uCoord, vCoord, idx, forkProj, sp, tauPhase, pxFoot, alpha, alb, ao, matId, cylU, barkCrack);
     float cov = alpha * grazingFade;
 
     // Clean, restrained card-frame outline only on nearer trees in uDebug == 1
@@ -574,20 +581,23 @@ void intersectCharredLimb3D(vec3 o, vec3 v, vec3 a, vec3 b, float r0, float r1, 
   if (t <= 0.05 || t >= best.t || y < -0.04 || y > L + 0.04) return;
 
   vec3 radial = normalize(ox + dx * t);
-  float ang = atan(radial.z, radial.x);
+  // Longitudinal alligator-checked charred wood grain (avoids periodic circumferential zebra rings on logs!)
+  vec3 basisU = normalize(cross(abs(axis.y) > 0.92 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0), axis));
+  vec3 basisV = cross(axis, basisU);
+  float ang = atan(dot(radial, basisV), dot(radial, basisU));
   float uFrac = sat(y / L);
   float vH = mix(vBase, vTop, uFrac);
 
-  vec2 bUV = vec2(ang * 5.2 + seed * 11.0, y * 2.9);
-  float crackH = abs(sin(bUV.y * 5.6 + vnoise(bUV * 1.9) * 2.6));
-  float crackV = abs(sin(bUV.x * 4.8 + vnoise(bUV * 2.3 + 4.1) * 2.1));
-  float alligator = sat(min(crackH, crackV) * 1.45);
-  float split = band(0.58, 0.80, vnoise(vec2(ang * 2.6 + seed * 7.0, y * 0.45)));
+  vec2 bUV = vec2(ang * 4.8 + seed * 11.0, y * 1.45);
+  float furrowLong = 0.55 * vnoise(vec2(bUV.x * 3.4, bUV.y * 1.2)) + 0.45 * vnoise(vec2(bUV.x * 8.2, bUV.y * 3.0));
+  float crossCheck = 0.60 * vnoise(vec2(bUV.x * 2.2, bUV.y * 6.5)) + 0.40 * vnoise(vec2(bUV.x * 5.0, bUV.y * 14.0));
+  float alligator = sat(min(furrowLong * 1.25, 0.35 + 0.95 * crossCheck));
+  float split = band(0.58, 0.80, vnoise(vec2(ang * 2.8 + seed * 7.0, y * 0.45)));
 
   vec3 tang = normalize(cross(axis, radial));
-  float dAng = vnoise(bUV * 3.8 + vec2(0.11, 0.0)) - vnoise(bUV * 3.8 - vec2(0.11, 0.0));
-  float dY = vnoise(bUV * 3.8 + vec2(0.0, 0.11)) - vnoise(bUV * 3.8 - vec2(0.0, 0.11));
-  vec3 surfN = normalize(radial - k * axis + tang * dAng * 3.0 + axis * dY * 2.0);
+  float dAng = vnoise(vec2(bUV.x * 3.8 + 0.11, bUV.y * 1.5)) - vnoise(vec2(bUV.x * 3.8 - 0.11, bUV.y * 1.5));
+  float dY = vnoise(vec2(bUV.x * 3.8, bUV.y * 4.2 + 0.12)) - vnoise(vec2(bUV.x * 3.8, bUV.y * 4.2 - 0.12));
+  vec3 surfN = normalize(radial - k * axis + tang * dAng * 3.0 + axis * dY * 1.4);
 
   float charMask = sat(1.16 - vH * 0.72 + (0.5 - severity) * 0.50);
   vec3 charCol = mix(vec3(0.022, 0.021, 0.021), vec3(0.092, 0.084, 0.076), alligator);
@@ -671,17 +681,19 @@ void intersectSnag3D(vec3 o, vec3 v, SnagSpec sp, float tauPhase, inout SnagHit 
   }
 }
 
-// Foreground fallen charred nurse logs resting on the ash terrace (grounds composition & adds scale)
+// Foreground fallen charred nurse logs partially embedded in the ash terrace (two curved segments)
 void intersectFallenLogs(vec3 o, vec3 v, inout SnagHit best) {
-  vec2 a1 = vec2(-2.9, 5.2), b1 = vec2(1.4, 7.8);
-  vec3 pA1 = vec3(a1.x, height(a1) + 0.11, a1.y);
-  vec3 pB1 = vec3(b1.x, height(b1) + 0.08, b1.y);
-  intersectCharredLimb3D(o, v, pA1, pB1, 0.21, 0.13, 0.08, 0.22, 7.3, 0.22, best);
+  vec2 a1 = vec2(-2.9, 5.1), m1 = vec2(-0.7, 6.6), b1 = vec2(1.4, 7.6);
+  vec3 pA1 = vec3(a1.x, height(a1) + 0.07, a1.y);
+  vec3 pM1 = vec3(m1.x, height(m1) + 0.08, m1.y);
+  vec3 pB1 = vec3(b1.x, height(b1) + 0.05, b1.y);
+  intersectCharredLimb3D(o, v, pA1, pM1, 0.21, 0.17, 0.04, 0.10, 7.3, 0.18, best);
+  intersectCharredLimb3D(o, v, pM1, pB1, 0.17, 0.11, 0.10, 0.16, 7.9, 0.20, best);
 
   vec2 a2 = vec2(-6.8, 12.6), b2 = vec2(-2.4, 15.2);
-  vec3 pA2 = vec3(a2.x, height(a2) + 0.12, a2.y);
-  vec3 pB2 = vec3(b2.x, height(b2) + 0.09, b2.y);
-  intersectCharredLimb3D(o, v, pA2, pB2, 0.23, 0.15, 0.05, 0.18, 14.1, 0.30, best);
+  vec3 pA2 = vec3(a2.x, height(a2) + 0.08, a2.y);
+  vec3 pB2 = vec3(b2.x, height(b2) + 0.06, b2.y);
+  intersectCharredLimb3D(o, v, pA2, pB2, 0.23, 0.14, 0.04, 0.14, 14.1, 0.24, best);
 }
 
 void visitCell(vec3 o, vec3 v, vec2 id, float tauPhase, float pxScale, bool force3D, bool forceCards, bool shadowOnly, inout SnagHit best) {
@@ -771,6 +783,12 @@ float snagRootBurnRing(vec2 q) {
       ring = max(ring, 1.0 - band(sp.trunkR * 1.1, sp.trunkR * 5.8, d));
     }
   }
+  // Ground contact charcoal trough under foreground fallen nurse log
+  vec2 logA = vec2(-2.9, 5.1), logB = vec2(1.4, 7.6);
+  vec2 le = logB - logA;
+  float lt = sat(dot(q - logA, le) / max(dot(le, le), 1e-4));
+  float logD = length(q - (logA + le * lt));
+  ring = max(ring, (1.0 - band(0.18, 0.72, logD)) * 0.85);
   return ring;
 }
 

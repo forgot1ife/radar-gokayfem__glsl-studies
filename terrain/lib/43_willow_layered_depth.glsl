@@ -344,36 +344,28 @@ bool traceWillowTrunk3D(vec3 o, vec3 v, WillowSpec sp, float limit,
   albTrunk = vec3(0.14);
   aoTrunk = 1.0;
 
-  vec3 foot = sp.root - vec3(0.0, 0.35, 0.0);
-  vec3 midT = sp.root + vec3(sp.lean.x * 0.35, sp.h * 0.22, sp.lean.y * 0.35);
-  vec3 fork = sp.root + vec3(sp.lean.x * 0.65, sp.h * 0.40, sp.lean.y * 0.65);
-  vec3 crownHub = sp.root + vec3(sp.lean.x * 0.94, sp.h * 0.58, sp.lean.y * 0.94);
+  vec3 foot = sp.root - vec3(0.0, 0.38, 0.0);
+  vec3 collar = sp.root + vec3(sp.lean.x * 0.14, sp.h * 0.09, sp.lean.y * 0.14);
+  vec3 midT = sp.root + vec3(sp.lean.x * 0.40, sp.h * 0.24, sp.lean.y * 0.40);
+  vec3 fork = sp.root + vec3(sp.lean.x * 0.68, sp.h * 0.42, sp.lean.y * 0.68);
+  vec3 crownHub = sp.root + vec3(sp.lean.x * 0.92, sp.h * 0.56, sp.lean.y * 0.92);
 
-  // Mossy flared surface roots gripping the oxbow bank
-  for (int r = 0; r < 2; r++) {
-    float rAng = sp.seed * TAU + float(r) * 2.5 + 0.8;
-    vec3 rStart = sp.root + vec3(sp.lean.x * 0.06, 0.45, sp.lean.y * 0.06);
-    vec2 rEndXZ = sp.root.xz + vec2(cos(rAng), sin(rAng)) * (sp.trunkR * 3.8);
-    vec3 rEnd = vec3(rEndXZ.x, height(rEndXZ) - 0.10, rEndXZ.y);
-    intersectLimb3D(o, v, rStart, rEnd, sp.trunkR * 0.65, sp.trunkR * 0.18, sp.seed + float(r) * 2.1,
-                    tTrunk, nTrunk, albTrunk, aoTrunk);
-  }
+  // Organic flared mossy basal root collar gripping the oxbow bank (replaces skinny tripod root fins)
+  intersectLimb3D(o, v, foot, collar, sp.trunkR * 1.95, sp.trunkR * 1.24, sp.seed + 2.3, tTrunk, nTrunk, albTrunk, aoTrunk);
+  intersectLimb3D(o, v, collar, midT, sp.trunkR * 1.24, sp.trunkR * 0.92, sp.seed, tTrunk, nTrunk, albTrunk, aoTrunk);
+  intersectLimb3D(o, v, midT, fork, sp.trunkR * 0.92, sp.trunkR * 0.68, sp.seed + 0.7, tTrunk, nTrunk, albTrunk, aoTrunk);
+  intersectLimb3D(o, v, fork, crownHub, sp.trunkR * 0.66, sp.trunkR * 0.34, sp.seed + 1.4, tTrunk, nTrunk, albTrunk, aoTrunk);
 
-  // Smoothly curving leaning multi-segment willow trunk
-  intersectLimb3D(o, v, foot, midT, sp.trunkR * 1.46, sp.trunkR * 0.96, sp.seed, tTrunk, nTrunk, albTrunk, aoTrunk);
-  intersectLimb3D(o, v, midT, fork, sp.trunkR * 0.96, sp.trunkR * 0.72, sp.seed + 0.7, tTrunk, nTrunk, albTrunk, aoTrunk);
-  intersectLimb3D(o, v, fork, crownHub, sp.trunkR * 0.70, sp.trunkR * 0.38, sp.seed + 1.4, tTrunk, nTrunk, albTrunk, aoTrunk);
-
-  // 3 graceful arching scaffold boughs curving gently inside the crown vault (zero awkward poking sticks!)
+  // 3 shorter, softly-curved internal scaffold boughs nestled inside the upper weeping dome
   for (int i = 0; i < 3; i++) {
     float ang = sp.seed * TAU + float(i) * 2.094 + 0.6;
-    vec3 bStart = mix(fork, crownHub, 0.20 + 0.30 * float(i));
+    vec3 bStart = mix(fork, crownHub, 0.30 + 0.28 * float(i));
     vec3 dirH = vec3(cos(ang), 0.0, sin(ang));
-    vec3 bMid = bStart + dirH * (sp.crownR.x * 0.24) + vec3(0.0, sp.crownR.y * 0.34, 0.0);
-    vec3 bEnd = bMid + dirH * (sp.crownR.x * 0.20) + vec3(0.0, sp.crownR.y * 0.16, 0.0);
-    intersectLimb3D(o, v, bStart, bMid, sp.trunkR * 0.44, sp.trunkR * 0.24, sp.seed + float(i) * 3.7,
+    vec3 bMid = bStart + dirH * (sp.crownR.x * 0.17) + vec3(0.0, sp.crownR.y * 0.28, 0.0);
+    vec3 bEnd = bMid + dirH * (sp.crownR.x * 0.14) + vec3(0.0, sp.crownR.y * 0.12, 0.0);
+    intersectLimb3D(o, v, bStart, bMid, sp.trunkR * 0.38, sp.trunkR * 0.20, sp.seed + float(i) * 3.7,
                     tTrunk, nTrunk, albTrunk, aoTrunk);
-    intersectLimb3D(o, v, bMid, bEnd, sp.trunkR * 0.24, sp.trunkR * 0.10, sp.seed + float(i) * 5.1,
+    intersectLimb3D(o, v, bMid, bEnd, sp.trunkR * 0.20, sp.trunkR * 0.08, sp.seed + float(i) * 5.1,
                     tTrunk, nTrunk, albTrunk, aoTrunk);
   }
   return tTrunk < limit;
@@ -408,56 +400,56 @@ void evalWillowSlice(vec3 P, int sliceIdx, int numSlices, WillowSpec sp, vec3 sl
   float domeEnv = qLobe.y > 0.04
                   ? (1.0 - dot(qLobe, qLobe))
                   : (1.0 - sq(rLobe / (1.02 - 0.09 * sat(-qLobe.y))));
-  if (domeEnv < -0.16) return;
-  float envMask = smoothstep(-0.14, 0.28, domeEnv) * band(1.05, 0.78, q.y) * band(1.12, 0.84, rH);
+  if (domeEnv < -0.22) return;
 
-  // Hollow vaulted cathedral interior around lower trunk so trunks & rear depth slices read clearly
-  float cavity = (1.0 - band(0.28, 0.62, rH)) * band(0.32, -0.22, q.y);
+  // Hollow vaulted lower interior around the mossy trunk while upper dome drapes organically over the fork!
+  float cavity = (1.0 - band(0.24, 0.56, rH)) * band(0.08, -0.34, q.y);
   // Naturally staggered cascading curtain hem lengths around crown perimeter
   float hemWave = 0.28 * sin(az * 4.0 + sp.seed * 13.0) + 0.18 * sin(az * 9.0 - sp.seed * 7.0)
                 + 0.12 * (vnoise(vec2(az * 3.0 + sp.seed * 5.0, 2.3)) - 0.5);
-  float hemFade = band(bottomLocalY - 0.04 + hemWave * 0.36, bottomLocalY + 0.24 + hemWave * 0.36, q.y);
+  float hemFade = band(bottomLocalY - 0.04 + hemWave * 0.36, bottomLocalY + 0.14 + hemWave * 0.36, q.y);
 
   // Domain-warped organic cascading weeping willow plumes (100% world-anchored 3D noise, ZERO periodic stripes!)
   vec3 pW = P - vec3(sway.x, 0.0, sway.y);
-  // Subtle outward-arching cascade flow warp near upper dome
   vec3 flowWarp = vec3(vnoise3(pW * 0.95 + sp.seed * 11.0) - 0.5,
                        vnoise3(pW * 0.95 + 17.3) - 0.5,
-                       vnoise3(pW * 0.95 - 9.1) - 0.5) * 0.55;
+                       vnoise3(pW * 0.95 - 9.1) - 0.5) * 0.52;
   vec3 pFlow = pW + flowWarp;
 
-  // Multi-scale weeping tress plumes (anisotropic ~3.2:1 vertical cascade, completely non-periodic!)
-  float plumeMacro = vnoise3(vec3(pFlow.x * 1.85, pFlow.y * 0.52, pFlow.z * 1.85) + sp.seed * 17.0);
-  float plumeMid = vnoise3(vec3(pFlow.x * 4.2, pFlow.y * 1.25, pFlow.z * 4.2) - sp.seed * 9.0 + float(sliceIdx) * 0.45);
-  float leafSprig = vnoise3(vec3(pW.x * 10.5, pW.y * 4.4, pW.z * 10.5) + sp.seed * 23.0);
-  float leafMicro = vnoise3(vec3(pW.x * 23.0, pW.y * 11.5, pW.z * 23.0) - sp.seed * 13.0);
+  float plumeMacro = vnoise3(vec3(pFlow.x * 1.95, pFlow.y * 0.56, pFlow.z * 1.95) + sp.seed * 17.0);
+  float plumeMid = vnoise3(vec3(pFlow.x * 4.6, pFlow.y * 1.35, pFlow.z * 4.6) - sp.seed * 9.0 + float(sliceIdx) * 0.45);
+  float leafSprig = vnoise3(vec3(pW.x * 11.5, pW.y * 4.8, pW.z * 11.5) + sp.seed * 23.0);
+  float leafMicro = vnoise3(vec3(pW.x * 26.0, pW.y * 13.0, pW.z * 26.0) - sp.seed * 13.0);
 
-  // Fuller billowing bough tufts at dome crown, airier lacy cascading willow tendrils below
-  float domeFull = band(-0.18, 0.52, q.y);
-  float tressPlume = smoothstep(0.36 - 0.16 * domeFull, 0.72 - 0.14 * domeFull, 0.56 * plumeMacro + 0.44 * plumeMid);
-  float leafCut = smoothstep(0.32 - 0.12 * domeFull, 0.56 - 0.08 * domeFull, 0.62 * leafSprig + 0.38 * leafMicro);
-  float rawCov = envMask * hemFade * sat(1.0 - cavity * 0.92) * tressPlume * leafCut;
+  // Crisp noise-broken botanical crown boundary against sky (no foggy airbrushed dome halo!)
+  float envMask = smoothstep(-0.06, 0.14, domeEnv + (leafSprig - 0.48) * 0.44 + (plumeMid - 0.5) * 0.26)
+                * band(1.05, 0.92, q.y) * band(1.12, 0.98, rH);
+
+  // Fuller billowing bough tufts at dome crown, crisp lacy cascading willow tendrils below for sharp slice parallax!
+  float domeFull = band(-0.14, 0.52, q.y);
+  float tressPlume = smoothstep(0.38 - 0.16 * domeFull, 0.66 - 0.14 * domeFull, 0.54 * plumeMacro + 0.46 * plumeMid);
+  float leafCut = smoothstep(0.36 - 0.12 * domeFull, 0.50 - 0.08 * domeFull, 0.60 * leafSprig + 0.40 * leafMicro);
+  float rawCov = envMask * hemFade * sat(1.0 - cavity * 0.90) * tressPlume * leafCut;
 
   // Consistent optical thickness between 7-slice standard & 14-slice reference stacks
   float sliceScale = 7.0 / float(numSlices);
-  alpha = sat(1.0 - pow(max(1.0 - rawCov * 0.84, 1e-4), sliceScale));
-  if (alpha < 0.025) return;
+  alpha = sat(1.0 - pow(max(1.0 - rawCov * 0.90, 1e-4), sliceScale));
+  if (alpha < 0.03) return;
 
   // Crisp bumpy lanceolate leaf-cluster 3D normal on this slice
   vec3 outN = normalize(vec3(qLobe.x, max(qLobe.y, 0.14) * 0.85, qLobe.z) + vec3(0.0, 0.18, 0.0));
   vec3 bump = vec3(leafSprig - 0.5, leafMicro - 0.45, plumeMid - 0.5);
-  vec3 leafN = normalize(outN + 1.25 * bump);
+  vec3 leafN = normalize(outN + 1.35 * bump);
 
-  // Analytical Beer-Lambert self-shadowing through crown along sun direction
+  // Richer depth contrast between sunlit outer chartreuse weeping tips & shadowed emerald inner slices!
   float sunProj = dot(rel, sun) / max(sp.crownR.x, 0.5);
-  float sunTrans = sat(0.20 + 0.80 * band(-0.78, 0.76, sunProj + 0.34 * q.y));
-  float outerAO = sat(0.20 + 0.80 * (0.55 * rH + 0.45 * sat(q.y * 0.5 + 0.5)) * (0.58 + 0.42 * plumeMid));
+  float sunTrans = sat(0.14 + 0.86 * band(-0.75, 0.72, sunProj + 0.34 * q.y));
+  float outerAO = sat(0.16 + 0.84 * (0.55 * rH + 0.45 * sat(q.y * 0.5 + 0.5)) * (0.52 + 0.48 * plumeMid));
 
-  float wrapDiff = sat((dot(leafN, sun) + 0.32) / 1.32);
-  float sss = pow(max(dot(viewDir, sun), 0.0), 3.0) * (0.50 + 0.50 * (1.0 - rH * 0.35));
-  vec3 frondAlb = sp.leafTint * (0.42 + 0.72 * plumeMacro + 0.42 * leafSprig + 0.24 * leafMicro);
-  // Warm golden-chartreuse sunlit outer weeping tips vs lush cool shadowed interior
-  frondAlb = mix(frondAlb * vec3(0.60, 0.80, 0.94), frondAlb * vec3(1.42, 1.30, 0.68), sat(sunTrans * 0.78 + 0.22 * q.y));
+  float wrapDiff = sat((dot(leafN, sun) + 0.28) / 1.28);
+  float sss = pow(max(dot(viewDir, sun), 0.0), 3.0) * (0.52 + 0.48 * (1.0 - rH * 0.35));
+  vec3 frondAlb = sp.leafTint * (0.38 + 0.76 * plumeMacro + 0.44 * leafSprig + 0.26 * leafMicro);
+  frondAlb = mix(frondAlb * vec3(0.54, 0.76, 0.92), frondAlb * vec3(1.46, 1.32, 0.64), sat(sunTrans * 0.78 + 0.22 * q.y));
 
   vec3 amb = skyAmb * (0.46 + 0.54 * leafN.y) * outerAO + bounceCol * (0.52 - 0.36 * leafN.y) * 0.85;
   shadedCol = frondAlb * (amb + sunTrans * sunCol * (0.12 + 0.88 * wrapDiff) * outerAO)

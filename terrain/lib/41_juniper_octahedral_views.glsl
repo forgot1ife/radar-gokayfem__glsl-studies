@@ -417,32 +417,33 @@ void juniperLimbSeg(int idx, JuniperSpec sp, out vec3 a, out vec3 b, out float r
   } else if (idx == 2) {
     a = fork; b = top; r0 = tr * 0.52; r1 = tr * 0.18;
   } else if (idx == 3) {
+    // Crooked two-part gnarled structural limb curving organically into lower foliage clusters (never a stiff stick!)
     float ang = sp.seed * TAU + 0.55;
     a = knee;
-    b = knee + vec3(cos(ang) * sp.crownR * 0.58, sp.h * 0.18, sin(ang) * sp.crownR * 0.58);
-    r0 = tr * 0.62; r1 = tr * 0.16;
+    b = knee + vec3(cos(ang) * sp.crownR * 0.34, sp.h * 0.14, sin(ang) * sp.crownR * 0.34);
+    r0 = tr * 0.56; r1 = tr * 0.28;
   } else if (idx == 4) {
     float ang = sp.seed * TAU + 2.75;
-    a = mix(knee, fork, 0.60);
-    b = a + vec3(cos(ang) * sp.crownR * 0.56, sp.h * 0.14, sin(ang) * sp.crownR * 0.56);
-    r0 = tr * 0.48; r1 = tr * 0.14;
+    a = mix(knee, fork, 0.58);
+    b = a + vec3(cos(ang) * sp.crownR * 0.38, sp.h * 0.12, sin(ang) * sp.crownR * 0.38);
+    r0 = tr * 0.46; r1 = tr * 0.18;
   } else if (idx == 5) {
     // Exposed gnarled surface root buttress gripping the limestone shelf!
     float ang = sp.seed * TAU + 1.4;
     a = collar;
-    b = vec3(cos(ang) * tr * 4.4, baseLocalY - 0.18, sin(ang) * tr * 4.4);
-    r0 = tr * 0.72; r1 = tr * 0.22;
+    b = vec3(cos(ang) * tr * 3.8, baseLocalY - 0.16, sin(ang) * tr * 3.8);
+    r0 = tr * 0.72; r1 = tr * 0.26;
   } else if (idx == 6) {
     float ang = sp.seed * TAU + 3.9;
     a = collar;
-    b = vec3(cos(ang) * tr * 3.8, baseLocalY - 0.18, sin(ang) * tr * 3.8);
-    r0 = tr * 0.64; r1 = tr * 0.18;
+    b = vec3(cos(ang) * tr * 3.4, baseLocalY - 0.16, sin(ang) * tr * 3.4);
+    r0 = tr * 0.64; r1 = tr * 0.22;
   } else {
-    // Silver bleached deadwood "jin" snag limb
+    // Silver bleached deadwood "jin" snag limb tucked naturally into upper crown
     float ang = sp.seed * TAU + 4.45;
-    a = mix(knee, fork, 0.78);
-    b = a + vec3(cos(ang) * sp.crownR * 0.62, sp.h * 0.22, sin(ang) * sp.crownR * 0.62);
-    r0 = tr * 0.24; r1 = tr * 0.04;
+    a = mix(knee, fork, 0.76);
+    b = a + vec3(cos(ang) * sp.crownR * 0.42, sp.h * 0.18, sin(ang) * sp.crownR * 0.42);
+    r0 = tr * 0.22; r1 = tr * 0.04;
     isJin = true;
   }
 }
@@ -625,15 +626,25 @@ void intersectJuniperOctahedral(vec3 o, vec3 v, JuniperSpec sp, float tauPhase, 
   }
 
   float pxFoot = max(0.012, tNear * pxScale);
-  float alphaSum = 0.0;
-  float tAccum = 0.0;
-  vec3 nAccum = vec3(0.0);
-  vec3 colAccum = vec3(0.0);
-  float aoAccum = 0.0;
-  float barkWeight = 0.0;
-  float parAccum = 0.0;
+  // Store per-vertex octahedral view results so we can apply depth-consistent view weighting!
+  float vAlpha[3];
+  float vHitT[3];
+  vec3 vNorm[3];
+  vec3 vAlb[3];
+  float vAO[3];
+  float vMat[3];
+  float vPar[3];
+  float tMinHit = 1e9;
 
   for (int k = 0; k < 3; k++) {
+    vAlpha[k] = 0.0;
+    vHitT[k] = 1e9;
+    vNorm[k] = vec3(0.0, 1.0, 0.0);
+    vAlb[k] = vec3(0.0);
+    vAO[k] = 1.0;
+    vMat[k] = 2.0;
+    vPar[k] = 0.0;
+
     float wk = (k == 0) ? w.x : (k == 1 ? w.y : w.z);
     if (wk < 0.01) continue;
     vec2 ck = (k == 0) ? c0 : (k == 1 ? c1 : c2);
@@ -665,31 +676,55 @@ void intersectJuniperOctahedral(vec3 o, vec3 v, JuniperSpec sp, float tauPhase, 
     float tHitK = tPlane + zFinal / denom;
 
     if (sUse.alpha > 0.02 && tHitK > 0.05) {
-      float contrib = wk * sUse.alpha;
-      alphaSum += contrib;
-      tAccum += contrib * tHitK;
-      nAccum += contrib * sUse.nLocal;
-      colAccum += contrib * sUse.albedo;
-      aoAccum += contrib * sUse.ao;
-      if (sUse.matId == 1) barkWeight += contrib;
-      parAccum += contrib * shiftMag;
+      vAlpha[k] = wk * sUse.alpha;
+      vHitT[k] = tHitK;
+      vNorm[k] = sUse.nLocal;
+      vAlb[k] = sUse.albedo;
+      vAO[k] = sUse.ao;
+      vMat[k] = float(sUse.matId);
+      vPar[k] = shiftMag;
+      tMinHit = min(tMinHit, tHitK);
     }
   }
 
-  if (alphaSum > 0.42) {
-    float invA = 1.0 / alphaSum;
-    float tFinal = tAccum * invA;
+  // View-weighted reproducible octahedral depth blending: suppress rear-layer mush when views disagree in depth!
+  float alphaSum = 0.0;
+  float wSum = 0.0;
+  float tAccum = 0.0;
+  vec3 nAccum = vec3(0.0);
+  vec3 colAccum = vec3(0.0);
+  float aoAccum = 0.0;
+  float barkWeight = 0.0;
+  float parAccum = 0.0;
+
+  for (int k = 0; k < 3; k++) {
+    if (vAlpha[k] <= 0.0) continue;
+    alphaSum += vAlpha[k];
+    float depthCoh = exp(-max(0.0, vHitT[k] - tMinHit) * 2.2);
+    float contrib = vAlpha[k] * (0.12 + 0.88 * depthCoh);
+    wSum += contrib;
+    tAccum += contrib * vHitT[k];
+    nAccum += contrib * vNorm[k];
+    colAccum += contrib * vAlb[k];
+    aoAccum += contrib * vAO[k];
+    if (vMat[k] < 1.5) barkWeight += contrib;
+    parAccum += contrib * vPar[k];
+  }
+
+  if (alphaSum > 0.42 && wSum > 1e-4) {
+    float invW = 1.0 / wSum;
+    float tFinal = tAccum * invW;
     if (tFinal < best.t && tFinal > 0.05) {
       best.hit = true;
       best.t = tFinal;
-      best.norm = normalize(dirToWorld(nAccum * invA, sp));
-      best.albedo = colAccum * invA;
-      best.ao = aoAccum * invA;
-      best.matId = barkWeight > alphaSum * 0.5 ? 1 : 2;
+      best.norm = normalize(dirToWorld(nAccum * invW, sp));
+      best.albedo = colAccum * invW;
+      best.ao = aoAccum * invW;
+      best.matId = barkWeight > wSum * 0.5 ? 1 : 2;
       best.isRef = false;
       best.octWeights = w;
       best.octCell = i0 / gMax;
-      best.parallax = parAccum * invA;
+      best.parallax = parAccum * invW;
     }
   }
 }
