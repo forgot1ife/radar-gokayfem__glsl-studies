@@ -8,9 +8,9 @@ precision highp float;
 precision highp int;
 
 // Arid piedmont alluvial fan with apex-fed distributary hierarchy, multi-generation avulsion lobes,
-// inset terrace risers, downstream boulder-to-silt grain-size sorting, dark manganese desert
-// pavement on ancient abandoned terraces vs fresh unvarnished active braided wash, and rooted
-// arid scrub vegetation. World coordinates in metres; +Y up. See terrain/README.md.
+// eroded scalloped inset terrace risers, downstream boulder-to-cobble-to-silt grain-size sorting,
+// dark manganese desert pavement mosaic on ancient abandoned terraces vs fresh unvarnished braided
+// gravel wash, and moisture-clumped rooted arid scrub. World coordinates in metres; +Y up.
 
 uniform vec2 uResolution;
 uniform float uTime;      // elapsed seconds (3.0s seamless loop; hero sampled at t = 1.2)
@@ -102,14 +102,14 @@ struct FanInfo {
   float recentD;    // distance to nearest recently abandoned Gen-1 paleochannel (m)
   float oldD;       // distance to nearest ancient Gen-2 relict rill (m)
   float age;        // 0.0 = active fresh lobe, 0.5 = intermediate Gen-1 terrace, 1.0 = ancient Q2 varnished terrace
-  float riserMask;  // 0..1 sharp inset terrace riser scarp mask
+  float riserMask;  // 0..1 eroded inset terrace riser scarp mask
   float avulNode;   // 0..1 proximity to major avulsion bifurcation nodes
   float grainSize;  // 1.0 = coarse proximal boulders -> 0.0 = fine distal sand/silt
   float flowMask;   // 0..1 active wet thalweg / sheetwash channel floor
   float mtnMask;    // 0..1 mountain front bedrock behind fault line
 };
 
-// Every distributary branch bifurcates smoothly (C1-continuous, zero radial steps!) from its parent stem.
+// Every distributary branch bifurcates smoothly (C1-continuous) from its parent stem.
 FanInfo queryFan(vec2 q) {
   FanInfo f;
   vec2 rel = q - APEX;
@@ -118,7 +118,7 @@ FanInfo queryFan(vec2 q) {
 
   float w1 = 0.028 * sin(f.r * 0.044 + 0.4) + 0.014 * sin(f.r * 0.105 - 1.2);
   float w2 = 0.026 * sin(f.r * 0.050 - 0.9) + 0.013 * sin(f.r * 0.118 + 0.7);
-  float wN = (fbm3(q * 0.016) - 0.5) * 0.048 * band(18.0, 90.0, f.r);
+  float wN = (fbm3(q * 0.016) - 0.5) * 0.052 * band(18.0, 90.0, f.r);
 
   // Generation 0: Active entrenched fanhead trench + smoothly bifurcating 3-thread braided distributaries
   float tMain = -0.13 * band(58.0, 215.0, f.r) + w1 + wN;
@@ -145,13 +145,15 @@ FanInfo queryFan(vec2 q) {
   float tOldE =  0.58 * band(28.0, 175.0, f.r) + 0.12 * band(160.0, 320.0, f.r) - w1 * 0.7;
   f.oldD = min(abs(f.theta - tOldW), abs(f.theta - tOldE)) * rSafe;
 
-  // Crisp inset terrace lobe boundaries (smoothly expanding down-fan, zero jumps!)
-  float edgePerturb = 7.0 * (fbm3(q * 0.024) - 0.5) + 2.5 * (vnoise(q * 0.075) - 0.5);
-  float activeCorridorW = mix(13.5, 42.0, band(36.0, 275.0, f.r)) + edgePerturb;
-  float inActive = 1.0 - band(activeCorridorW * 0.76, activeCorridorW * 1.06, f.activeD);
+  // Eroded, naturally scalloped inset terrace boundaries with multi-scale lateral rill nicks (no smooth painted ribbons!)
+  float scallop1 = 8.5 * (fbm(q * 0.022) - 0.5) + 4.4 * (fbm3(q * 0.058) - 0.5) + 2.2 * (ridge3(q * 0.115) - 0.5);
+  float scallop2 = 8.0 * (fbm(q * 0.020 + 9.1) - 0.5) + 4.2 * (fbm3(q * 0.054 - 4.3) - 0.5) + 2.0 * (ridge3(q * 0.108 + 2.7) - 0.5);
 
-  float recentCorridorW = mix(15.0, 52.0, band(64.0, 275.0, f.r)) + 6.5 * (fbm3(q * 0.022 + 9.1) - 0.5);
-  float inRecent = (1.0 - band(recentCorridorW * 0.74, recentCorridorW * 1.06, f.recentD)) *
+  float activeCorridorW = mix(13.5, 42.5, band(36.0, 275.0, f.r)) + scallop1 * band(22.0, 68.0, f.r);
+  float inActive = 1.0 - band(activeCorridorW * 0.80, activeCorridorW * 1.04, f.activeD);
+
+  float recentCorridorW = mix(15.5, 52.5, band(64.0, 275.0, f.r)) + scallop2 * band(55.0, 95.0, f.r);
+  float inRecent = (1.0 - band(recentCorridorW * 0.78, recentCorridorW * 1.05, f.recentD)) *
                    band(58.0, 82.0, f.r);
 
   float baseAge = 1.0;
@@ -160,11 +162,11 @@ FanInfo queryFan(vec2 q) {
   float fanDomain = 1.0 - band(320.0, 405.0, f.r);
   f.age = mix(0.22, baseAge, fanDomain);
 
-  // Sharp erosional terrace risers along lobe contacts
-  float rAct = band(activeCorridorW * 0.72, activeCorridorW * 0.90, f.activeD) *
-               (1.0 - band(activeCorridorW * 0.90, activeCorridorW * 1.12, f.activeD));
-  float rRec = band(recentCorridorW * 0.70, recentCorridorW * 0.90, f.recentD) *
-               (1.0 - band(recentCorridorW * 0.90, recentCorridorW * 1.12, f.recentD)) *
+  // Crisp eroded erosional terrace risers along lobe contacts
+  float rAct = band(activeCorridorW * 0.76, activeCorridorW * 0.92, f.activeD) *
+               (1.0 - band(activeCorridorW * 0.92, activeCorridorW * 1.09, f.activeD));
+  float rRec = band(recentCorridorW * 0.75, recentCorridorW * 0.92, f.recentD) *
+               (1.0 - band(recentCorridorW * 0.92, recentCorridorW * 1.09, f.recentD)) *
                band(62.0, 82.0, f.r) * (1.0 - inActive);
   f.riserMask = sat((rAct * 4.2 + rRec * 3.6) * fanDomain);
 
@@ -182,15 +184,14 @@ FanInfo queryFan(vec2 q) {
 
   // Active wet thalweg ribbon inside incised distributaries
   float floodBoost = step(0.5, uOpen);
-  float chanW = mix(3.2, 7.6, floodBoost) * (0.72 + 0.45 * band(55.0, 220.0, f.r));
+  float chanW = mix(3.4, 7.8, floodBoost) * (0.72 + 0.48 * band(55.0, 220.0, f.r));
   float braidVar = 0.58 + 0.42 * vnoise(vec2(f.r * 0.14, f.theta * 26.0));
   f.flowMask = (1.0 - band(chanW * 0.35, chanW * braidVar, f.activeD)) *
                band(6.0, 24.0, f.r) * (1.0 - band(295.0, 360.0, f.r));
 
-  // Mountain-front fault scarp behind z ~ 225 m (tapers down to the left beyond x < -210 m so distant basin opens!)
+  // Mountain-front fault scarp behind z ~ 225 m; distant range behind z > 330 is always bedrock mountain
   float faultZ = 225.0 + 26.0 * sin(q.x * 0.0085) + 18.0 * (fbm3(q * 0.007) - 0.5);
   float rangeExtent = band(-340.0, -140.0, q.x);
-  // Natural V-shaped feeder canyon mouth at x ~ 0; distant range behind z > 325 is always bedrock mountain
   float canyonAxis = 18.0 * sin(max(0.0, q.y - 228.0) * 0.018);
   float canyonSlot = band(12.0, 68.0, abs(q.x - canyonAxis));
   float frontMtn = band(faultZ - 16.0, faultZ + 52.0, q.y) * mix(0.14, 1.0, canyonSlot) * (0.18 + 0.82 * rangeExtent);
@@ -207,58 +208,61 @@ float fanHeightEx(vec2 q, out FanInfo f) {
   float cone = 45.0 * exp(-f.r / 154.0) + 1.8 * (1.0 - band(240.0, 390.0, f.r));
   float dome = 3.4 * exp(-sq(f.theta / 0.96)) * band(20.0, 110.0, f.r) * (1.0 - band(280.0, 385.0, f.r));
 
-  // 2) Inset terraces: older abandoned lobes elevated above active trench (tapers down-fan past intersection point)
+  // 2) Inset terraces with subtle eroded riser fluting & slumped basal talus apron
   float trenchTaper = 1.0 - band(135.0, 340.0, f.r);
-  float terraceLift = (2.5 * band(0.18, 0.42, f.age) + 3.5 * band(0.62, 0.86, f.age)) *
+  float terraceLift = (2.6 * band(0.18, 0.42, f.age) + 3.6 * band(0.62, 0.86, f.age)) *
                       (0.28 + 0.72 * trenchTaper) * band(6.0, 28.0, f.r);
+  // Subtle gully nicks carved into the terrace risers so scarp walls look rugged and natural
+  float riserFlute = -0.35 * f.riserMask * (ridge3(q * 0.16) - 0.35);
 
-  // 3) Incised active braided distributary channels, mid-channel bars, and proximal boulder levees
-  float chanDepth = mix(2.7, 0.55, band(35.0, 285.0, f.r));
+  // 3) Incised active braided distributary channels, sculpted mid-channel gravel bars & proximal boulder levees
+  float chanDepth = mix(2.9, 0.62, band(35.0, 285.0, f.r));
   float activeCut = -chanDepth * exp(-sq(f.activeD / mix(5.0, 8.6, band(60.0, 260.0, f.r))));
-  // Multi-thread braided bar undulations inside the active wash corridor
-  float braidBars = 0.56 * band(1.8, 12.0, f.activeD) * (1.0 - band(14.0, 38.0, f.activeD)) *
-                    (fbm3(vec2(f.r * 0.085, f.theta * 36.0)) - 0.35) * (1.0 - f.age);
-  float levee = 1.25 * exp(-sq((f.activeD - 10.0) / 5.2)) * (1.0 - band(40.0, 165.0, f.r)) * band(8.0, 28.0, f.r);
+  float braidBars = 0.74 * band(1.6, 11.0, f.activeD) * (1.0 - band(14.0, 40.0, f.activeD)) *
+                    (fbm3(vec2(f.r * 0.095, f.theta * 42.0)) - 0.38) * (1.0 - f.age);
+  float levee = 1.45 * exp(-sq((f.activeD - 10.2) / 5.2)) * (1.0 - band(35.0, 170.0, f.r)) * band(6.0, 26.0, f.r);
 
-  // Abandoned paleochannels on Gen-1 lobe & muted relict rills on ancient Q2 terraces
-  float recCut = -0.92 * exp(-sq(f.recentD / 6.0)) * band(60.0, 95.0, f.r) * (1.0 - band(265.0, 350.0, f.r));
-  float oldCut = -0.58 * exp(-sq(f.oldD / 8.2)) * band(45.0, 120.0, f.r) * (1.0 - band(270.0, 355.0, f.r));
+  // Abandoned paleochannels on Gen-1 lobe & relict rills on ancient Q2 terraces
+  float recCut = -1.05 * exp(-sq(f.recentD / 5.8)) * band(60.0, 95.0, f.r) * (1.0 - band(265.0, 350.0, f.r));
+  float oldCut = -0.68 * exp(-sq(f.oldD / 8.0)) * band(45.0, 120.0, f.r) * (1.0 - band(270.0, 355.0, f.r));
 
-  // 4) Clustered proximal debris-flow boulder piles near canyon mouth & channel levees (organic patches, not uniform dots!)
-  float boulderRelief = 0.0;
-  if (f.r < 185.0 && f.mtnMask < 0.85) {
-    float cluster = band(0.44, 0.76, fbm3(q * 0.055 + vec2(2.3, -1.9)));
-    vec3 bc = cells(q / 2.25);
+  // 4) Downstream clast-size physical relief: angular boulders near apex & levees -> medial cobble bars
+  float clastRelief = 0.0;
+  if (f.r < 245.0 && f.mtnMask < 0.85) {
+    float cluster = band(0.36, 0.74, fbm3(q * 0.052 + vec2(2.3, -1.9)));
+    float prox = 1.0 - band(32.0, 175.0, f.r);
+    vec3 bc = cells(q / 2.05);
     float bDome = max(0.0, 1.0 - bc.x * 2.15);
-    float prox = 1.0 - band(35.0, 175.0, f.r);
-    float leveeFocus = 0.35 + 0.65 * exp(-sq((f.activeD - 9.5) / 14.0));
-    boulderRelief = 0.82 * prox * cluster * leveeFocus * pow(bDome, 0.65) * band(0.35, 0.78, bc.z);
+    float leveeFocus = 0.40 + 0.60 * exp(-sq((f.activeD - 9.5) / 14.0));
+    float boulders = 1.05 * prox * cluster * leveeFocus * pow(bDome, 0.65) * band(0.30, 0.76, bc.z);
+    // Medial cobble ridges & slumped riser-foot boulders
+    vec3 cc = cells(q / 0.85);
+    float cDome = max(0.0, 1.0 - cc.x * 2.1);
+    float cobbles = 0.22 * (1.0 - band(120.0, 240.0, f.r)) * pow(cDome, 0.7) * (0.45 + 0.55 * f.riserMask);
+    clastRelief = boulders + cobbles;
   }
 
-  float fanTex = 0.46 * (fbm(q * 0.062) - 0.5) * (1.0 - band(280.0, 395.0, f.r))
-               + 0.16 * (fbm3(q * 0.22) - 0.5);
+  float fanTex = 0.52 * (fbm(q * 0.068) - 0.5) * (1.0 - band(280.0, 395.0, f.r))
+               + 0.20 * (fbm3(q * 0.25) - 0.5);
 
-  float hFan = cone + dome + terraceLift + activeCut + braidBars + levee + recCut + oldCut + boulderRelief + fanTex;
+  float hFan = cone + dome + terraceLift + riserFlute + activeCut + braidBars + levee + recCut + oldCut + clastRelief + fanTex;
 
-  // 5) Natural eroded arid fault-block mountain range behind the piedmont (z > 215 m)
-  //    Lowered slightly relative to horizon so crisp desert sky & distant ridgeline frame the top 22%!
+  // 5) Craggy eroded arid fault-block mountain range & rocky feeder canyon throat (z > 215 m)
   float mtnH = 0.0;
   if (q.y > 195.0) {
     float backD = max(0.0, q.y - 216.0);
-    // Eroded fault-block triangular facets & branching V-gullies
     vec2 mw = q + 24.0 * vec2(fbm3(q * 0.008) - 0.5, fbm3(q * 0.008 + 7.1) - 0.5);
     float spurRidge = ridge(mw * vec2(0.0072, 0.0052) + vec2(1.4, 0.0));
-    float gullyCut = ridge3(mw * vec2(0.022, 0.015) + vec2(3.1, -1.7));
+    float gullyCut = ridge3(mw * vec2(0.024, 0.016) + vec2(3.1, -1.7));
+    float cragRibs = ridge3(mw * 0.055 + vec2(-1.3, 4.2));
     float canyonAxis = 18.0 * sin(backD * 0.018);
     float feederCarve = band(10.0, 82.0, abs(q.x - canyonAxis));
-    float rangeRise = (32.0 + 78.0 * spurRidge + 22.0 * gullyCut) * (1.0 - exp(-backD / 140.0));
+    float rangeRise = (32.0 + 78.0 * spurRidge + 24.0 * gullyCut + 6.5 * cragRibs) * (1.0 - exp(-backD / 140.0));
     mtnH = f.mtnMask * rangeRise * (0.14 + 0.86 * feederCarve);
-    // Distant higher desert peaks far behind the front range
     float farPeaks = band(380.0, 740.0, q.y) * (58.0 + 82.0 * ridge(q * 0.0028 + vec2(-2.3, 4.1)));
     mtnH += farPeaks;
   }
 
-  // Distant low mountain range across the far south alkali playa (Reverse view horizon)
   float southRange = band(-360.0, -740.0, q.y) * (34.0 + 88.0 * ridge(q * 0.0034 + vec2(5.2, -3.1)));
 
   return hFan + mtnH + southRange;
@@ -270,6 +274,24 @@ float heightOnly(vec2 q) {
 }
 
 // --- Deterministic Rooted Arid Scrub Vegetation (Creosote Bush & Desert Wash Rabbitbrush) ---
+// Returns nearest shrub root proximity (exact density parity with traceVegCell for ground-contact AO!)
+float shrubGroundContactAO(vec2 q, FanInfo f) {
+  const float CELL = 5.8;
+  vec2 cid = floor(q / CELL);
+  vec2 rnd = hash2(cid + vec2(31.7, 14.3));
+  vec2 rootXZ = (cid + 0.16 + 0.68 * rnd) * CELL;
+  float d = length(q - rootXZ);
+  if (d > 1.75) return 1.0;
+  float spawnRnd = hash(cid * 1.43 + 5.7);
+  float patchiness = fbm3(rootXZ * 0.048 + vec2(4.1, -2.7));
+  bool isWashBank = (f.activeD > 3.6 && f.activeD < 16.5 && f.age < 0.25);
+  bool isMidTerrace = (f.age >= 0.25 && f.age < 0.72);
+  float density = isWashBank ? (0.58 * band(0.32, 0.72, patchiness))
+                             : (isMidTerrace ? (0.28 * band(0.38, 0.76, patchiness)) : 0.035);
+  if (spawnRnd > density || f.flowMask > 0.35 || f.riserMask > 0.40) return 1.0;
+  return 0.66 + 0.34 * band(0.25, 1.45, d);
+}
+
 struct VegHit {
   float t;
   vec3 N;
@@ -293,7 +315,6 @@ bool traceVegCell(vec3 ro, vec3 rd, vec2 cellId, float cellSz, inout VegHit vh) 
   float ry = fanHeightEx(rootXZ, f);
   if (f.mtnMask > 0.22 || f.r < 36.0 || f.r > 320.0 || f.flowMask > 0.35 || f.riserMask > 0.40) return false;
 
-  // Clumped ecological distribution driven by channel-margin moisture patches (not uniform polka dots!)
   float patchiness = fbm3(rootXZ * 0.048 + vec2(4.1, -2.7));
   bool isWashBank = (f.activeD > 3.6 && f.activeD < 16.5 && f.age < 0.25);
   bool isMidTerrace = (f.age >= 0.25 && f.age < 0.72);
@@ -301,17 +322,16 @@ bool traceVegCell(vec3 ro, vec3 rd, vec2 cellId, float cellSz, inout VegHit vh) 
                              : (isMidTerrace ? (0.28 * band(0.38, 0.76, patchiness)) : 0.035);
   if (spawnRnd > density) return false;
 
-  // Slope check so shrubs root flush on flat bars/terraces and never float on steep risers
   float hX = heightOnly(rootXZ + vec2(1.0, 0.0));
   float hZ = heightOnly(rootXZ + vec2(0.0, 1.0));
   float slope2 = sq(hX - ry) + sq(hZ - ry);
   if (slope2 > 0.14) return false;
 
   float age = hash(cellId + vec2(53.1, 19.4));
-  float radH = isWashBank ? mix(0.65, 1.65, age) : mix(0.48, 1.15, age);
-  float radV = isWashBank ? mix(0.48, 1.18, age) : mix(0.36, 0.85, age);
-  vec3 center = vec3(rootXZ.x, ry + radV * 0.46, rootXZ.y);
-  vec3 radii = vec3(radH, radV, radH * (0.78 + 0.42 * hash(cellId + 77.0)));
+  float radH = isWashBank ? mix(0.62, 1.68, age) : mix(0.46, 1.18, age);
+  float radV = isWashBank ? mix(0.46, 1.22, age) : mix(0.34, 0.88, age);
+  vec3 center = vec3(rootXZ.x, ry + radV * 0.42, rootXZ.y);
+  vec3 radii = vec3(radH, radV, radH * (0.76 + 0.46 * hash(cellId + 77.0)));
 
   float phase = fract(uTime / 3.0);
   float sway = sin(TAU * phase + rootXZ.x * 0.21 + rootXZ.y * 0.17) * 0.05;
@@ -333,7 +353,7 @@ bool traceVegCell(vec3 ro, vec3 rd, vec2 cellId, float cellSz, inout VegHit vh) 
   float tFar = min(vh.t, mid + halfS);
   if (tFar <= tNear) return false;
 
-  float stride = max(0.045, (tFar - tNear) / 9.0);
+  float stride = max(0.04, (tFar - tNear) / 9.0);
   float at = tNear;
   for (int s = 0; s < 10; s++) {
     if (at >= tFar) break;
@@ -341,19 +361,18 @@ bool traceVegCell(vec3 ro, vec3 rd, vec2 cellId, float cellSz, inout VegHit vh) 
     vec3 pos = ro + at * rd;
     float az = atan(rad.z, rad.x);
     float sprigs = 0.5 + 0.5 * cos(az * 7.0 + age * 15.0 + rad.y * 3.5);
-    float clump = 0.52 * vnoise(pos.xz * 4.2 + pos.y * 3.4 + age * 11.0)
-                + 0.48 * vnoise(pos.xy * 9.5 + pos.z * 7.2);
-    float fill = 1.0 - dot(rad, rad) - 0.48 * (1.0 - sprigs) * length(rad.xz);
-    if (fill > 0.36 + (clump - 0.48) * 1.25) {
+    float clump = 0.52 * vnoise(pos.xz * 4.4 + pos.y * 3.6 + age * 11.0)
+                + 0.48 * vnoise(pos.xy * 10.0 + pos.z * 7.6);
+    float fill = 1.0 - dot(rad, rad) - 0.52 * (1.0 - sprigs) * length(rad.xz);
+    if (fill > 0.38 + (clump - 0.48) * 1.28) {
       vh.t = at;
-      vh.N = normalize(rad / radii + 0.58 * vec3(clump - 0.5, 0.32, vnoise(pos.zy * 6.5) - 0.5));
-      // Authentic dusty desert sage/olive/bronze tones (not bright lawn green!)
-      vec3 washSage  = vec3(0.115, 0.145, 0.072);
-      vec3 washDry   = vec3(0.175, 0.165, 0.088);
-      vec3 creoDark  = vec3(0.082, 0.090, 0.048);
-      vec3 creoBronz = vec3(0.148, 0.125, 0.068);
+      vh.N = normalize(rad / radii + 0.60 * vec3(clump - 0.5, 0.32, vnoise(pos.zy * 6.5) - 0.5));
+      vec3 washSage  = vec3(0.110, 0.140, 0.068);
+      vec3 washDry   = vec3(0.178, 0.162, 0.084);
+      vec3 creoDark  = vec3(0.078, 0.086, 0.045);
+      vec3 creoBronz = vec3(0.145, 0.120, 0.064);
       vec3 col = isWashBank ? mix(washSage, washDry, age) : mix(creoDark, creoBronz, age);
-      vh.albedo = col * (0.55 + 0.70 * clump) * (0.52 + 0.48 * sat(rad.y + 0.5));
+      vh.albedo = col * (0.52 + 0.74 * clump) * (0.48 + 0.52 * sat(rad.y + 0.5));
       vh.species = isWashBank ? 1.0 : 0.0;
       vh.age = age;
       return true;
@@ -387,56 +406,66 @@ void traceVegetation(vec3 ro, vec3 rd, float maxT, inout VegHit vh) {
   }
 }
 
-// --- Material Response: Age-Graded Varnish, Downstream Grain Sorting, Terrace Risers & Eroded Range ---
+// --- Material Response: Age-Graded Varnish Mosaic, Downstream Clast Sorting, Conglomerate Risers & Range ---
 vec3 fanMaterial(vec3 p, vec3 N, FanInfo f, float footprint, float phase) {
   vec2 q = p.xz;
-  float macro = fbm(q * 0.048);
-  float med   = fbm3(q * 0.22);
-  float fine  = fbm3(q * 0.72);
+  float macro = fbm(q * 0.046);
+  float med   = fbm3(q * 0.24);
+  float fine  = fbm3(q * 0.85);
 
   // 1) Age-graded alluvial fan chronosequence:
-  //    Gen-0 (active fresh wash): sun-bleached warm buff/cream granitic-dolomite gravel & braided bars
-  vec3 freshSand   = vec3(0.58, 0.50, 0.39);
-  vec3 freshGravel = vec3(0.42, 0.36, 0.28);
-  vec3 freshCol = mix(freshGravel, freshSand, 0.35 + 0.45 * macro + 0.20 * fine);
+  //    Gen-0 (active fresh wash): warm buff/cream granitic-dolomite gravel bars & darker braided scour threads
+  vec3 freshSand   = vec3(0.57, 0.49, 0.38);
+  vec3 freshGravel = vec3(0.36, 0.30, 0.235);
+  vec3 freshCol = mix(freshGravel, freshSand, 0.30 + 0.45 * macro + 0.25 * fine);
 
-  //    Gen-1 (recently abandoned intermediate lobe): warm desert ochre-sienna moderately varnished alluvium
-  vec3 recentLobe = mix(vec3(0.36, 0.24, 0.155), vec3(0.55, 0.39, 0.25), macro * 0.60 + med * 0.40);
+  //    Gen-1 (recently abandoned intermediate lobe): ochre-sienna oxidized cobble alluvium
+  vec3 recentLobe = mix(vec3(0.32, 0.215, 0.140), vec3(0.54, 0.38, 0.24), macro * 0.55 + med * 0.45);
 
-  //    Gen-2 (ancient abandoned Q2 terrace): dark manganese-iron varnished desert pavement!
-  vec3 ancientPave = mix(vec3(0.115, 0.082, 0.064), vec3(0.225, 0.160, 0.115), macro * 0.55 + med * 0.45);
+  //    Gen-2 (ancient abandoned Q2 terrace): dark manganese-iron varnished desert pavement stone mosaic!
+  vec3 ancientPave = mix(vec3(0.105, 0.075, 0.058), vec3(0.225, 0.158, 0.112), macro * 0.52 + med * 0.48);
 
   vec3 fanCol = mix(freshCol, recentLobe, band(0.14, 0.50, f.age));
   fanCol = mix(fanCol, ancientPave, band(0.58, 0.90, f.age));
 
-  // Braided gravel-bar & paleochannel scour streaks radiating down-fan!
-  float braidTex = fbm3(vec2(f.r * 0.095, f.theta * 46.0 + fbm3(q * 0.035) * 3.8));
-  float fineRill = vnoise(vec2(f.r * 0.24, f.theta * 95.0));
-  float activeDetail = 1.0 - band(0.55, 0.92, f.age);
-  fanCol *= mix(1.0, 0.80 + 0.34 * braidTex + 0.10 * (fineRill - 0.5), activeDetail);
+  // Rich radial braided gravel-bar streaks & relict rill veins across ALL lobes (stronger on Gen-0/1, subtle ghosts on Q2!)
+  float braidTex = fbm3(vec2(f.r * 0.105, f.theta * 52.0 + fbm3(q * 0.036) * 4.2));
+  float fineRill = fbm3(vec2(f.r * 0.28, f.theta * 115.0));
+  float braidStrength = mix(0.95, 0.32, band(0.52, 0.92, f.age));
+  fanCol *= mix(1.0, 0.72 + 0.46 * braidTex + 0.16 * (fineRill - 0.5), braidStrength);
 
-  // 2) Downstream grain-size sorting (coarse boulders near apex -> sorted cobbles -> fine pebbles/silt)
-  float clastFade = 1.0 - band(0.03, 0.58, footprint);
-  if (clastFade > 0.01 && f.mtnMask < 0.7) {
-    float prox = band(0.52, 0.96, f.grainSize);
-    float medG = band(0.16, 0.68, f.grainSize) * (1.0 - prox * 0.55);
-    vec3 cB = cells(q / 1.55);
-    vec3 cC = cells(q / 0.44);
-    float boulderMask = (1.0 - band(0.12, 0.44, cB.x)) * band(0.38, 0.78, fbm3(q * 0.06));
-    float cobbleMask  = (1.0 - band(0.14, 0.46, cC.x));
-    float pebbleGrain = (vnoise(q * 5.2) - 0.5);
-    // Mixed lithology (pale limestone + dark basalt cobbles!)
-    vec3 clastTint = mix(vec3(0.68, 0.64, 0.58), vec3(1.22, 1.16, 1.06), cC.z);
-    float varnishDark = mix(1.0, 0.62, band(0.55, 0.90, f.age));
-    fanCol = mix(fanCol, fanCol * clastTint * varnishDark, sat((prox * boulderMask * 0.55 + medG * cobbleMask * 0.42) * clastFade));
-    fanCol *= 1.0 + (1.0 - f.grainSize) * pebbleGrain * 0.16 * clastFade;
+  // 2) Crisp multi-scale downstream grain-size sorting (proximal boulders -> medial sorted cobbles -> desert pavement mosaic -> distal silt!)
+  float clastFade = 1.0 - band(0.03, 0.72, footprint);
+  if (clastFade > 0.01 && f.mtnMask < 0.72) {
+    float prox = band(0.48, 0.96, f.grainSize);
+    float medG = band(0.14, 0.70, f.grainSize) * (1.0 - prox * 0.48);
+    vec3 cB = cells(q / 1.65);
+    vec3 cC = cells(q / 0.46);
+    vec3 cP = cells(q / 0.18);
+    float boulderMask = (1.0 - band(0.12, 0.44, cB.x)) * band(0.32, 0.74, fbm3(q * 0.058));
+    float cobbleMask  = (1.0 - band(0.12, 0.46, cC.x));
+    float mosaicMask  = (1.0 - band(0.06, 0.24, cP.y));
+    float pebbleGrain = (vnoise(q * 6.0) - 0.5);
+
+    // Mixed desert lithology: dark basaltic clasts + warm granite + pale dolomite cobbles!
+    vec3 clastTint = mix(vec3(0.52, 0.47, 0.43), vec3(1.32, 1.24, 1.12), cC.z);
+    vec3 bouldTint = mix(vec3(0.45, 0.39, 0.34), vec3(1.24, 1.14, 0.98), cB.z);
+    float varnishDark = mix(1.0, 0.65, band(0.55, 0.90, f.age));
+    fanCol = mix(fanCol, fanCol * bouldTint * varnishDark, sat(prox * boulderMask * 0.68 * clastFade));
+    fanCol = mix(fanCol, fanCol * clastTint * varnishDark, sat(medG * cobbleMask * 0.52 * clastFade));
+    // Interlocking pebble desert-pavement mosaic texture on ancient Q2 terraces!
+    fanCol *= 1.0 - band(0.58, 0.90, f.age) * mosaicMask * 0.22 * clastFade;
+    fanCol *= 1.0 + (1.0 - f.grainSize) * pebbleGrain * 0.18 * clastFade;
   }
 
-  // 3) Inset terrace riser cliff exposures: pale stratified alluvial conglomerate layers in scarp walls!
-  float steep = 1.0 - band(0.55, 0.88, N.y);
-  float riserStrata = 0.5 + 0.5 * sin(p.y * 2.6 + fbm3(q * 0.22) * 3.4);
-  vec3 conglomCol = mix(vec3(0.42, 0.31, 0.21), vec3(0.68, 0.56, 0.42), riserStrata);
-  fanCol = mix(fanCol, conglomCol, sat(steep * (0.42 + 0.58 * f.riserMask)) * (1.0 - f.mtnMask));
+  // 3) Rugged conglomerate inset terrace riser cliffs: irregular cross-bedded pebbly strata + dark slumped cobble scree (no uniform stripes!)
+  float steep = 1.0 - band(0.52, 0.88, N.y);
+  float congNoise = fbm3(vec2(q.x * 0.18 + q.y * 0.15, p.y * 1.45));
+  float cobbleWall = 1.0 - band(0.14, 0.46, cells(vec2(q.x + q.y, p.y * 2.4) * 1.6).x);
+  vec3 congDark = vec3(0.28, 0.20, 0.135);
+  vec3 congBuff = vec3(0.62, 0.49, 0.36);
+  vec3 conglomCol = mix(congDark, congBuff, band(0.25, 0.78, congNoise)) * (0.82 + 0.34 * cobbleWall * clastFade);
+  fanCol = mix(fanCol, conglomCol, sat(steep * (0.48 + 0.52 * f.riserMask)) * (1.0 - f.mtnMask));
 
   // 4) Distal bright evaporitic alkali playa flats (r > 320 m, strictly outside mountain ranges)
   float playaMask = band(310.0, 390.0, f.r) * (1.0 - band(0.08, 0.35, f.mtnMask));
@@ -445,20 +474,18 @@ vec3 fanMaterial(vec3 p, vec3 N, FanInfo f, float footprint, float phase) {
   playaCol = mix(playaCol, vec3(0.52, 0.46, 0.37), poly * 0.22 * clastFade);
   fanCol = mix(fanCol, playaCol, playaMask);
 
-  // 5) Natural eroded arid fault-block mountain range (oxidized granite, dark metamorphic spurs, ochre scree - NO zebra stripes!)
+  // 5) Eroded arid fault-block mountain range (oxidized granite, dark metamorphic buttresses, fractured talus chutes)
   if (f.mtnMask > 0.02) {
-    float lith = fbm(q * 0.014 + vec2(p.y * 0.008, -p.y * 0.005));
-    float fracture = ridge3(q * 0.035 + vec2(p.y * 0.02, 0.0));
-    vec3 darkSlate   = vec3(0.17, 0.135, 0.118);
-    vec3 burntOchre  = vec3(0.44, 0.285, 0.185);
-    vec3 warmGranite = vec3(0.56, 0.44, 0.33);
-    vec3 mtnCol = mix(darkSlate, burntOchre, band(0.26, 0.68, lith));
-    mtnCol = mix(mtnCol, warmGranite, band(0.52, 0.84, fracture) * 0.52);
-    // Dark desert varnish on steep sun-baked fault facets
-    mtnCol = mix(mtnCol, vec3(0.11, 0.085, 0.078), steep * band(0.40, 0.74, fbm(q * 0.065)) * 0.56);
-    // Warm talus/scree chutes along gentler mountain flanks & canyon floor
-    vec3 scree = vec3(0.44, 0.34, 0.25);
-    mtnCol = mix(mtnCol, scree, band(0.62, 0.88, N.y) * 0.55);
+    float lith = fbm(q * 0.015 + vec2(p.y * 0.009, -p.y * 0.005));
+    float fracture = ridge3(q * 0.042 + vec2(p.y * 0.024, 0.0));
+    vec3 darkSlate   = vec3(0.155, 0.122, 0.106);
+    vec3 burntOchre  = vec3(0.45, 0.285, 0.180);
+    vec3 warmGranite = vec3(0.57, 0.445, 0.335);
+    vec3 mtnCol = mix(darkSlate, burntOchre, band(0.24, 0.68, lith));
+    mtnCol = mix(mtnCol, warmGranite, band(0.48, 0.84, fracture) * 0.56);
+    mtnCol = mix(mtnCol, vec3(0.095, 0.075, 0.070), steep * band(0.38, 0.74, fbm(q * 0.068)) * 0.58);
+    vec3 scree = vec3(0.42, 0.32, 0.23);
+    mtnCol = mix(mtnCol, scree, band(0.62, 0.88, N.y) * 0.52);
     fanCol = mix(fanCol, mtnCol, band(0.08, 0.50, f.mtnMask));
   }
 
@@ -471,12 +498,17 @@ vec3 fanMaterial(vec3 p, vec3 N, FanInfo f, float footprint, float phase) {
     float s0 = vnoise(vec2(f.r * 0.28 - p0 * 5.2, f.theta * 88.0));
     float s1 = vnoise(vec2(f.r * 0.28 - p1 * 5.2, f.theta * 88.0 + 5.7));
     float rippleTex = mix(s1, s0, wb);
-    vec3 wetWash = mix(vec3(0.17, 0.135, 0.10), vec3(0.30, 0.235, 0.17), rippleTex);
-    fanCol = mix(fanCol, wetWash, damp * (0.76 + 0.20 * step(0.5, uOpen)));
+    vec3 wetWash = mix(vec3(0.15, 0.12, 0.088), vec3(0.28, 0.22, 0.158), rippleTex);
+    fanCol = mix(fanCol, wetWash, damp * (0.78 + 0.18 * step(0.5, uOpen)));
   }
 
-  float microG = (vnoise(q * 5.6) - 0.5) * (1.0 - band(0.04, 0.42, footprint));
-  return fanCol * (0.93 + 0.16 * microG);
+  // Root-shadow contact AO under desert scrub so shrubs sit naturally in the gravel
+  if (f.mtnMask < 0.2 && f.r > 34.0 && f.r < 322.0) {
+    fanCol *= shrubGroundContactAO(q, f);
+  }
+
+  float microG = (vnoise(q * 6.2) - 0.5) * (1.0 - band(0.03, 0.48, footprint));
+  return fanCol * (0.92 + 0.20 * microG);
 }
 
 // --- Sky & Warm Desert Atmosphere ---
@@ -528,19 +560,10 @@ float calcShadow(vec3 p, vec3 sun) {
 void main() {
   float phase = fract(uTime / 3.0);
 
-  // Camera contract:
-  // Hero: Elevated lower-right flank looking diagonally up-fan toward the fault-block mountain
-  // front & canyon apex with ~24% desert sky headroom, framing the pale active braided wash,
-  // avulsion nodes, crisp inset terrace risers, intermediate ochre lobe, dark varnished Q2
-  // desert pavement, distant desert playa margin to the left, and clumped desert scrub!
   vec3 EYE     = vec3(114.0,  62.0, -68.0);
   vec3 LOOK    = vec3(-18.0,  32.0, 148.0);
-  // Close: Intimate look right at Avulsion Node #1/#2 & the inset terrace riser separating
-  // dark varnished cobble pavement from fresh pale braided active wash & glistening flow channel!
   vec3 CLOSE   = vec3( 40.0,  31.0,  40.0);
   vec3 CLOOK   = vec3(-16.0,  21.0, 132.0);
-  // Reverse: High mountain-front canyon overlook looking DOWN-FAN across the radial distributary
-  // hierarchy spreading out toward the bright alkali playa basin & distant desert ranges!
   vec3 REVERSE = vec3(-16.0,  94.0, 224.0);
   vec3 RLOOK   = vec3( 10.0,  10.0, -35.0);
 
@@ -568,7 +591,6 @@ void main() {
   float fovScale = wantClose ? 0.46 : 0.56;
   vec3 rd = normalize(fwd + fovScale * (uv.x * right + uv.y * up));
 
-  // Lighting modes
   vec3 sunHero = normalize(vec3(-0.82, 0.34, -0.46));
   vec3 sun = sunHero;
   vec3 sunCol = vec3(2.42, 1.74, 1.12);
@@ -658,14 +680,15 @@ void main() {
 
     vec3 albedo = fanMaterial(vec3(q.x, ground, q.y), N, fHit, footprint, phase);
 
-    float fade = 1.0 - band(0.05, 0.55, footprint);
+    // Rich cobble/gravel micro-normal perturbation scaling with downstream grain size!
+    float fade = 1.0 - band(0.04, 0.62, footprint);
     if (fade > 0.01) {
-      float gFreq = mix(2.8, 0.90, fHit.grainSize);
+      float gFreq = mix(3.4, 1.05, fHit.grainSize);
       vec2 b = q * gFreq;
-      vec3 bump = vec3(vnoise(b + vec2(0.18, 0.0)) - vnoise(b - vec2(0.18, 0.0)),
+      vec3 bump = vec3(fbm3(b + vec2(0.18, 0.0)) - fbm3(b - vec2(0.18, 0.0)),
                        0.0,
-                       vnoise(b + vec2(0.0, 0.18)) - vnoise(b - vec2(0.0, 0.18)));
-      N = normalize(N + fade * mix(0.16, 0.36, fHit.grainSize) * bump);
+                       fbm3(b + vec2(0.0, 0.18)) - fbm3(b - vec2(0.0, 0.18)));
+      N = normalize(N + fade * mix(0.24, 0.52, fHit.grainSize) * bump);
     }
 
     float vis = calcShadow(p + N * 0.25, sun);
@@ -674,9 +697,10 @@ void main() {
     vec3 illum = skyAmb * (0.45 + 0.55 * N.y) + bounce + sunCol * nd * vis;
     color = albedo * illum;
 
-    float varnishGloss = band(0.62, 0.92, fHit.age) * (1.0 - fHit.mtnMask) * 0.16;
+    // Subtle specular sheen on dark manganese-varnished desert pavement pebbles
+    float varnishGloss = band(0.60, 0.90, fHit.age) * (1.0 - fHit.mtnMask) * 0.20;
     vec3 hv = normalize(sun - rd);
-    color += sunCol * pow(max(dot(N, hv), 0.0), 36.0) * varnishGloss * vis;
+    color += sunCol * pow(max(dot(N, hv), 0.0), 38.0) * varnishGloss * vis;
 
     // Seamless 3.0s animated ephemeral sheet-flow / flash-runoff glint in active distributary thalweg
     float wet = fHit.flowMask * (1.0 - fHit.mtnMask);
