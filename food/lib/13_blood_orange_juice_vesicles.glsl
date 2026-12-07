@@ -4,6 +4,12 @@ precision highp int;
 
 uniform vec2 uResolution;
 uniform float uTime;
+
+// Keep the authored phase at the 1.2-second hero frame across a three-second loop.
+float loopAngle(float rate) {
+    return 6.28318530718 * fract((uTime - 1.2) / 3.0) + 1.2 * rate;
+}
+
 uniform float uOpen;
 uniform int uLightMode;
 uniform int uCamMode;
@@ -253,7 +259,7 @@ void evalCrossSectionFace(vec2 xy, out float reliefZ, inout CitrusAnatomy a) {
     a.sacId = vSac.z;
 
     // Subtle glistening surface-tension meniscus shimmer driven by uTime
-    float shimmer = sin(uTime * 1.6 + segXY.x * 32.0 + segXY.y * 20.0) * 0.0014 * a.vesicleMask;
+    float shimmer = sin(loopAngle(1.6) + segXY.x * 32.0 + segXY.y * 20.0) * 0.0014 * a.vesicleMask;
 
     // True 3D sculpted cut-face relief: plump rounded sacs (+0.025) with deep glistening crevices!
     float pithMicro = (fbm3(vec3(xy * 26.0, 0.8)) - 0.5) * 0.0045;
@@ -392,7 +398,7 @@ CitrusAnatomy evalWedgeLocal(vec3 q, bool needDetail) {
 vec3 toHalfLocal(vec3 p) {
     // Hero blood orange hemisphere resting cleanly on the slate without bottom clipping
     vec3 q = p - vec3(-0.26, 0.52, 0.06);
-    float sway = sin(uTime * 0.50) * 0.06;
+    float sway = sin(loopAngle(0.50)) * 0.06;
     q.xz = rot2(-0.34 + sway) * q.xz;
     // Tilt cut face upward ~28 deg so viewer sees both the glowing radial sacs & dimpled zest rim
     q.yz = rot2(-0.48) * q.yz;
@@ -785,7 +791,7 @@ float raymarch(vec3 ro, vec3 rd, out SceneHit hit) {
 }
 
 void setupCamera(int camMode, out vec3 ro, out vec3 ta, out float focal) {
-    float drift = sin(uTime * 0.52) * 0.08;
+    float drift = sin(loopAngle(0.52)) * 0.08;
     if (camMode == 1) {
         // ~2.5x macro close-up across 3 radial carpels, papery septa & chevron-packed spindle vesicles
         ro = vec3(-0.12 + drift * 0.35, 0.90, 1.00);

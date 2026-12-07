@@ -4,6 +4,12 @@ precision highp int;
 
 uniform vec2 uResolution;
 uniform float uTime;
+
+// Keep the authored phase at the 1.2-second hero frame across a three-second loop.
+float loopAngle(float rate) {
+    return 6.28318530718 * fract((uTime - 1.2) / 3.0) + 1.2 * rate;
+}
+
 uniform float uOpen;
 uniform int uLightMode;
 uniform int uCamMode;
@@ -258,7 +264,7 @@ CurdEval mapRomanescoHead(vec3 p, bool needAttr) {
     hp.x -= 0.024 * hp.y * hp.y;
     hp.z += 0.015 * hp.y * hp.y;
 
-    float sway = sin(uTime * 0.65) * 0.16;
+    float sway = sin(loopAngle(0.65)) * 0.16;
     hp.xz = rot2(sway) * hp.xz;
 
     const float H0 = 0.92;
@@ -367,7 +373,7 @@ float mapSingleLeaf(vec3 p, float ang, float sizeScale, float curlAmt, float bre
     q.xz = rot2(ang) * q.xz;
 
     // Gentle living breeze flex at the outer curled tip
-    float tipFlex = smoothstep(0.35, 0.92, q.x) * sin(uTime * 1.5 + breezePhase) * 0.016;
+    float tipFlex = smoothstep(0.35, 0.92, q.x) * sin(loopAngle(1.5) + breezePhase) * 0.016;
     q.y += tipFlex;
 
     float len = 0.56 * sizeScale;
@@ -407,7 +413,7 @@ float mapSingleLeaf(vec3 p, float ang, float sizeScale, float curlAmt, float bre
 
 float mapBasalLeaves(vec3 p, out float leafMidrib) {
     vec3 lp = p;
-    float sway = sin(uTime * 0.65) * 0.16;
+    float sway = sin(loopAngle(0.65)) * 0.16;
     lp.xz = rot2(sway) * lp.xz;
     leafMidrib = 0.0;
 
@@ -444,7 +450,7 @@ float mapBasalLeaves(vec3 p, out float leafMidrib) {
 
 float mapStemBase(vec3 p) {
     vec3 sp = p;
-    float sway = sin(uTime * 0.65) * 0.16;
+    float sway = sin(loopAngle(0.65)) * 0.16;
     sp.xz = rot2(sway) * sp.xz;
     vec3 q = sp - vec3(0.0, 0.075, 0.0);
     float r = length(q.xz) - (0.19 + 0.08 * q.y);
@@ -482,7 +488,7 @@ SceneHit mapSceneFull(vec3 p, bool needAttr) {
     float openAmt = clamp(uOpen, 0.0, 1.0);
     if (openAmt > 0.01) {
         vec3 cp = p;
-        cp.xz = rot2(sin(uTime * 0.65) * 0.16) * cp.xz;
+        cp.xz = rot2(sin(loopAngle(0.65)) * 0.16) * cp.xz;
         // Front-right sector centered around +z / +x facing the camera!
         float aStart = 0.15;
         float aSpan  = openAmt * 1.48;
@@ -531,7 +537,7 @@ float mapHeroOnly(vec3 p) {
     float openAmt = clamp(uOpen, 0.0, 1.0);
     if (openAmt > 0.01) {
         vec3 cp = p;
-        cp.xz = rot2(sin(uTime * 0.65) * 0.16) * cp.xz;
+        cp.xz = rot2(sin(loopAngle(0.65)) * 0.16) * cp.xz;
         float aStart = 0.15;
         float aSpan  = openAmt * 1.48;
         float c1 = dot(cp.xz, vec2(cos(aStart), -sin(aStart)));
@@ -736,7 +742,7 @@ SurfaceMat evalMaterial(vec3 p, vec3 N, SceneHit hit) {
     }
 
     vec3 lp = p;
-    lp.xz = rot2(sin(uTime * 0.65) * 0.16) * lp.xz;
+    lp.xz = rot2(sin(loopAngle(0.65)) * 0.16) * lp.xz;
 
     if (hit.matId == MAT_LEAF) {
         // Rich dark blue-emerald Brassica basal leaves with prominent pale celadon midrib & branching veins
@@ -802,7 +808,7 @@ SurfaceMat evalMaterial(vec3 p, vec3 N, SceneHit hit) {
     col = mix(col, brightLime * 1.10, hit.tierFactor * 0.28);
     col *= 0.93 + 0.14 * medVar;
 
-    float dewField = vnoise(lp * 52.0 + vec3(0.0, sin(uTime * 0.4) * 0.08, 0.0));
+    float dewField = vnoise(lp * 52.0 + vec3(0.0, sin(loopAngle(0.4)) * 0.08, 0.0));
     float dew = smoothstep(0.78, 0.90, dewField) * smoothstep(0.35, 0.85, tip);
 
     m.albedo = col;
@@ -866,7 +872,7 @@ float raymarch(vec3 ro, vec3 rd, out SceneHit hit) {
 }
 
 void setupCamera(int camMode, out vec3 ro, out vec3 ta, out float focal) {
-    float drift = sin(uTime * 0.48) * 0.085;
+    float drift = sin(loopAngle(0.48)) * 0.085;
     if (camMode == 1) {
         // ~2.5x macro close-up clearly outside the crown, showcasing nested 3-tier golden spirals
         ro = vec3(0.28 + drift * 0.35, 0.94, 1.24);

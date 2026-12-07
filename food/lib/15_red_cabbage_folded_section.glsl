@@ -4,6 +4,12 @@ precision highp int;
 
 uniform vec2 uResolution;
 uniform float uTime;
+
+// Keep the authored phase at the 1.2-second hero frame across a three-second loop.
+float loopAngle(float rate) {
+    return 6.28318530718 * fract((uTime - 1.2) / 3.0) + 1.2 * rate;
+}
+
 uniform float uOpen;
 uniform int uLightMode;
 uniform int uCamMode;
@@ -207,7 +213,7 @@ void evalFoldedCrossSection(vec2 xy, out float reliefZ, inout CabbageAnatomy a) 
     a.magentaBand = clamp((bladeBody - a.pithBand * 0.65) * 1.35 * (1.0 - a.coreMask), 0.0, 1.0);
 
     // Subtle crisp animated sap-sheen wave across sliced face
-    float sapWave = sin(uTime * 1.45 + leafPhase * 0.65 - xy.y * 8.0) * 0.0010 * (1.0 - crevice);
+    float sapWave = sin(loopAngle(1.45) + leafPhase * 0.65 - xy.y * 8.0) * 0.0010 * (1.0 - crevice);
 
     // TRUE 3D SCULPTED CUT-FACE ELEVATION:
     // Deep carved dark inter-leaf crevices (-0.032) + crisp slightly convex sliced leaf blades (+0.006)
@@ -282,7 +288,7 @@ vec3 toCabbageLocal(vec3 p) {
     // Bold 3/4 sculptural oblique angle displaying BOTH the labyrinthine folded cut face
     // AND a lush crescent of the cupped, veined, waxy blue-bloom outer purple cabbage leaves!
     vec3 q = p - vec3(-0.08, 0.57, 0.04);
-    float sway = sin(uTime * 0.52) * 0.075;
+    float sway = sin(loopAngle(0.52)) * 0.075;
     q.xz = rot2(0.32 + sway) * q.xz;
     q.yz = rot2(-0.40) * q.yz;
     q.xy = rot2(0.04) * q.xy;
@@ -645,7 +651,7 @@ float raymarch(vec3 ro, vec3 rd, out SceneHit hit) {
 }
 
 void setupCamera(int camMode, out vec3 ro, out vec3 ta, out float focal) {
-    float drift = sin(uTime * 0.50) * 0.085;
+    float drift = sin(loopAngle(0.50)) * 0.085;
     if (camMode == 1) {
         // ~2.5x macro close-up into the swirling concentric S-folded magenta/ivory labyrinth & fibrous core
         ro = vec3(-0.30 + drift * 0.35, 0.88, 0.96);

@@ -4,6 +4,12 @@ precision highp int;
 
 uniform vec2 uResolution;
 uniform float uTime;
+
+// Keep the authored phase at the 1.2-second hero frame across a three-second loop.
+float loopAngle(float rate) {
+    return 6.28318530718 * fract((uTime - 1.2) / 3.0) + 1.2 * rate;
+}
+
 uniform float uOpen;
 uniform int uLightMode;
 uniform int uCamMode;
@@ -368,10 +374,10 @@ MorelEval evalMorelLocal(vec3 p, bool isHalved, float openCut, bool needDetail) 
 vec3 toMorelALocal(vec3 p) {
     // Tall proud upright hero morel slightly left-of-center with subtle organic breeze sway
     vec3 q = p - vec3(-0.22, 0.0, 0.08);
-    float sway = sin(uTime * 0.72) * 0.032;
+    float sway = sin(loopAngle(0.72)) * 0.032;
     // Gentle living breeze sway bending mostly in the upper cap
     q.x -= sway * q.y * q.y;
-    q.xz = rot2(-0.24 + sin(uTime * 0.45) * 0.08) * q.xz;
+    q.xz = rot2(-0.24 + sin(loopAngle(0.45)) * 0.08) * q.xz;
     // Slight natural growth lean
     q.xy = rot2(0.055) * q.xy;
     return q;
@@ -767,7 +773,7 @@ float raymarch(vec3 ro, vec3 rd, out SceneHit hit) {
 }
 
 void setupCamera(int camMode, out vec3 ro, out vec3 ta, out float focal) {
-    float drift = sin(uTime * 0.50) * 0.08;
+    float drift = sin(loopAngle(0.50)) * 0.08;
     if (camMode == 1) {
         // ~2.5x macro close-up into the deep anastomosing pit labyrinth & fluted cap collar
         ro = vec3(-0.02 + drift * 0.35, 0.72, 0.92);

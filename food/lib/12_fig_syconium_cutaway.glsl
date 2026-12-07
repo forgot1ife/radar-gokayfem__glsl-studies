@@ -4,6 +4,12 @@ precision highp int;
 
 uniform vec2 uResolution;
 uniform float uTime;
+
+// Keep the authored phase at the 1.2-second hero frame across a three-second loop.
+float loopAngle(float rate) {
+    return 6.28318530718 * fract((uTime - 1.2) / 3.0) + 1.2 * rate;
+}
+
 uniform float uOpen;
 uniform int uLightMode;
 uniform int uCamMode;
@@ -237,7 +243,7 @@ void evalSyconiumRelief(vec3 q, out float reliefZ, out float cavityMask, out flo
     seedMask = smoothstep(0.22, 0.08, vSeed.x) * hasSeed * seedZone;
 
     // Gentle living nectar meniscus shimmer inside the syconium cavity
-    float nectarWave = sin(uTime * 1.45 + rad * 26.0 - q.y * 14.0) * 0.0020 * (lumenMask + 0.40 * cavityMask);
+    float nectarWave = sin(loopAngle(1.45) + rad * 26.0 - q.y * 14.0) * 0.0020 * (lumenMask + 0.40 * cavityMask);
 
     // Sculpted 3D cut-face elevation (spongy fibrous pith + deep central lumen + plump radial drupelets)
     float pithSpongy = (fbm3(vec3(q.xy * 26.0, 0.5)) - 0.5) * 0.0055
@@ -329,7 +335,7 @@ FigAnatomy evalFigLocal(vec3 q, bool needDetail) {
 vec3 toFigALocal(vec3 p) {
     // Front hero half resting cleanly above bench (no bottom clipping!)
     vec3 q = p - vec3(-0.20, 0.42, 0.16);
-    float sway = sin(uTime * 0.52) * 0.055;
+    float sway = sin(loopAngle(0.52)) * 0.055;
     q.xz = rot2(-0.26 + sway) * q.xz;
     // Tilt cut face upward ~30 deg so viewer sees deep into the ruby syconium
     q.yz = rot2(-0.52) * q.yz;
@@ -753,7 +759,7 @@ float raymarch(vec3 ro, vec3 rd, out SceneHit hit) {
 }
 
 void setupCamera(int camMode, out vec3 ro, out vec3 ta, out float focal) {
-    float drift = sin(uTime * 0.52) * 0.075;
+    float drift = sin(loopAngle(0.52)) * 0.075;
     if (camMode == 1) {
         // ~2.5x macro close-up directly into the crimson radial drupelets, seeds & nectar lumen
         ro = vec3(-0.08 + drift * 0.35, 0.72, 0.98);
