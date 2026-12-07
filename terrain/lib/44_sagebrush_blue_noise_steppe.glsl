@@ -336,13 +336,14 @@ vec3 steppeMaterial(vec3 p, vec3 N, float px, out int landType) {
   float fine = fbm4(q * 1.35);
   float detailFade = 1.0 - band(0.018, 0.14, px);
 
-  // 1. Pale alkali-silted playa crust with crisp Voronoi desiccated mud-crack polygons
+  // 1. Pale alkali-silted playa crust: crisp mud-crack polygons in low silt pans, feathering to wind-rippled silt
   vec3 alkaliLight = vec3(0.55, 0.50, 0.41);
-  vec3 alkaliCrack = vec3(0.28, 0.23, 0.165);
-  float mudEdge = (detailFade > 0.02) ? voronoi2(q * 2.6 + 0.18 * fbm3(q * 1.8)).y : 0.35;
-  float crackLine = (1.0 - band(0.02, 0.085, mudEdge)) * detailFade;
+  vec3 alkaliCrack = vec3(0.30, 0.25, 0.185);
+  float panMask = (1.0 - band(1.2, 4.6, d)) * band(0.28, 0.68, fbm3(q * 0.14 + vec2(3.2, -4.1)));
+  float mudEdge = (detailFade > 0.02 && panMask > 0.02) ? voronoi2(q * 2.8 + 0.22 * fbm3(q * 1.9)).y : 0.35;
+  float crackLine = (1.0 - band(0.018, 0.075, mudEdge)) * detailFade * panMask;
   float sandRipple = 0.5 + 0.5 * sin(q.x * 3.8 + q.y * 1.6 + 2.5 * fbm3(q * 0.42));
-  vec3 playa = mix(alkaliLight * (0.90 + 0.14 * fine + 0.06 * sandRipple), alkaliCrack, crackLine * 0.65);
+  vec3 playa = mix(alkaliLight * (0.90 + 0.14 * fine + 0.06 * sandRipple), alkaliCrack, crackLine * 0.52);
 
   // 2. Alluvial sandy loam with crisp cellular desert gravel clasts (zero blurry leopard spots!)
   vec3 sandyLoam = mix(vec3(0.29, 0.22, 0.142), vec3(0.42, 0.34, 0.225), fine);
@@ -374,10 +375,10 @@ vec3 steppeMaterial(vec3 p, vec3 N, float px, out int landType) {
   float stratN2 = vnoise(vec2(yS * 3.85 + 7.2, 4.9));
   float caprock = band(10.5, 14.2, p.y);
   vec3 buffSand  = vec3(0.45, 0.35, 0.235);
-  vec3 paleAsh   = vec3(0.54, 0.49, 0.41);
+  vec3 paleAsh   = vec3(0.51, 0.46, 0.38);
   vec3 ironClay  = vec3(0.33, 0.175, 0.112);
   vec3 darkRim   = vec3(0.24, 0.175, 0.125);
-  vec3 bluffCol = mix(buffSand, paleAsh, band(0.35, 0.72, stratN1));
+  vec3 bluffCol = mix(buffSand, paleAsh, band(0.38, 0.76, stratN1) * 0.82);
   bluffCol = mix(bluffCol, ironClay, band(0.58, 0.84, stratN2) * 0.68);
   bluffCol = mix(bluffCol, darkRim, caprock * 0.55);
   float washDust = band(0.68, 0.92, N.y) * (1.0 - caprock * 0.7);
@@ -457,13 +458,15 @@ bool hitFoliageLobe(vec3 o, vec3 v, vec3 center, vec3 radii, vec3 baseCol, float
     pos = o + v * at;
     float r2 = dot(rad, rad);
     float az = atan(rad.z, rad.x);
-    float scallop = 0.5 + 0.5 * cos(az * 5.0 + seed * 9.3 + 2.4 * rad.y);
+    // Ragged multi-harmonic Artemisia shrub silhouette (breaks rounded cloud-ball outline!)
+    float scallop = 0.5 + 0.5 * cos(az * 5.0 + seed * 9.3 + 2.4 * rad.y) *
+                    (0.70 + 0.30 * sin(az * 9.0 - seed * 5.1));
     // True 3D isotropic multi-octave leaf-cluster noise (eliminates diagonal planar streaking!)
-    vec3 p3 = pos * 7.8 + vec3(seed * 17.3, seed * 11.7, -seed * 13.1);
-    float clump = 0.54 * vnoise3(p3) + 0.32 * vnoise3(p3 * 2.35 + vec3(4.1, -7.2, 3.3)) +
-                  (fineMode ? 0.14 * vnoise3(p3 * 5.2 + vec3(-3.7, 5.1, -6.2)) : 0.07);
-    float fill = 1.0 - r2 - 0.34 * (1.0 - scallop) * length(rad.xz);
-    if (fill > 0.24 + (clump - 0.48) * 1.42) {
+    vec3 p3 = pos * 8.6 + vec3(seed * 17.3, seed * 11.7, -seed * 13.1);
+    float clump = 0.48 * vnoise3(p3) + 0.34 * vnoise3(p3 * 2.45 + vec3(4.1, -7.2, 3.3)) +
+                  (fineMode ? 0.18 * vnoise3(p3 * 5.6 + vec3(-3.7, 5.1, -6.2)) : 0.09);
+    float fill = 1.0 - r2 - 0.40 * (1.0 - scallop) * length(rad.xz);
+    if (fill > 0.28 + (clump - 0.47) * 1.48) {
       found = true;
       leafVal = clump;
       break;
@@ -674,19 +677,25 @@ void traceBunchgrass(vec3 o, vec3 v, vec3 sun, vec3 sunCol, vec3 skyAmb,
   color = bestCol;
 }
 
-float shrubContactAO(vec2 q) {
+// Root contact AO + ecological water-competition gravel halo / nabkha mound tint under spaced sagebrush
+vec2 shrubGroundEcology(vec2 q) {
   vec2 baseCell = floor(q / SHRUB_CELL);
   float ao = 1.0;
+  float halo = 0.0;
   for (int dy = -1; dy <= 1; dy++) {
     for (int dx = -1; dx <= 1; dx++) {
       vec2 cid = baseCell + vec2(float(dx), float(dy));
       vec2 posXZ; float rMin, suit;
       if (!isShrubAccepted(cid, posXZ, rMin, suit)) continue;
-      float rad = 0.95 * mix(0.65, 1.15, hash(cid + vec2(2.3, 9.7)));
-      ao = min(ao, band(0.10, rad, length(q - posXZ)));
+      float rad = 0.92 * mix(0.65, 1.15, hash(cid + vec2(2.3, 9.7)));
+      float d = length(q - posXZ);
+      ao = min(ao, band(0.10, rad, d));
+      // Subtle bare wind-scoured / water-competition pale soil collar ringing each spaced shrub
+      float ring = band(rad * 0.65, rad * 1.05, d) * (1.0 - band(rad * 1.15, rMin * 0.86, d));
+      halo = max(halo, ring);
     }
   }
-  return mix(0.40, 1.0, ao);
+  return vec2(mix(0.38, 1.0, ao), halo);
 }
 
 vec3 debugRejectionOverlay(vec2 q, vec3 N, vec3 sun) {
@@ -843,8 +852,12 @@ void main() {
 
     float cloudShade = 0.88 + 0.12 * vnoise(q * 0.022 + vec2(0.45 * sin(loopRad), 0.35 * cos(loopRad)));
     float nd = max(dot(N, sun), 0.0);
-    float ao = shrubContactAO(q);
-    vec3 illum = skyAmb * (0.48 + 0.52 * N.y) * ao +
+    vec2 eco = shrubGroundEcology(q);
+    // Subtle pale bare-earth competition halo around each spaced shrub reinforces blue-noise spacing on the land
+    if (landType == 1) {
+      albedo = mix(albedo, vec3(0.41, 0.34, 0.24), eco.y * 0.24);
+    }
+    vec3 illum = skyAmb * (0.48 + 0.52 * N.y) * eco.x +
                  bounceCol * (0.50 - 0.50 * N.y) +
                  sunCol * nd * vis * cloudShade;
     color = albedo * illum;

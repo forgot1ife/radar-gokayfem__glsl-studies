@@ -260,7 +260,7 @@ vec2 mapWindthrow(vec3 p) {
   float ang = atan(loc.y, loc.x);
   float crag = 0.28 * sin(ang * 5.0 + 0.7) + 0.19 * cos(ang * 9.0 - 1.3) +
                0.26 * (fbm3(loc.xy * 1.65 + vec2(3.2, -1.8)) - 0.5);
-  vec3 eRad = vec3(1.34 + crag * 0.55, 1.44 + crag * 0.55, 0.40 + 0.16 * fbm3(loc.xy * 2.6));
+  vec3 eRad = vec3(1.52 + crag * 0.55, 1.48 + crag * 0.55, 0.44 + 0.16 * fbm3(loc.xy * 2.6));
   vec3 qEll = loc / eRad;
   float dPlate = (length(qEll) - 1.0) * min(eRad.x, min(eRad.y, eRad.z)) * 0.78 +
                  0.035 * (vnoise3(p * 6.5) - 0.5);
@@ -584,48 +584,40 @@ bool traceVeterans(vec3 o, vec3 v, float tMax, float loopRad, bool shadowOnly,
     vec3 topBole = vec3(baseXZ.x + lean.x * 0.72, gY + H * (forkFrac + 0.16), baseXZ.y + lean.y * 0.72);
     float rBase = 0.50 + 0.18 * s1;
 
-    // Fluted lower bole + tapered upper trunk leader
-    if (hitLimb(o, v, root, midBole, rBase * 1.38, rBase * 0.86, beechBark, true,
+    // Integrated organic lower bole with smooth flared base + tapered upper trunk
+    vec3 flaredFoot = vec3(baseXZ.x, gY - 0.55, baseXZ.y);
+    vec3 collarTop  = vec3(baseXZ.x + lean.x * 0.08, gY + 1.85, baseXZ.y + lean.y * 0.08);
+    if (hitLimb(o, v, flaredFoot, collarTop, rBase * 1.68, rBase * 1.06, beechBark, true,
                 tBest, nBest, cBest, matId, occl, 10, outTag))
       hit = true;
-    if (hitLimb(o, v, midBole, topBole, rBase * 0.86, rBase * 0.42, beechBark, false,
+    if (hitLimb(o, v, collarTop, midBole, rBase * 1.06, rBase * 0.80, beechBark, false,
+                tBest, nBest, cBest, matId, occl, 10, outTag))
+      hit = true;
+    if (hitLimb(o, v, midBole, topBole, rBase * 0.80, rBase * 0.36, beechBark, false,
                 tBest, nBest, cBest, matId, occl, 10, outTag))
       hit = true;
 
-    // 4 sculpted 3D root buttress spurs gripping the steep concave slope
-    if (!shadowOnly) {
-      for (int r = 0; r < 4; r++) {
-        float ra = s3 * TAU + float(r) * 1.57 + 0.35 * sin(float(r) * 2.9 + s1 * 6.0);
-        vec2 rDir = vec2(cos(ra), sin(ra));
-        vec2 rTipXZ = baseXZ + rDir * (1.25 + 0.55 * hash(vec2(float(i), float(r) + 2.0)));
-        vec3 rHead = vec3(baseXZ.x + rDir.x * rBase * 0.45, gY + 1.05 + 0.35 * s2, baseXZ.y + rDir.y * rBase * 0.45);
-        vec3 rFoot = vec3(rTipXZ.x, height(rTipXZ) - 0.15, rTipXZ.y);
-        if (hitLimb(o, v, rFoot, rHead, rBase * 0.18, rBase * 0.42, beechBark, true,
-                    tBest, nBest, cBest, matId, occl, 10, outTag))
-          hit = true;
-      }
-    }
-
-    // 5 staggered, asymmetric ascending & wide-spreading beech boughs (NO symmetrical Y-slingshots!)
+    // 5 staggered asymmetric boughs terminating organically INSIDE the layered canopy (zero protruding bare sticks!)
+    vec3 upperBark = beechBark * 0.78;
     for (int b = 0; b < 5; b++) {
       float bf = float(b);
-      float bh = forkFrac - 0.04 + bf * 0.048 + 0.02 * sin(bf * 3.1 + s2 * 7.0);
+      float bh = forkFrac - 0.02 + bf * 0.042 + 0.015 * sin(bf * 3.1 + s2 * 7.0);
       vec3 origin = mix(midBole, topBole, sat((bh - forkFrac * 0.55) / (forkFrac * 0.45 + 0.16)));
       float ba = s1 * TAU + bf * 1.28 + 0.35 * sin(bf * 2.7 + s3 * 5.0);
       vec2 bDir = vec2(cos(ba), sin(ba));
       vec2 bSide = vec2(-bDir.y, bDir.x);
-      float reach = cRad * (0.58 + 0.24 * hash(vec2(float(i) * 5.1, bf)));
-      float rise1 = H * (0.09 + 0.08 * hash(vec2(bf, float(i) + 9.0)));
-      float rise2 = H * (0.07 + 0.09 * hash(vec2(float(i), bf + 3.0)));
-      vec3 elbow = origin + vec3(bDir.x * reach * 0.52 + bSide.x * 0.45 * (s2 - 0.5), rise1,
-                                 bDir.y * reach * 0.52 + bSide.y * 0.45 * (s2 - 0.5));
-      vec3 tip   = elbow  + vec3(bDir.x * reach * 0.55 - bSide.x * 0.35 * (s3 - 0.5), rise2,
-                                 bDir.y * reach * 0.55 - bSide.y * 0.35 * (s3 - 0.5));
-      float rB = rBase * (0.34 - 0.03 * bf);
-      if (hitLimb(o, v, origin, elbow, rB, rB * 0.56, beechBark, false,
+      float reach = cRad * (0.42 + 0.16 * hash(vec2(float(i) * 5.1, bf)));
+      float rise1 = H * (0.08 + 0.05 * hash(vec2(bf, float(i) + 9.0)));
+      float rise2 = H * (0.06 + 0.05 * hash(vec2(float(i), bf + 3.0)));
+      vec3 elbow = origin + vec3(bDir.x * reach * 0.55 + bSide.x * 0.35 * (s2 - 0.5), rise1,
+                                 bDir.y * reach * 0.55 + bSide.y * 0.35 * (s2 - 0.5));
+      vec3 tip   = elbow  + vec3(bDir.x * reach * 0.45 - bSide.x * 0.25 * (s3 - 0.5), rise2,
+                                 bDir.y * reach * 0.45 - bSide.y * 0.25 * (s3 - 0.5));
+      float rB = rBase * (0.30 - 0.025 * bf);
+      if (hitLimb(o, v, origin, elbow, rB, rB * 0.52, upperBark, false,
                   tBest, nBest, cBest, matId, occl, 10, outTag))
         hit = true;
-      if (hitLimb(o, v, elbow, tip, rB * 0.54, rB * 0.18, beechBark, false,
+      if (hitLimb(o, v, elbow, tip, rB * 0.50, rB * 0.14, upperBark, false,
                   tBest, nBest, cBest, matId, occl, 10, outTag))
         hit = true;
     }
@@ -716,7 +708,8 @@ bool saplingAtCell(vec2 id, out vec2 posXZ, out float openVal, out float ageClas
   float hLog = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
   vec2 closestLog = la2 + ba * hLog;
   if (length(posXZ - closestLog) < 1.65) return false;
-  if (posXZ.y < closestLog.y + 0.25 && length(posXZ - closestLog) < 3.85) return false;
+  // Keep foreground corridor in front of the mossy nurse log 100% unobstructed in hero & macro views
+  if (posXZ.y < closestLog.y + 0.45 && posXZ.x > -2.5 && posXZ.x < 7.8 && posXZ.y > -5.5) return false;
 
   for (int i = 0; i < NUM_VETS; i++) {
     vec4 vet = getVeteran(i);
@@ -805,16 +798,16 @@ bool traceSaplings(vec3 o, vec3 v, float tMax, float loopRad, bool shadowOnly,
                    inout float occl, inout int outTag, inout float outAge) {
   bool hit = false;
 
-  // 1. Organically spaced & varied Nurse-Log Crest Seedlings (broken rhythm, natural heights!)
+  // 1. Organically spaced & sunlit Nurse-Log Crest Seedlings sprouting right along the mossy log spine!
   vec3 la = logStart(), lb = logEnd();
   vec3 logAxis = normalize(lb - la);
   vec3 logSide = normalize(cross(vec3(0.0, 1.0, 0.0), logAxis));
   for (int n = 0; n < 5; n++) {
-    float u = (n == 0) ? 0.19 : (n == 1 ? 0.31 : (n == 2 ? 0.49 : (n == 3 ? 0.68 : 0.84)));
-    float age = (n == 0) ? 0.28 : (n == 1 ? 0.14 : (n == 2 ? 0.36 : (n == 3 ? 0.20 : 0.12)));
+    float u = (n == 0) ? 0.18 : (n == 1 ? 0.33 : (n == 2 ? 0.50 : (n == 3 ? 0.69 : 0.85)));
+    float age = (n == 0) ? 0.34 : (n == 1 ? 0.18 : (n == 2 ? 0.40 : (n == 3 ? 0.26 : 0.16)));
     float rLog = mix(0.46, 0.26, u);
-    float sideShift = 0.09 * sin(float(n) * 2.9 + 0.8);
-    vec3 pos = mix(la, lb, u) + logSide * (0.14 * sin(u * PI) + sideShift) + vec3(0.0, rLog - 0.03, 0.0);
+    float sideShift = 0.06 * sin(float(n) * 2.9 + 0.8);
+    vec3 pos = mix(la, lb, u) + logSide * (0.14 * sin(u * PI) + sideShift) + vec3(0.0, rLog - 0.02, 0.0);
     if (intersectSapling(o, v, pos, age, 0.23 * float(n) + 0.37, loopRad, shadowOnly,
                          tBest, nBest, cBest, matId, occl, outTag, outAge))
       hit = true;

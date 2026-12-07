@@ -438,20 +438,20 @@ bool intersectBoulder(vec3 o, vec3 v, vec2 posXZ, vec3 rad, float yaw, float see
         granite = mix(granite, vec3(0.28, 0.20, 0.14), band(0.60, 0.86, vnoise3(wp * 3.2 + seed * 3.0)) * 0.34);
         granite *= 0.80 + 0.38 * feldspar;
 
-        // Crisp cellular Rhizocarpon geographicum alpine map lichen with dark prothallus rims!
-        vec2 luv = wp.xz * 7.8 + vec2(wp.y * 5.2, -wp.y * 4.4) + seed * 13.0;
+        // Fine crusty Rhizocarpon geographicum alpine map lichen mosaic (domain-warped, zero oval dots!)
+        vec2 lWarp = 0.22 * vec2(vnoise3(wp * 11.0) - 0.5, vnoise3(wp * 11.0 + vec3(4.2, -3.1, 2.7)) - 0.5);
+        vec2 luv = (wp.xz + vec2(wp.y * 0.65, -wp.y * 0.55) + lWarp) * 22.0 + seed * 13.0;
         vec3 lv = voronoi2(luv);
-        float patchEnv = band(0.30, 0.68, baseN.y) *
-                         band(0.46, 0.70, vnoise3(wp * 2.8 + vec3(seed * 11.0)));
-        float thallus = (1.0 - band(0.34, 0.44, lv.x)) * step(0.34, lv.z) * patchEnv;
-        float prothallus = (1.0 - band(0.02, 0.08, lv.y)) * thallus;
-        vec3 mapLichen = mix(vec3(0.25, 0.32, 0.060), vec3(0.42, 0.47, 0.085), feldspar);
-        mapLichen = mix(mapLichen, vec3(0.045, 0.045, 0.040), prothallus * 0.82);
+        float colony = band(0.28, 0.72, baseN.y) *
+                       band(0.48, 0.72, vnoise3(wp * 3.4 + vec3(seed * 11.0)) + 0.22 * (vnoise3(wp * 8.5) - 0.5));
+        float areole = (1.0 - band(0.32, 0.44, lv.x)) * step(0.24, lv.z);
+        float prothallus = (1.0 - band(0.02, 0.12, lv.y));
+        vec3 mapLichen = mix(vec3(0.22, 0.29, 0.055), vec3(0.38, 0.43, 0.082), feldspar);
+        mapLichen = mix(mapLichen, vec3(0.045, 0.045, 0.042), prothallus * 0.78);
 
-        // Dark umber crustose lichen colonies on upper edges
-        float dLich = band(0.62, 0.78, vnoise3(wp * 5.2 - vec3(seed * 5.0))) * band(0.2, 0.65, baseN.y);
-        cBest = mix(granite, vec3(0.068, 0.062, 0.055), dLich * 0.55);
-        cBest = mix(cBest, mapLichen, thallus * 0.88);
+        float dLich = band(0.60, 0.78, vnoise3(wp * 5.8 - vec3(seed * 5.0))) * band(0.2, 0.65, baseN.y);
+        cBest = mix(granite, vec3(0.068, 0.062, 0.055), dLich * 0.52);
+        cBest = mix(cBest, mapLichen, colony * (0.28 + 0.72 * areole) * 0.82);
       }
       objType = 1;
       return true;
@@ -729,27 +729,35 @@ vec3 fellfieldMaterial(vec3 p, vec3 N, float px, out int surfClass, out float cl
     gravel *= 0.93 + 0.14 * scourLine * detailFade;
   }
 
-  // Sheltered crevice alpine sedge-moss patina
+  // Sheltered boulder-crevice humus & alpine moss trap (visually anchors cushions in wind-sheltered pockets!)
   float sh = leeShelter(q);
-  float turfMask = band(0.48, 0.82, sh) * (1.0 - band(0.44, 0.60, sp)) * band(0.40, 0.72, fbm3(q * 0.48));
-  vec3 alpineTurf = mix(vec3(0.095, 0.125, 0.045), vec3(0.18, 0.175, 0.072), fine);
-  gravel = mix(gravel, alpineTurf, turfMask * 0.46);
+  float creviceSoil = band(0.56, 0.86, sh) * (1.0 - band(0.44, 0.60, sp));
+  float turfMask = creviceSoil * band(0.32, 0.68, fbm3(q * 0.52));
+  vec3 dampCrevice = vec3(0.085, 0.080, 0.068);
+  vec3 alpineTurf = mix(vec3(0.082, 0.115, 0.042), vec3(0.165, 0.165, 0.068), fine);
+  gravel = mix(gravel, dampCrevice, creviceSoil * 0.36);
+  gravel = mix(gravel, alpineTurf, turfMask * 0.54);
 
   // 2. Dark wet snowbed meltwater gravel rim bordering persistent snowbanks
   float meltRim = band(0.44, 0.57, sp) * (1.0 - band(0.56, 0.66, sp)) * (1.0 - band(100.0, 180.0, q.y));
   gravel *= mix(1.0, 0.48, meltRim);
 
-  // 3. Distant jagged dark metamorphic alpine massif with crisp snow couloirs
+  // 3. Distant jagged dark metamorphic alpine massif with natural slope/couloir snow (no horizontal stripe!)
   float mtnMask = band(155.0, 240.0, q.y);
-  vec3 cliffRock = mix(vec3(0.068, 0.085, 0.125), vec3(0.19, 0.21, 0.255), ridge(q * 0.032 + vec2(0.0, p.y * 0.03)));
-  gravel = mix(gravel, cliffRock, mtnMask * 0.92);
+  float rockRib = ridge(q * 0.026 + vec2(0.0, p.y * 0.024));
+  vec3 cliffRock = mix(vec3(0.062, 0.082, 0.128), vec3(0.21, 0.23, 0.275), rockRib);
+  gravel = mix(gravel, cliffRock, mtnMask * 0.94);
 
-  // 4. Persistent lee snowbanks + crisp snow ledges & broad glacial cirque apron (low-freq noise, zero speckle!)
+  // 4. Persistent lee snowbanks + natural slope/couloir snowfields on distant peaks (warped organic snowline!)
   float snowMask = band(0.015, 0.10, sd);
-  float macroSnowN = fbm3(q * 0.016 + vec2(1.4, -2.1));
-  float peakSnow = mtnMask * band(0.76, 0.93, N.y) * band(0.28, 0.64, macroSnowN);
-  float cirqueSnow = band(158.0, 225.0, q.y) * (1.0 - band(20.0, 46.0, p.y)) * band(0.32, 0.62, macroSnowN);
-  snowMask = sat(max(snowMask, max(peakSnow * 0.95, cirqueSnow * 0.88)));
+  float macroSnowN = fbm3(q * 0.014 + vec2(1.4, -2.1));
+  // Steep exposed granite faces shed snow; concave couloirs & gentler cirque shelves retain crisp white snow
+  float warpedElev = p.y + 34.0 * (macroSnowN - 0.5) - 18.0 * rockRib;
+  float slopeSnow = band(0.68, 0.89, N.y + 0.16 * (macroSnowN - 0.45));
+  float couloirSnow = (1.0 - band(0.32, 0.68, rockRib)) * band(0.54, 0.80, N.y);
+  float valleyGlacier = band(158.0, 225.0, q.y) * (1.0 - band(6.0, 44.0, warpedElev)) * band(0.66, 0.88, N.y);
+  float peakSnow = mtnMask * max(max(slopeSnow, couloirSnow * 0.92), valleyGlacier);
+  snowMask = sat(max(snowMask, peakSnow * 0.96));
 
   vec3 snowCol = mix(vec3(0.68, 0.77, 0.89), vec3(0.85, 0.87, 0.90), 0.55 + 0.45 * fine);
   vec3 col = mix(gravel, snowCol, snowMask);
