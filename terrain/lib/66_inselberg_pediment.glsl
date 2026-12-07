@@ -203,15 +203,17 @@ float pedimentHeight(vec2 p) {
   vec2 d = p - DOME_CTR;
   float r = length(d);
 
-  // Concave-upward pediment slope (~3.4 deg near piedmont angle, flattening to ~1.1 deg downslope)
-  float conc = 11.5 * exp(-r * 0.0072) + 0.012 * max(0.0, 190.0 - r);
+  // Concave-upward pediment slope (~3.4 deg near piedmont angle, flattening smoothly into the broad basin)
+  float conc = 11.5 * exp(-r * 0.0072) + 0.012 * max(0.0, 190.0 - r) + 0.006 * max(0.0, r - 210.0);
   float gentleUndul = 0.75 * fbm3(p * 0.013 + vec2(2.1, -3.4));
 
+  // Subtle shallow braided sheetwash rills (~11 cm deep) & low gravel bar swells
   vec2 sw = sheetwashField(p);
   float bedM = pedimentBedrockMask(p);
-  float rillCut = -0.15 * sw.x * (1.0 - bedM) * smoothstep(52.0, 86.0, r);
-  float barLift =  0.14 * (1.0 - sw.x) * sw.y * (1.0 - bedM) * smoothstep(56.0, 92.0, r);
-  float rockLip =  0.20 * smoothstep(0.42, 0.86, bedM);
+  float rillCut = -0.11 * sw.x * (1.0 - bedM) * smoothstep(52.0, 86.0, r);
+  float barLift =  0.12 * (1.0 - sw.x) * sw.y * (1.0 - bedM) * smoothstep(56.0, 92.0, r);
+  // Smooth beveled granite whaleback bedrock slab emergence (gentle natural slope, no pinched ridge!)
+  float rockLip =  0.13 * smoothstep(0.30, 0.88, bedM);
 
   // Distant desert inselbergs & arid mountain silhouettes along the far horizon (> 280 m)
   float farMask = smoothstep(260.0, 480.0, r);
@@ -260,26 +262,32 @@ vec2 sdBornhardt(vec3 p) {
   float crag  = 1.15 * (ridge3(q * 0.13 - vec3(3.1, 1.7, 2.4)) - 0.45);
   dCore += flute + crag;
 
-  // CRISP STEPPED CONCENTRIC EXFOLIATION SLABS (curved unloading sheets with real overhang steps):
-  // Instead of carving dark trenches, each curved granite plate steps OUTWARD above its arched spall lip,
-  // creating crisp natural overhanging ledges that cast real geometric shadows!
-  float arch1 = q.y + 0.0078 * sq(q.x + 16.0) - 31.0 + 5.2 * (fbm3(q.xz * 0.022) - 0.5);
-  float arch2 = q.y + 0.0068 * sq(q.x - 14.0) - 18.0 + 4.4 * (fbm3(q.xz * 0.026 + 6.2) - 0.5);
-  float arch3 = q.y + 0.0090 * sq(q.x -  2.0) - 46.0 + 3.6 * (fbm3(q.xz * 0.032 - 4.1) - 0.5);
+  // OVERLAPPING DISCONTINUOUS CONCENTRIC EXFOLIATION SLABS (Spitzkoppe-style peeling granite shells):
+  // Three independent asymmetric curved granite sheets with organic jagged spall margins and real overhang steps
+  // — NO uniform dark painted belts wrapping across the whole dome!
+  float warpA = 7.5 * (fbm3(q.xz * 0.024 + vec2(1.1, -2.3)) - 0.5) + 2.4 * (ridge3(q * 0.08) - 0.5);
+  float warpB = 6.8 * (fbm3(q.xz * 0.028 - vec2(4.2,  3.1)) - 0.5) + 2.0 * (ridge3(q * 0.09 + 3.1) - 0.5);
+  float warpC = 5.4 * (fbm3(q.xz * 0.032 + vec2(3.4,  5.2)) - 0.5);
 
-  // Sharp ~1.2m vertical transition creates real overhanging granite exfoliation ledges
-  float az1 = smoothstep(0.24, 0.54, fbm3(q.xz * 0.017 + vec2(2.3, -1.1)));
-  float az2 = smoothstep(0.22, 0.52, fbm3(q.xz * 0.021 + vec2(-3.4, 2.7)));
-  float slab1 = smoothstep(-0.6, 1.1, arch1) * (1.0 - smoothstep(16.0, 25.0, arch1)) * az1;
-  float slab2 = smoothstep(-0.6, 1.0, arch2) * (1.0 - smoothstep(13.0, 21.0, arch2)) * az2;
-  float slab3 = smoothstep(-0.5, 0.9, arch3) * 0.85;
+  float arch1 = q.y + 0.0082 * sq(q.x + 20.0) - 29.0 + warpA;
+  float arch2 = q.y + 0.0065 * sq(q.x - 22.0) - 17.0 + warpB;
+  float arch3 = q.y + 0.0095 * sq(q.x -  4.0) - 44.0 + warpC;
 
-  float dFinal = dCore - (1.95 * slab1 + 1.65 * slab2 + 1.25 * slab3);
+  // Discontinuous azimuthal sheet extents so each exfoliation plate terminates naturally on the dome flank
+  float az1 = smoothstep(0.32, 0.62, fbm3(q.xz * 0.015 + vec2(2.8, -1.4))) * smoothstep(-48.0, -10.0, q.x) * (1.0 - smoothstep(24.0, 44.0, q.x));
+  float az2 = smoothstep(0.28, 0.58, fbm3(q.xz * 0.019 + vec2(-3.2, 2.5))) * smoothstep(-26.0, 8.0, q.x);
+  float az3 = smoothstep(0.26, 0.56, fbm3(q.xz * 0.022 + vec2(5.1, -4.3)));
 
-  // Thin exfoliation spall-scarp lip mask (for subtle underside crease & fresh spall tint, NOT black stripes)
-  float e1 = exp(-sq(arch1 / 0.85)) * az1;
-  float e2 = exp(-sq(arch2 / 0.80)) * az2;
-  float e3 = exp(-sq(arch3 / 0.75)) * 0.85;
+  float slab1 = smoothstep(-0.4, 1.3, arch1) * (1.0 - smoothstep(14.0, 24.0, arch1)) * az1;
+  float slab2 = smoothstep(-0.4, 1.2, arch2) * (1.0 - smoothstep(13.0, 22.0, arch2)) * az2;
+  float slab3 = smoothstep(-0.4, 1.1, arch3) * az3;
+
+  float dFinal = dCore - (2.15 * slab1 + 1.80 * slab2 + 1.45 * slab3);
+
+  // Subtle spall-scarp lip mask strictly along the stepped outer overhang margin (for fresh pale granite underside & diagnostics)
+  float e1 = exp(-sq(arch1 / 1.1)) * az1;
+  float e2 = exp(-sq(arch2 / 1.0)) * az2;
+  float e3 = exp(-sq(arch3 / 0.9)) * az3;
   float exEdge = sat(e1 + e2 + e3);
 
   // Angular spalled granite apron talus slabs nestled asymmetrically near the left-center piedmont nick
@@ -610,10 +618,11 @@ void main() {
     t = v.y < 0.0 ? (eye.y - ceiling) / -v.y : FAR + 1.0;
   }
 
-  int maxSteps = uReference ? 800 : 520;
-  float stepMul = uReference ? 0.48 : 0.72;
+  // Progressive far stepping guarantees grazing pediment rays reach FAR = 2300 m with ZERO white horizon slivers!
+  int maxSteps = uReference ? 880 : 580;
+  float stepMul = uReference ? 0.48 : 0.74;
   vec4 hitInfo = vec4(0.0);
-  for (int i = 0; i < 800; i++) {
+  for (int i = 0; i < 880; i++) {
     steps = i;
     if (i >= maxSteps || t > FAR) break;
     vec3 p = eye + t * v;
@@ -622,15 +631,16 @@ void main() {
       break;
     }
     vec4 res = mapScene(p);
-    float hitEps = max(0.004, t * (uReference ? 0.0005 : 0.0008));
+    float hitEps = max(0.004, t * (uReference ? 0.0005 : 0.00085));
     if (res.x <= hitEps) {
       hit = true;
       hitInfo = res;
       break;
     }
     lo = t;
-    float minS = 0.42 * hitEps;
-    t += max(minS, min(res.x * stepMul, FAR * 0.022));
+    float minS = (t > 190.0) ? max(0.10, t * (uReference ? 0.0024 : 0.0048)) : (0.42 * hitEps);
+    float farBoost = (t > 210.0) ? 1.15 : 1.0;
+    t += max(minS, min(res.x * stepMul * farBoost, FAR * 0.030));
   }
 
   float terrainT = FAR;
@@ -711,17 +721,23 @@ void main() {
     float isRock = (matClass > 0.5) ? 1.0 : pedBedMask;
     float isGravel = 1.0 - isRock;
 
-    float fMed = 1.0 - band(0.06, 0.44, groundPx);
+    float fMed = 1.0 - band(0.06, 0.46, groundPx);
     float fFine = 1.0 - band(0.012, 0.14, groundPx);
 
-    // Crisp hairline irregular Voronoi tectonic fractures on exposed beveled bedrock pavement (NOT thick mudcracks!)
-    vec2 warpQ = q * 0.24 + 0.45 * vec2(fbm3(q * 0.16), fbm3(q * 0.16 + vec2(4.7, -3.1)));
-    vec3 vorBed = voronoi2(warpQ);
-    float crackWidth = max(0.005, groundPx * 0.16);
-    float pedCrack = (1.0 - smoothstep(crackWidth * 0.4, crackWidth * 1.9, vorBed.y))
-                   * smoothstep(0.28, 0.62, fbm3(q * 0.11 + 2.1)) * pedBedMask;
+    // Natural discontinuous conjugate tectonic hairline joints on beveled granite bedrock pavement
+    // (two FBM-warped structural fault azimuths — eliminates cobblestone-like Voronoi tiles in hero & reverse!)
+    vec2 jDir1 = vec2(0.86, 0.51);
+    vec2 jDir2 = vec2(-0.42, 0.91);
+    float jW1 = 1.85 * fbm3(q * 0.065 + vec2(3.1, -2.4));
+    float jW2 = 1.65 * fbm3(q * 0.075 - vec2(4.7,  1.9));
+    float f1 = abs(fract((dot(q, jDir1) + jW1) * 0.13) - 0.5) * 2.0;
+    float f2 = abs(fract((dot(q, jDir2) + jW2) * 0.10) - 0.5) * 2.0;
+    float cW = max(0.006, groundPx * 0.085);
+    float crack1 = (1.0 - smoothstep(cW * 0.4, cW * 1.8, f1)) * smoothstep(0.36, 0.68, fbm3(q * 0.08 + vec2(6.1, -1.2)));
+    float crack2 = (1.0 - smoothstep(cW * 0.4, cW * 1.8, f2)) * smoothstep(0.42, 0.72, fbm3(q * 0.09 - vec2(2.8,  5.4)));
+    float pedCrack = sat(max(crack1, crack2)) * pedBedMask * (1.0 - band(0.18, 0.65, groundPx));
 
-    float rockJoint = (matClass > 1.5) ? torJoint : (matClass > 0.5 ? exEdge * 0.30 : pedCrack);
+    float rockJoint = (matClass > 1.5) ? torJoint : (matClass > 0.5 ? 0.0 : pedCrack);
 
     // Rich multi-scale granite crystal, exfoliation cleavage & lichen/mineral mottle
     float gMacro = ridge3(p * 0.24 + vec3(1.4, -0.8, 2.2));
@@ -766,9 +782,10 @@ void main() {
 
     // ALBEDO PALETTE:
     // 1. In-situ plutonic granite bedrock (warm Spitzkoppe rose-buff feldspar, pale fresh spall, dark water runnels)
-    vec3 freshGranite = vec3(0.72, 0.60, 0.50);
+    vec3 freshGranite = vec3(0.75, 0.62, 0.50);
     vec3 weatheredGranite = mix(vec3(0.56, 0.35, 0.23), vec3(0.42, 0.29, 0.22), 0.55 * gMed + 0.45 * gMacro);
-    vec3 rockAlb = mix(weatheredGranite, freshGranite, sat(exEdge * 0.45 + 0.20 * (gFine - 0.5)));
+    // Brighten freshly spalled granite right along peeling exfoliation lips (NO dark painted bands!)
+    vec3 rockAlb = mix(weatheredGranite, freshGranite, sat(exEdge * 0.56 + 0.20 * (gFine - 0.5)));
 
     // Vertical dark manganese-iron water-runnel streaks (Tintenstriche) running down steep bornhardt flanks
     float domeAng = atan(q.y - DOME_CTR.y, q.x - DOME_CTR.x);
@@ -823,8 +840,8 @@ void main() {
     vec2 cloudProj = q * 0.0048 + vec2(0.18 * cos(animAngle), 0.18 * sin(animAngle));
     float cloudShade = 0.87 + 0.13 * band(0.32, 0.72, fbm3(cloudProj + vec2(5.2, -3.1)));
 
-    // Local cavity AO inside tor joints & underneath stepped exfoliation overhang lips
-    float ao = 1.0 - 0.48 * torJoint * float(matClass > 1.5) - 0.22 * exEdge;
+    // Local cavity AO inside tor joints & subtle contact darkening under stepped exfoliation overhangs
+    float ao = 1.0 - 0.48 * torJoint * float(matClass > 1.5) - 0.08 * exEdge;
     ao *= (0.76 + 0.24 * smoothstep(-0.2, 0.8, macroN.y));
 
     float nd = max(dot(normal, sun), 0.0);

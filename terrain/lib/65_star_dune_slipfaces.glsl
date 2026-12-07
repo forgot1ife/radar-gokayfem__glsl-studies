@@ -113,23 +113,24 @@ vec4 evalArm(vec2 p, float angle, float armLen, float sinAmp, float sinFreq,
   // Behind the summit (u < 0), drop cleanly at repose so all 3 arms converge to a single sharp apex
   float backDrop = reposeSlope * posSmooth(-u, 1.4);
 
-  // Asymmetric cross-section: razor brink (eps = 0.20 m) dividing 33 deg lee slipface from convex stoss
+  // Asymmetric cross-section: knife-edge brink (eps = 0.13 m) dividing 33 deg lee slipface from convex stoss
   float sLee = leeSign * vs;
-  float dLee = posSmooth(sLee, 0.18);
-  float dStoss = posSmooth(-sLee, 0.28);
+  float dLee = posSmooth(sLee, 0.12);
+  float dStoss = posSmooth(-sLee, 0.22);
 
   // Planar-to-slightly-concave lee slipface at ~33 deg repose; gently convex windward stoss (~15-19 deg)
   float leeDrop = reposeSlope * dLee - 0.0011 * min(dLee * dLee, 2600.0) * 0.14;
   float stossDrop = stossSlope * dStoss * (0.82 + 0.26 * smoothstep(0.0, 62.0, dStoss));
 
-  // Subtle lobate grainflow avalanche tongues running down the steep lee slipface
-  float chutePhase = uPos * 0.30 + 1.8 * vnoise(vec2(uPos * 0.08, leeSign * 4.3));
-  float chute = 0.22 * sin(chutePhase) * smoothstep(1.2, 7.5, dLee) * (1.0 - smoothstep(22.0, 52.0, dLee))
-              * smoothstep(5.0, 26.0, crestH);
+  // Lobate grainflow avalanche tongues & slump aprons running strictly down the steep lee slipface
+  float chutePhase = uPos * 0.28 + 2.1 * vnoise(vec2(uPos * 0.075, leeSign * 4.3));
+  float tongueEnv = smoothstep(0.6, 5.5, dLee) * (1.0 - smoothstep(20.0, 48.0, dLee));
+  float chute = (0.30 * sin(chutePhase) + 0.14 * sin(chutePhase * 2.3 + 1.1)) * tongueEnv
+              * smoothstep(5.0, 24.0, crestH);
 
   // Wide smooth basal plinth fillet so dune toes sweep seamlessly into the interdune floor
   float h = smax(crestH - backDrop - leeDrop - stossDrop + chute, 0.0, 9.5);
-  float brink = exp(-sq(vs / 1.35)) * smoothstep(-2.5, 6.0, u) * smoothstep(5.0, 22.0, crestH);
+  float brink = exp(-sq(vs / 1.15)) * smoothstep(-2.5, 5.5, u) * smoothstep(5.0, 20.0, crestH);
   return vec4(h, sLee, brink, uNorm);
 }
 
@@ -234,11 +235,12 @@ DuneInfo queryDune(vec2 p) {
   w /= max(w.x + w.y + w.z, 1e-5);
   info.armWeights = w;
 
-  float lee0 = smoothstep(0.06, 0.85, a0.y) * smoothstep(3.5, 13.0, a0.x);
-  float lee1 = smoothstep(0.06, 0.85, a1.y) * smoothstep(3.5, 13.0, a1.x);
-  float lee2 = smoothstep(0.06, 0.85, a2.y) * smoothstep(3.5, 13.0, a2.x);
+  // Crisp lee slipface mask starting cleanly right across the razor brink (erases transverse wind ripples immediately!)
+  float lee0 = smoothstep(0.01, 0.32, a0.y) * smoothstep(3.0, 11.0, a0.x);
+  float lee1 = smoothstep(0.01, 0.32, a1.y) * smoothstep(3.0, 11.0, a1.x);
+  float lee2 = smoothstep(0.01, 0.32, a2.y) * smoothstep(3.0, 11.0, a2.x);
   float slip = dot(w, vec3(lee0, lee1, lee2));
-  info.slipMask = sat(slip * smoothstep(3.2, 11.5, star));
+  info.slipMask = sat(slip * smoothstep(2.8, 10.5, star));
 
   info.brinkMask = sat(dot(w, vec3(a0.z, a1.z, a2.z)));
   float rSum = length(p - SUMMIT);
@@ -378,15 +380,15 @@ void main() {
   // Hero: elevated oblique ridge vista looking across all 3 sweeping nonidentical curved arms:
   // Arm 2 sweeps dramatically toward foreground-left/center with razor sunlit/shadowed crest,
   // Arm 0 & Arm 1 radiate cleanly to left and right from the towering central pyramidal junction!
-  vec3 eye = vec3(-106.0, 48.0, 122.0);
-  vec3 look = vec3(6.0, 29.0, -2.0);
+  vec3 eye = vec3(-114.0, 49.0, 128.0);
+  vec3 look = vec3(8.0, 28.0, 0.0);
   if (camMode == 1) {
-    // Close/Macro: dramatic oblique shot riding right along Arm 2's razor S-crest brink toward the summit:
-    // sunlit locally oriented bifurcating ripples on the left stoss vs deep shadowed smooth 33 deg slipface on the right!
-    vec2 bp = vec2(-22.0, 58.0);
+    // Close/Macro: intimate oblique ridge shot right along Arm 2's knife-edge S-crest brink toward the summit:
+    // razor-crisp sunlit bifurcating wind ripples terminating cleanly at the brink against the silky 33 deg shadowed slipface!
+    vec2 bp = vec2(-18.0, 48.0);
     float bh = heightMacro(bp);
-    eye = vec3(-31.0, bh + 9.0, 74.0);
-    look = vec3(-6.0, bh + 12.0, 24.0);
+    eye = vec3(-24.5, bh + 5.2, 62.0);
+    look = vec3(-4.0, bh + 11.0, 18.0);
   } else if (camMode == 2) {
     // Reverse: south-southeast elevated vista looking back across the sunlit Arm 0/Arm 1 basin & erg horizon
     eye = vec3(92.0, 52.0, -138.0);
@@ -421,8 +423,8 @@ void main() {
     // uLight == 1 alternate high desert sun
     sun = normalize(vec3(-0.32, 0.88, 0.35));
   } else {
-    // Hero golden late-afternoon cross-sun (~14 deg elevation) lighting windward flanks gold and casting deep slipface shadows
-    sun = normalize(vec3(-0.86, 0.24, -0.45));
+    // Hero golden late-afternoon cross-sun (~12 deg elevation) splitting every knife-edge crest into blazing gold vs deep shadow
+    sun = normalize(vec3(-0.90, 0.21, -0.38));
   }
 
   float maxRippleDist = uReference ? 64.0 : 32.0;
@@ -510,34 +512,34 @@ void main() {
     vec3 ripFine = (ripFade  > 0.001) ? blendedRipples(q, info, 1.0) : vec3(0.0);
     vec3 ripMed  = (ripMFade > 0.001) ? blendedRipples(q, info, 3.2) : vec3(0.0);
 
-    // Subtle downslope grainflow avalanche striations on steep lee slipfaces
-    float slipFade = (1.0 - band(0.06, 0.42, groundPx)) * info.slipMask;
+    // Subtle downslope grainflow avalanche striations & slump lobes on smooth lee slipfaces
+    float slipFade = (1.0 - band(0.05, 0.42, groundPx)) * info.slipMask;
     vec2 downSlope = normalize(macroN.xz + vec2(1e-5));
     vec2 crossSlope = vec2(-downSlope.y, downSlope.x);
-    float striaU = dot(q, crossSlope) * 1.25;
-    float striaV = dot(q, downSlope) * 0.12;
-    float stria = fbm3(vec2(striaU, striaV)) - fbm3(vec2(striaU + 0.18, striaV));
+    float striaU = dot(q, crossSlope) * 1.35;
+    float striaV = dot(q, downSlope) * 0.11;
+    float stria = fbm3(vec2(striaU, striaV)) - fbm3(vec2(striaU + 0.16, striaV));
 
     vec3 normal = normalize(macroN
-      - vec3(ripFine.y, 0.0, ripFine.z) * (0.030 * ripFade)
-      - vec3(ripMed.y,  0.0, ripMed.z)  * (0.020 * ripMFade)
-      + vec3(crossSlope.x, 0.0, crossSlope.y) * (0.055 * stria * slipFade));
+      - vec3(ripFine.y, 0.0, ripFine.z) * (0.036 * ripFade)
+      - vec3(ripMed.y,  0.0, ripMed.z)  * (0.018 * ripMFade)
+      + vec3(crossSlope.x, 0.0, crossSlope.y) * (0.068 * stria * slipFade));
 
-    // Material palette: warm Saharan/Namib iron-oxide-coated quartz sand
+    // Material palette: rich Namib/Saharan iron-oxide-coated quartz sand with sorting contrast
     float broadVar = fbm3(q * 0.016 + vec2(4.1, -2.7));
     float grainVar = fbm3(q * 0.36);
-    float microGrain = vnoise(q * 11.5) * (1.0 - band(0.012, 0.07, groundPx));
+    float microGrain = vnoise(q * 14.0) * (1.0 - band(0.010, 0.065, groundPx));
 
-    vec3 lagSand   = vec3(0.42, 0.24, 0.13);
-    vec3 stossSand = vec3(0.74, 0.44, 0.21);
-    vec3 crestSand = vec3(0.82, 0.52, 0.26);
-    vec3 slipSand  = vec3(0.60, 0.33, 0.16);
+    vec3 lagSand   = vec3(0.40, 0.22, 0.12);
+    vec3 stossSand = vec3(0.76, 0.44, 0.20);
+    vec3 crestSand = vec3(0.84, 0.53, 0.25);
+    vec3 slipSand  = vec3(0.58, 0.31, 0.14);
 
     vec3 albedo = mix(lagSand, stossSand, info.starBlend * (0.72 + 0.28 * broadVar));
-    albedo = mix(albedo, crestSand, smoothstep(20.0, 52.0, info.starH) * 0.45);
-    albedo = mix(albedo, slipSand, info.slipMask * (0.65 + 0.35 * info.avalancheChute));
+    albedo = mix(albedo, crestSand, smoothstep(20.0, 52.0, info.starH) * 0.48);
+    albedo = mix(albedo, slipSand, info.slipMask * (0.62 + 0.38 * info.avalancheChute));
 
-    albedo *= 0.92 + 0.12 * grainVar + 0.062 * ripFine.x * ripFade + 0.022 * ripMed.x * ripMFade + 0.06 * (microGrain - 0.5);
+    albedo *= 0.91 + 0.13 * grainVar + 0.072 * ripFine.x * ripFade + 0.020 * ripMed.x * ripMFade + 0.07 * (microGrain - 0.5);
 
     // Soft terrain self-shadowing (prompt.md H.4)
     float vis = 1.0;

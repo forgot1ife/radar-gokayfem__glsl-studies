@@ -127,20 +127,26 @@ struct WadiZones {
   float fanMount;     // 0..1 transition into far alluvial bajada & desert mountain range
 };
 
+// Organic sinuous mountain-front Z coordinate (eliminates any straight horizontal bajada shadow bar!)
+float mountainFrontZ(vec2 p) {
+  return 320.0 + 75.0 * sin(p.x * 0.0075 + 0.5) + 58.0 * (fbm3(p * 0.0038 + vec2(2.1, -1.4)) - 0.5);
+}
+
 WadiZones queryWadiZones(vec2 p) {
   WadiZones z;
   float cx = wadiCenterX(p.y);
   float hw = wadiHalfWidth(p.y);
-  // Natural scalloped bank irregularity along the incised cutbank
-  float bankJitter = 1.35 * (fbm3(p * 0.068 + vec2(2.3, -4.1)) - 0.5)
-                   + 0.45 * (vnoise(p * 0.24) - 0.5);
+  // Natural scalloped bank irregularity & episodic slump embayments along the incised cutbank
+  float bankJitter = 1.65 * (fbm3(p * 0.064 + vec2(2.3, -4.1)) - 0.5)
+                   + 0.58 * (vnoise(p * 0.22 + vec2(-1.4, 3.2)) - 0.5);
   z.signedOff = p.x - cx + bankJitter;
   float dAbs = abs(z.signedOff);
   z.normDist = dAbs / hw;
 
-  // Fade incised wadi cleanly into broad alluvial fan before the mountain range rises (> 300 m)
-  float wadiFade = 1.0 - smoothstep(190.0, 295.0, p.y);
-  z.fanMount = smoothstep(280.0, 480.0, p.y);
+  // Fade incised wadi cleanly into broad alluvial bajada fan along the sinuous mountain front
+  float frontZ = mountainFrontZ(p);
+  float wadiFade = 1.0 - smoothstep(frontZ - 140.0, frontZ - 20.0, p.y);
+  z.fanMount = smoothstep(frontZ - 55.0, frontZ + 185.0, p.y);
 
   // Upper varnished desert pavement terrace outside the incised rim
   z.pavementMask = mix(1.0, smoothstep(0.96, 1.12, z.normDist), wadiFade) * (1.0 - z.fanMount);
@@ -171,7 +177,8 @@ WadiZones queryWadiZones(vec2 p) {
 // Macro terrain elevation (metres, +Y up): gently sloping alluvial terrace + incised wadi + far desert mountains
 float heightMacro(vec2 p) {
   WadiZones z = queryWadiZones(p);
-  float wadiFade = 1.0 - smoothstep(190.0, 295.0, p.y);
+  float frontZ = mountainFrontZ(p);
+  float wadiFade = 1.0 - smoothstep(frontZ - 140.0, frontZ - 20.0, p.y);
 
   // Bounded gentle alluvial fan slope (stays strictly below ceiling even at FAR = 2200 m!)
   float fanSlope = 0.011 * min(max(p.y, -80.0), 420.0);
@@ -183,27 +190,27 @@ float heightMacro(vec2 p) {
   float insetSide = smoothstep(-0.35, 0.65, sign(z.signedOff) * meanderBias);
   float insetInner = mix(0.68, 0.52, insetSide);
 
-  float upperDrop = 1.38 * (1.0 - smoothstep(0.85, 1.03, z.normDist));
+  float upperDrop = 1.38 * (1.0 - smoothstep(0.84, 1.03, z.normDist));
   float innerDrop = 0.90 * (1.0 - smoothstep(insetInner - 0.09, insetInner + 0.09, z.normDist));
-  float bankRough = 0.18 * (fbm3(vec2(p.y * 0.16, z.signedOff * 0.38)) - 0.5) * z.cutbankMask;
+  // Stratified alluvial cutbank ledges & slumped gravel talus cones at bank toe
+  float bankRough = (0.22 * (fbm3(vec2(p.y * 0.18, z.signedOff * 0.42)) - 0.5)
+                   + 0.10 * sin(z.normDist * 18.0 + 3.0 * fbm3(p * 0.14))) * z.cutbankMask;
 
-  float barLift = 0.36 * z.barMask + 0.08 * sin(p.y * 0.20 + z.signedOff * 0.45) * z.barMask;
+  float barLift = 0.36 * z.barMask + 0.09 * sin(p.y * 0.20 + z.signedOff * 0.45) * z.barMask;
   float thalwegScour = -0.10 * z.thalwegMask;
 
   float wadiH = baseTerrace - (upperDrop + innerDrop) * wadiFade + bankRough + barLift + thalwegScour;
 
-  // Distant Mojave / Death Valley fault-block desert mountain range with gullied alluvial bajadas
-  float mMask = smoothstep(320.0, 740.0, p.y);
-  float mountains = 0.0;
+  // Distant Mojave / Death Valley fault-block desert mountain range with organic sinuous bajada fans
+  float mMask = smoothstep(frontZ, frontZ + 420.0, p.y);
+  float bajada = smoothstep(frontZ - 90.0, frontZ + 170.0, p.y) * 16.0 * (0.65 + 0.35 * fbm3(p * 0.0068));
+  float mountains = bajada;
   if (mMask > 0.0001) {
-    float r1 = pow(sat(ridge2(p * 0.0020 + vec2(1.7, -2.3))), 1.45) * 142.0;
-    float r2 = pow(sat(ridge2(p * 0.0052 - vec2(4.2, 3.1))), 1.50) * 48.0;
-    float r3 = pow(sat(ridge2(p * 0.0125 + vec2(-2.1, 6.4))), 1.40) * 16.0;
-    // Alluvial bajada fan aprons fanning gently from the mountain front (260..460 m)
-    float bajada = smoothstep(240.0, 440.0, p.y) * 14.0 * (0.65 + 0.35 * fbm3(p * 0.0075));
-    // Scenic broad mountain pass framing the receding wadi
+    float r1 = pow(sat(ridge2(p * 0.0020 + vec2(1.7, -2.3))), 1.45) * 146.0;
+    float r2 = pow(sat(ridge2(p * 0.0052 - vec2(4.2, 3.1))), 1.50) * 52.0;
+    float r3 = pow(sat(ridge2(p * 0.0125 + vec2(-2.1, 6.4))), 1.40) * 18.0;
     float pass = 0.52 + 0.48 * smoothstep(45.0, 220.0, abs(p.x - 42.0));
-    mountains = mMask * (r1 + r2 + r3) * pass + bajada;
+    mountains += mMask * (r1 + r2 + r3) * pass;
   }
 
   return wadiH + mountains;
@@ -273,9 +280,9 @@ ClastSample evalPavementClasts(vec2 p, float cellSize, float maxH) {
   float hRnd = 0.54 + 0.46 * hash(bestId + vec2(23.1, -13.7));
   float present = step(0.05, hash(bestId + vec2(5.5, 17.3))); // ~95% tightly interlocked mosaic
 
-  // Tight angular desert-pavement jigsaw armor: narrow pale vesicular Av silt mortar (gap ~0.045)
-  float cov = smoothstep(0.042, 0.075, me) * present;
-  float shoulder = smoothstep(0.042, 0.165, me);
+  // Tight angular desert-pavement jigsaw armor: narrow dusty vesicular Av silt mortar (gap ~0.030)
+  float cov = smoothstep(0.028, 0.056, me) * present;
+  float shoulder = smoothstep(0.028, 0.145, me);
   vec2 localPos = -mr;
   float facetPlane = dot(localPos, tiltRnd) * 0.26;
   float dome = max(0.0, 1.0 - md * 0.85);
@@ -721,7 +728,19 @@ void main() {
     barC.coverage = 0.62;
 
     if (nearW > 0.005) {
-      if (z.pavementMask > 0.01) pavC = evalPavementClasts(q, 0.22, 0.048);
+      if (z.pavementMask > 0.01) {
+        // Multi-scale interlocked desert pavement clasts: primary angular cobbles (0.22 m) + interstitial smaller clasts (0.10 m)
+        ClastSample p1 = evalPavementClasts(q, 0.22, 0.048);
+        ClastSample p2 = evalPavementClasts(q + vec2(3.1, -1.7), 0.10, 0.022);
+        // Secondary smaller clasts fill narrow gaps & split occasional cells for organic non-uniform rock sizes!
+        float splitMask = step(0.68, hash(floor(q / 0.22) + vec2(17.1, -9.3)));
+        if (splitMask > 0.5 || p1.coverage < 0.35) {
+          pavC = p2;
+          pavC.height = max(p1.height * 0.5, p2.height);
+        } else {
+          pavC = p1;
+        }
+      }
       if (z.barMask > 0.01 || z.insetMask > 0.01) {
         ClastSample b1 = evalBarCobbles(q + vec2(-5.4, 2.9), 0.30, 0.082);
         ClastSample b2 = evalBarCobbles(q + vec2(7.3, -4.2), 0.14, 0.036);
@@ -731,22 +750,22 @@ void main() {
     }
 
     // 1. INTERLOCKED VARNISHED DESERT PAVEMENT ARMOR (calibrated seamlessly between Tier 1 & Tier 2!):
-    vec3 clastDark   = vec3(0.082, 0.058, 0.044); // deep manganese-iron desert varnish
-    vec3 clastBronze = vec3(0.165, 0.102, 0.066); // iron-oxide mahogany-bronze patina
-    vec3 clastChar   = vec3(0.120, 0.096, 0.080); // burnished gunmetal basaltic clast
-    vec3 vesSilt     = vec3(0.60,  0.49,  0.35);  // pale dusty-buff vesicular Av silt mortar
+    vec3 clastDark   = vec3(0.080, 0.056, 0.042); // deep manganese-iron desert varnish
+    vec3 clastBronze = vec3(0.162, 0.100, 0.064); // iron-oxide mahogany-bronze patina
+    vec3 clastChar   = vec3(0.118, 0.094, 0.078); // burnished gunmetal basaltic clast
+    vec3 vesSilt     = vec3(0.42,  0.34,  0.24);  // authentic warm dusty-khaki vesicular Av silt mortar
 
     float pavVar = fbm3(q * 0.075 + vec2(3.1, -2.4));
     vec3 nearPavRock = mix(mix(clastDark, clastBronze, pavC.seed), clastChar, smoothstep(0.55, 0.92, fract(pavC.seed * 7.3)));
     nearPavRock *= (0.86 + 0.24 * vnoise(q * 18.0) * fNearMicro);
-    vec3 nearPavCol = mix(vesSilt * (0.88 + 0.16 * vnoise(q * 12.0)), nearPavRock, pavC.coverage);
-    nearPavCol *= (0.78 + 0.22 * smoothstep(0.03, 0.12, pavC.edgeDist));
+    vec3 nearPavCol = mix(vesSilt * (0.86 + 0.20 * vnoise(q * 14.0)), nearPavRock, pavC.coverage);
+    nearPavCol *= (0.80 + 0.20 * smoothstep(0.025, 0.11, pavC.edgeDist));
 
-    // Area-matched Tier 2 aggregate pavement color + Nyquist-filtered granular clast variance (seamless handoff!)
-    float aggClastTex = 0.60 * fbm3(q * 3.8) + 0.40 * vnoise(q * 9.5);
-    vec3 aggPavRock = mix(clastDark, clastBronze, 0.36 + 0.28 * pavVar);
-    vec3 aggPavCol = mix(vesSilt * 0.72, aggPavRock, 0.88) * 0.82;
-    aggPavCol *= (0.76 + 0.44 * aggClastTex * fMid + 0.14 * (pavVar - 0.5));
+    // Area-matched Tier 2 aggregate pavement color + high-frequency Nyquist-filtered clast-grain variance (silky handoff!)
+    float aggClastTex = 0.55 * fbm3(q * 5.2) + 0.45 * vnoise(q * 12.5);
+    vec3 aggPavRock = mix(clastDark, clastBronze, 0.40 + 0.26 * pavVar);
+    vec3 aggPavCol = mix(vesSilt * 0.82, aggPavRock, 0.89) * 0.88;
+    aggPavCol *= (0.72 + 0.52 * aggClastTex * fMid + 0.16 * (pavVar - 0.5));
     vec3 pavAlbedo = mix(aggPavCol, nearPavCol, nearW);
 
     // 2. INCISED STRATIFIED ALLUVIAL CUTBANK WALLS:
@@ -777,12 +796,13 @@ void main() {
     // 5. STEPPED INSET FLOOD BENCH
     vec3 insetAlb = mix(vec3(0.54, 0.43, 0.29), barAlbedo, 0.42);
 
-    // 6. DISTANT ALLUVIAL BAJADA & CRAGGY STRATIFIED DESERT MOUNTAINS
+    // 6. DISTANT ALLUVIAL BAJADA & CRAGGY STRATIFIED DESERT MOUNTAINS (smooth organic transition, ZERO dark bar!)
     float mStrata = 0.5 + 0.5 * sin(p.y * 0.32 + 2.8 * fbm3(q * 0.014));
     float mGully = ridge2(q * 0.022 + vec2(1.1, -3.4));
-    vec3 mtnAlb = mix(vec3(0.32, 0.22, 0.16), vec3(0.54, 0.38, 0.26), mStrata)
-                * (0.80 + 0.32 * mGully);
-    float mtnBlend = smoothstep(320.0, 520.0, q.y) * smoothstep(8.0, 26.0, p.y);
+    vec3 bajadaAlb = mix(vec3(0.28, 0.21, 0.15), vec3(0.42, 0.32, 0.22), fbm3(q * 0.012));
+    vec3 mtnAlb = mix(vec3(0.34, 0.24, 0.17), vec3(0.56, 0.40, 0.27), mStrata)
+                * (0.82 + 0.30 * mGully);
+    float mtnBlend = smoothstep(10.0, 32.0, p.y) * z.fanMount;
 
     float wSum = z.pavementMask + z.cutbankMask + z.insetMask + z.barMask + z.thalwegMask + 1e-4;
     vec3 wadiLocalAlb = (pavAlbedo  * z.pavementMask
@@ -790,19 +810,21 @@ void main() {
                        + insetAlb   * z.insetMask
                        + barAlbedo  * z.barMask
                        + thalwegAlb * z.thalwegMask) / wSum;
-    vec3 albedo = mix(wadiLocalAlb, mtnAlb, mtnBlend);
+    vec3 albedo = mix(wadiLocalAlb, bajadaAlb, z.fanMount * 0.72);
+    albedo = mix(albedo, mtnAlb, mtnBlend);
 
     // Micro-normal enrichment:
     vec2 nearTilt = pavC.facetTilt * z.pavementMask + barC.facetTilt * (z.barMask + 0.45 * z.insetMask);
     vec2 aggBump = vec2(
-      fbm3(q * 4.2 + vec2(0.09, 0.0)) - fbm3(q * 4.2 - vec2(0.09, 0.0)),
-      fbm3(q * 4.2 + vec2(0.0, 0.09)) - fbm3(q * 4.2 - vec2(0.0, 0.09))
+      fbm3(q * 5.2 + vec2(0.08, 0.0)) - fbm3(q * 5.2 - vec2(0.08, 0.0)),
+      fbm3(q * 5.2 + vec2(0.0, 0.08)) - fbm3(q * 5.2 - vec2(0.0, 0.08))
     );
-    // Subtle current ripples in sandy thalweg
-    float ripG = cos(q.y * 5.8 + 2.0 * fbm3(q * 0.48)) * z.thalwegMask * fMid * 0.08;
+    // Subtle stratified gravel-lens relief on incised cutbanks + current ripples in sandy thalweg
+    float cutBump = cos(p.y * 15.0 + 2.0 * fbm3(vec2(q.y * 0.25, p.y * 2.4))) * z.cutbankMask * fMid * 0.16;
+    float ripG = cos(q.y * 5.8 + 2.0 * fbm3(q * 0.48)) * z.thalwegMask * fMid * 0.09;
     vec3 normal = normalize(geomN
       + vec3(nearTilt.x, 0.0, nearTilt.y) * (0.28 * nearW)
-      + vec3(aggBump.x, 0.0, aggBump.y) * (0.38 * fMid * (1.0 - 0.72 * nearW))
+      + vec3(aggBump.x, cutBump, aggBump.y) * (0.42 * fMid * (1.0 - 0.70 * nearW))
       + vec3(0.0, 0.0, ripG));
 
     // Soft terrain, cutbank & near-clast micro-shadowing (prompt.md H.4)
@@ -829,8 +851,10 @@ void main() {
     float shadowTerm = vis * directGate;
 
     float ao = 1.0 - 0.22 * z.cutbankMask - 0.18 * nearW * (1.0 - smoothstep(0.04, 0.14, pavC.edgeDist)) * z.pavementMask;
-    vec3 illum = skyAmb * (0.40 + 0.60 * normal.y) * ao
-               + bounceCol * (0.60 - 0.40 * normal.y) * (0.48 + 0.52 * vis) * ao
+    // Warm reflected sunlight bouncing off the sunlit eastern cutbank into the shaded sandy wadi floor
+    float wadiBounce = 0.22 * (z.thalwegMask + z.barMask + z.insetMask) * (1.0 - vis);
+    vec3 illum = skyAmb * (0.38 + 0.62 * normal.y) * ao
+               + bounceCol * ((0.62 - 0.38 * normal.y) * (0.48 + 0.52 * vis) + wadiBounce) * ao
                + sunCol * nd * vis * cloudShade;
     color = albedo * illum;
 
