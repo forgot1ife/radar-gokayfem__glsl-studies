@@ -4,7 +4,7 @@ These notices cover the identified shader helpers. Other sources and methods are
 
 ## David Hoskins — Hash without Sine
 
-Variants of this hash appear in the sculpt and material common layers, all fur, fibre, leaf and terrain studies, and the following study-union shaders. These are mechanical 11, construction 01–09, textiles 05–14, wear 10–16, liquids 01–15, ice 01–11, plants 01–16 and animal 01–02, plus 136 standalone studies across the expansion collections (`deformation` 04–10, `skin`, `ceramics`, `food`, `granular`, `thermal`, `metals`, `foams`, `electronics`, `fungi_marine`, `urban`, `vfx_palette`, `vfx_stylized`, `vfx_realistic`, and `vfx_animated`) and [`volumes/lib/41_sparse_fog_sun_shaft.glsl`](credit.md#shader-volumes-lib-41-sparse-fog-sun-shaft). The [per-file credits](credit.md) identify each use. [Original shader](https://www.shadertoy.com/view/4djSRW) · [Published copy with notice](https://github.com/dartmouth-vcl/sparse-conv-gpis-shadertoy/blob/master/hash.glsl)
+Variants of this hash appear in the sculpt and material common layers, the fur, fibre, leaf and terrain studies identified in the per-file credits, and the following study-union shaders. These are mechanical 11, construction 01–09, textiles 05–14, wear 10–16, liquids 01–15, ice 01–11, plants 01–16 and animal 01–02, plus 136 standalone studies across the expansion collections (`deformation` 04–10, `skin`, `ceramics`, `food`, `granular`, `thermal`, `metals`, `foams`, `electronics`, `fungi_marine`, `urban`, `vfx_palette`, `vfx_stylized`, `vfx_realistic`, and `vfx_animated`) and [`volumes/lib/41_sparse_fog_sun_shaft.glsl`](credit.md#shader-volumes-lib-41-sparse-fog-sun-shaft). The [per-file credits](credit.md) identify each use. [Original shader](https://www.shadertoy.com/view/4djSRW) · [Published copy with notice](https://github.com/dartmouth-vcl/sparse-conv-gpis-shadertoy/blob/master/hash.glsl)
 
 ```text
 Copyright (c)2014 David Hoskins.
@@ -133,6 +133,8 @@ The per-file records identify the source of each adapted shader helper and link 
 | Optics | [12–16](credit.md#shader-optics-lib-12-axicon-annular-focus) |
 | Plants | [18–22](credit.md#shader-plants-lib-18-fern-crozier-unfurling) |
 | Textiles | [16–20](credit.md#shader-textiles-lib-16-leno-weave-twisted-warp) |
+
+For terrain studies 38–67, see the [per-shader attributions](credit.md#terrain-studies-3867) for the specific hash, tone-mapping, noise and distance functions used by each scene.
 
 ## Non-bundled visual references
 

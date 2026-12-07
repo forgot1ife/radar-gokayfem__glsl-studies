@@ -1,6 +1,6 @@
 # GLSL Studies
 
-517 procedural graphics studies for GLSL ES 3.00 and WebGL2. The project’s GLSL source, documentation, and rendered previews are available under the [MIT License](LICENSE).
+547 procedural graphics studies for GLSL ES 3.00 and WebGL2. The project’s GLSL source, documentation, and rendered previews are available under the [MIT License](LICENSE).
 
 | Collection | Studies | Integration |
 | --- | ---: | --- |
@@ -9,7 +9,7 @@
 | [Fur](#fur-studies) | 10 | Standalone fragment shaders |
 | [Fibres](#fibre-rendering-and-relighting-studies) | 11 | Standalone fragment shaders |
 | [Leaves](#leaf-studies) | 11 | Standalone fragment shaders |
-| [Terrain](#procedural-terrain-studies) | 37 | Standalone fragment shaders |
+| [Terrain](#procedural-terrain-studies) | 67 | Standalone fragment shaders |
 | [Volumes](#volume-studies) | 41 | Participating media, transient transport and angular optics |
 | [Interfaces](#interface-studies) | 10 | Scene modules with camera and caustic passes |
 | [Mechanical parts](#mechanical-parts) | 11 | Standalone fragment shaders |
@@ -170,7 +170,7 @@ The curled leaf study demonstrates relightable order-2 spherical-harmonics trans
 
 ## Procedural terrain studies
 
-Thirty-seven standalone WebGL2 fragment shaders. See the [terrain guide](terrain/README.md) for controls.
+Sixty-seven standalone WebGL2 fragment shaders. See the [terrain guide](terrain/README.md) for controls.
 
 ### Series I
 
@@ -227,6 +227,70 @@ Thirty-seven standalone WebGL2 fragment shaders. See the [terrain guide](terrain
 | [Salt-marsh creek fork](terrain/lib/35_marsh_creek_fork.glsl) | [Salt-marsh blocked levee](terrain/lib/36_marsh_blocked_levee.glsl) | [Salt-marsh submerged bank](terrain/lib/37_marsh_submerged_bank.glsl) |
 | :---: | :---: | :---: |
 | [![Salt-marsh creek fork](previews/terrain/35_marsh_creek_fork.jpg)](terrain/lib/35_marsh_creek_fork.glsl) | [![Salt-marsh blocked levee](previews/terrain/36_marsh_blocked_levee.jpg)](terrain/lib/36_marsh_blocked_levee.glsl) | [![Salt-marsh submerged bank](previews/terrain/37_marsh_submerged_bank.jpg)](terrain/lib/37_marsh_submerged_bank.glsl) |
+
+### Terrain techniques, studies 38–67
+
+Use the [terrain guide](terrain/README.md#studies-3867) to compare instance placement, impostor representations, landform construction and debug views.
+
+#### Forest stands and recruitment
+
+| [Spruce fan impostors](terrain/lib/38_spruce_fan_impostors.glsl) | [Aspen clone mosaic](terrain/lib/39_aspen_clone_mosaic.glsl) | [Mangrove prop root creek](terrain/lib/40_mangrove_prop_root_creek.glsl) |
+| :---: | :---: | :---: |
+| [![Spruce fan impostors](previews/terrain/38_spruce_fan_impostors.jpg)](terrain/lib/38_spruce_fan_impostors.glsl) | [![Aspen clone mosaic](previews/terrain/39_aspen_clone_mosaic.jpg)](terrain/lib/39_aspen_clone_mosaic.glsl) | [![Mangrove prop root creek](previews/terrain/40_mangrove_prop_root_creek.jpg)](terrain/lib/40_mangrove_prop_root_creek.glsl) |
+
+#### Directional and layered impostors
+
+| [Juniper octahedral impostors](terrain/lib/41_juniper_octahedral_views.glsl) | [Snag cross card burn](terrain/lib/42_snag_cross_card_burn.glsl) | [Willow layered depth](terrain/lib/43_willow_layered_depth.glsl) |
+| :---: | :---: | :---: |
+| [![Juniper octahedral impostors](previews/terrain/41_juniper_octahedral_views.jpg)](terrain/lib/41_juniper_octahedral_views.glsl) | [![Snag cross card burn](previews/terrain/42_snag_cross_card_burn.jpg)](terrain/lib/42_snag_cross_card_burn.glsl) | [![Willow layered depth](previews/terrain/43_willow_layered_depth.jpg)](terrain/lib/43_willow_layered_depth.glsl) |
+
+#### Habitat and spacing
+
+| [Sagebrush blue noise steppe](terrain/lib/44_sagebrush_blue_noise_steppe.glsl) | [Beech gap recruitment](terrain/lib/45_beech_gap_recruitment.glsl) | [Alpine cushion exposure](terrain/lib/46_alpine_cushion_exposure.glsl) |
+| :---: | :---: | :---: |
+| [![Sagebrush blue noise steppe](previews/terrain/44_sagebrush_blue_noise_steppe.jpg)](terrain/lib/44_sagebrush_blue_noise_steppe.glsl) | [![Beech gap recruitment](previews/terrain/45_beech_gap_recruitment.jpg)](terrain/lib/45_beech_gap_recruitment.glsl) | [![Alpine cushion exposure](previews/terrain/46_alpine_cushion_exposure.jpg)](terrain/lib/46_alpine_cushion_exposure.glsl) |
+
+#### Ground cover and succession
+
+| [Marram dune succession](terrain/lib/47_marram_dune_succession.glsl) | [Heather burn age mosaic](terrain/lib/48_heather_burn_age_mosaic.glsl) | [Saltbush gilgai](terrain/lib/49_saltbush_gilgai.glsl) |
+| :---: | :---: | :---: |
+| [![Marram dune succession](previews/terrain/47_marram_dune_succession.jpg)](terrain/lib/47_marram_dune_succession.glsl) | [![Heather burn age mosaic](previews/terrain/48_heather_burn_age_mosaic.jpg)](terrain/lib/48_heather_burn_age_mosaic.glsl) | [![Saltbush gilgai](previews/terrain/49_saltbush_gilgai.jpg)](terrain/lib/49_saltbush_gilgai.glsl) |
+
+#### Mountain vegetation
+
+| [Krummholz flag treeline](terrain/lib/50_krummholz_flag_treeline.glsl) | [Cloud inversion fir islands](terrain/lib/51_cloud_inversion_fir_islands.glsl) | [Avalanche chute succession](terrain/lib/52_avalanche_chute_succession.glsl) |
+| :---: | :---: | :---: |
+| [![Krummholz flag treeline](previews/terrain/50_krummholz_flag_treeline.jpg)](terrain/lib/50_krummholz_flag_treeline.glsl) | [![Cloud inversion fir islands](previews/terrain/51_cloud_inversion_fir_islands.jpg)](terrain/lib/51_cloud_inversion_fir_islands.glsl) | [![Avalanche chute succession](previews/terrain/52_avalanche_chute_succession.jpg)](terrain/lib/52_avalanche_chute_succession.glsl) |
+
+#### Rock structure
+
+| [Basalt column amphitheater](terrain/lib/53_basalt_column_amphitheater.glsl) | [Sandstone fin windows](terrain/lib/54_sandstone_fin_windows.glsl) | [Limestone pavement grikes](terrain/lib/55_limestone_pavement_grikes.glsl) |
+| :---: | :---: | :---: |
+| [![Basalt column amphitheater](previews/terrain/53_basalt_column_amphitheater.jpg)](terrain/lib/53_basalt_column_amphitheater.glsl) | [![Sandstone fin windows](previews/terrain/54_sandstone_fin_windows.jpg)](terrain/lib/54_sandstone_fin_windows.glsl) | [![Limestone pavement grikes](previews/terrain/55_limestone_pavement_grikes.jpg)](terrain/lib/55_limestone_pavement_grikes.glsl) |
+
+#### Fluvial landforms
+
+| [Incised meander neck](terrain/lib/56_incised_meander_neck.glsl) | [Alluvial fan avulsion](terrain/lib/57_alluvial_fan_avulsion.glsl) | [Waterfall plunge amphitheater](terrain/lib/58_waterfall_plunge_amphitheater.glsl) |
+| :---: | :---: | :---: |
+| [![Incised meander neck](previews/terrain/56_incised_meander_neck.jpg)](terrain/lib/56_incised_meander_neck.glsl) | [![Alluvial fan avulsion](previews/terrain/57_alluvial_fan_avulsion.jpg)](terrain/lib/57_alluvial_fan_avulsion.glsl) | [![Waterfall plunge amphitheater](previews/terrain/58_waterfall_plunge_amphitheater.jpg)](terrain/lib/58_waterfall_plunge_amphitheater.glsl) |
+
+#### Glacial and periglacial landforms
+
+| [Drumlin esker crosscut](terrain/lib/59_drumlin_esker_crosscut.glsl) | [Rock glacier pressure ridges](terrain/lib/60_rock_glacier_pressure_ridges.glsl) | [Thermokarst retrogressive slump](terrain/lib/61_thermokarst_retrogressive_slump.glsl) |
+| :---: | :---: | :---: |
+| [![Drumlin esker crosscut](previews/terrain/59_drumlin_esker_crosscut.jpg)](terrain/lib/59_drumlin_esker_crosscut.glsl) | [![Rock glacier pressure ridges](previews/terrain/60_rock_glacier_pressure_ridges.jpg)](terrain/lib/60_rock_glacier_pressure_ridges.glsl) | [![Thermokarst retrogressive slump](previews/terrain/61_thermokarst_retrogressive_slump.jpg)](terrain/lib/61_thermokarst_retrogressive_slump.glsl) |
+
+#### Coastal deposition and inundation
+
+| [Raised beach staircase](terrain/lib/62_raised_beach_staircase.glsl) | [Ria drowned valleys](terrain/lib/63_ria_drowned_valleys.glsl) | [Tombolo wave shadow](terrain/lib/64_tombolo_wave_shadow.glsl) |
+| :---: | :---: | :---: |
+| [![Raised beach staircase](previews/terrain/62_raised_beach_staircase.jpg)](terrain/lib/62_raised_beach_staircase.glsl) | [![Ria drowned valleys](previews/terrain/63_ria_drowned_valleys.jpg)](terrain/lib/63_ria_drowned_valleys.glsl) | [![Tombolo wave shadow](previews/terrain/64_tombolo_wave_shadow.jpg)](terrain/lib/64_tombolo_wave_shadow.glsl) |
+
+#### Desert landforms
+
+| [Star dune slipfaces](terrain/lib/65_star_dune_slipfaces.glsl) | [Inselberg pediment](terrain/lib/66_inselberg_pediment.glsl) | [Desert pavement wadi](terrain/lib/67_desert_pavement_wadi.glsl) |
+| :---: | :---: | :---: |
+| [![Star dune slipfaces](previews/terrain/65_star_dune_slipfaces.jpg)](terrain/lib/65_star_dune_slipfaces.glsl) | [![Inselberg pediment](previews/terrain/66_inselberg_pediment.jpg)](terrain/lib/66_inselberg_pediment.glsl) | [![Desert pavement wadi](previews/terrain/67_desert_pavement_wadi.jpg)](terrain/lib/67_desert_pavement_wadi.glsl) |
 
 ## Volume studies
 
