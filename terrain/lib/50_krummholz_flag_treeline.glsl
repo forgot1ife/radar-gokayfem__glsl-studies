@@ -61,18 +61,19 @@ float ridge(vec2 p) {
   float v = 2.0 * fb(p) - 1.0;
   return 1.0 - sqrt(v * v + 0.0025);
 }
-// Sharp multi-octave ridged multifractal for fractured alpine granite peaks & rock slabs
+// Smooth C2 ridged multifractal for fractured alpine granite peaks & rock crags (no fold seams)
 float alpineCrag(vec2 p) {
   float acc = 0.0;
   float amp = 0.56;
   float w = 1.0;
   vec2 q = p;
   for (int i = 0; i < 4; i++) {
-    float v = 1.0 - abs(2.0 * n(q) - 1.0);
+    float s = 2.0 * n(q) - 1.0;
+    float v = 1.0 - sqrt(s * s + 0.008);
     v = v * v * w;
-    w = sat(v * 1.85);
+    w = sat(v * 1.75);
     acc += v * amp;
-    q = R * q * 2.12 + vec2(11.3, -7.7);
+    q = R * q * 2.07 + vec2(11.3, -7.7);
     amp *= 0.48;
   }
   return acc;
@@ -102,48 +103,53 @@ const vec3 RLOOK   = vec3(-12.0, 5.2, 4.0);
 // Crisp late-afternoon alpine cross-light raking from front-right across the granite & flag crowns
 const vec3 SUN_DEF = vec3(0.72, 0.35, -0.60);
 
-// Domain-warped fractured alpine granite ledges & frost-shattered bedrock micro-relief (no low-poly facets)
+// Domain-warped fractured alpine granite ledges, tabular exfoliation slabs & bedded bedrock ribs
 float graniteLedges(vec2 p) {
   vec2 w = vec2(fb3(p * 0.14 + vec2(3.1, -1.7)), fb3(p * 0.14 + vec2(-5.4, 2.9))) - 0.5;
-  vec2 q = p + 3.2 * w;
-  float joint1 = ridge(q * vec2(0.11, 0.22) + vec2(1.7, 4.2));
-  float joint2 = ridge(R * q * vec2(0.24, 0.14) - vec2(2.3, 0.9));
-  float strata = 0.5 + 0.5 * sin(q.x * 0.18 + q.y * 0.11 + 2.4 * fb3(q * 0.09));
-  return 0.52 * joint1 + 0.32 * joint2 + 0.16 * strata;
+  vec2 q = p + 2.6 * w;
+  float joint1 = ridge(q * vec2(0.14, 0.26) + vec2(1.7, 4.2));
+  float joint2 = ridge(R * q * vec2(0.30, 0.18) - vec2(2.3, 0.9));
+  // Terraced tabular granite slabs (flat upper faces, crisp frost-split edges, never cones!)
+  float rawBench = fb3(q * vec2(0.22, 0.34) + vec2(5.1, -2.3));
+  float tabular = band(0.46, 0.62, rawBench) * (0.65 + 0.35 * ridge(q * 0.72 + vec2(1.4, 3.1)));
+  return 0.38 * joint1 + 0.24 * joint2 + 0.38 * tabular;
+}
+
+// Clustered low tabular granite outcrop mask (natural flat-topped alpine bedrock benches)
+float graniteOutcropMask(vec2 p) {
+  vec2 w = vec2(fb3(p * 0.15 + vec2(1.2, -3.4)), fb3(p * 0.15 + vec2(-2.8, 2.1))) - 0.5;
+  vec2 q = p + 2.2 * w;
+  float cluster = band(0.44, 0.72, fb3(q * 0.085 + vec2(4.1, -1.7)));
+  float slab = band(0.48, 0.66, fb3(q * vec2(0.28, 0.42) + vec2(2.3, 6.1)));
+  return cluster * slab;
 }
 
 // Alpine mountain saddle (col) with windward rocky crest on left, curved col across center,
 // sheltered leeward basin dropping steadily to the right, and fractured glaciated peaks behind.
 float height(vec2 p) {
-  // Saddle crest curves diagonally from left-foreground toward center-midground
   float crestZ = 10.0 + 11.0 * sin(p.x * 0.024) - 0.10 * p.x;
   float dz = p.y - crestZ;
 
-  // Saddle elevation: high windward granite crest on left, smooth col at x~0,
-  // dipping sharply into sheltered leeward subalpine basin on the right (x > 10)
   float colArch = 20.5 * exp(-sq(dz / 58.0));
   float leftCrag = 32.0 * band(-14.0, -72.0, p.x) * (0.58 + 0.42 * exp(-sq((dz - 8.0) / 76.0)));
   float leeBasin = -18.0 * band(3.0, 48.0, p.x) * (1.0 - 0.62 * band(85.0, 175.0, p.y));
   float farRightFlank = 22.0 * band(95.0, 215.0, p.x) * band(15.0, 120.0, p.y);
-
-  // Broad glacial valley trough behind the saddle before the high alpine massif rises
   float trough = -12.0 * exp(-sq((p.y - 108.0) / 48.0)) * band(-60.0, 35.0, p.x);
 
   // Dramatic distant glaciated granite massif (z > 145m) with sharp arêtes & couloirs
   float rangeMask = band(128.0, 295.0, p.y);
-  float peak1 = 112.0 * exp(-sq((p.x + 88.0) / 108.0)) * band(150.0, 340.0, p.y);
-  float peak2 = 136.0 * exp(-sq((p.x - 36.0) / 118.0)) * band(180.0, 390.0, p.y);
-  float peak3 = 104.0 * exp(-sq((p.x - 195.0) / 120.0)) * band(160.0, 360.0, p.y);
+  float peak1 = 116.0 * exp(-sq((p.x + 88.0) / 108.0)) * band(150.0, 340.0, p.y);
+  float peak2 = 142.0 * exp(-sq((p.x - 36.0) / 118.0)) * band(180.0, 390.0, p.y);
+  float peak3 = 108.0 * exp(-sq((p.x - 195.0) / 120.0)) * band(160.0, 360.0, p.y);
   float massif = rangeMask * (
-      62.0 * alpineCrag(p * vec2(0.0052, 0.0064) + vec2(2.1, -0.8)) +
-      36.0 * ridge(p * vec2(0.012, 0.010) + vec2(-1.4, 3.2))) +
-      (peak1 + peak2 + peak3) * (0.52 + 0.58 * alpineCrag(p * vec2(0.0095, 0.0085) + vec2(4.2, 1.3)));
+      64.0 * alpineCrag(p * vec2(0.0052, 0.0064) + vec2(2.1, -0.8)) +
+      38.0 * ridge(p * vec2(0.012, 0.010) + vec2(-1.4, 3.2))) +
+      (peak1 + peak2 + peak3) * (0.50 + 0.60 * alpineCrag(p * vec2(0.0095, 0.0085) + vec2(4.2, 1.3)));
 
-  // Smooth C2 glacial bedrock ribs, granite benches, and scree micro-undulation
   float macroRelief = 4.6 * fb(p * 0.019 + vec2(3.1, -1.7)) +
                       2.0 * alpineCrag(p * vec2(0.032, 0.026) + vec2(1.2, 2.7));
-  float rockZone = band(16.0, 28.0, 7.5 + colArch + leftCrag + leeBasin) * (1.0 - band(105.0, 155.0, p.y));
-  float ledges = rockZone * (1.55 * graniteLedges(p) + 0.35 * fb(p * 0.42));
+  float rockZone = band(15.0, 27.0, 7.5 + colArch + leftCrag + leeBasin) * (1.0 - band(105.0, 155.0, p.y));
+  float ledges = rockZone * (1.85 * graniteLedges(p) + 0.45 * fb(p * 0.55) + 0.52 * graniteOutcropMask(p));
 
   return 7.5 + colArch + leftCrag + leeBasin + farRightFlank + trough + massif + macroRelief + ledges;
 }
@@ -279,45 +285,50 @@ vec3 terrainMaterial(vec3 p, vec3 N, float px, float ex, out float snowAmt) {
   float ledge = graniteLedges(q);
 
   // Fractured alpine granite: pale quartz-grey faces, dark joint crevices, warm iron weathering
-  vec3 granLight = vec3(0.40, 0.39, 0.37);
-  vec3 granDark  = vec3(0.09, 0.10, 0.115);
-  vec3 granite   = mix(granDark, granLight, 0.22 + 0.55 * fine + 0.24 * scree);
-  granite = mix(granite, vec3(0.28, 0.23, 0.17), band(0.50, 0.82, crk) * 0.48);
-  // Steep high alpine cliff walls show dark glacially-scoured slate-granite crags
-  float highCliff = band(42.0, 88.0, y) * (1.0 - band(0.54, 0.84, N.y));
-  granite = mix(granite, mix(vec3(0.075, 0.085, 0.105), vec3(0.22, 0.23, 0.25), fine), highCliff * 0.88);
+  vec3 granLight = vec3(0.42, 0.40, 0.37);
+  vec3 granDark  = vec3(0.075, 0.082, 0.098);
+  float outcrop  = graniteOutcropMask(q);
+  vec3 granite   = mix(granDark, granLight, 0.18 + 0.50 * fine + 0.24 * scree + 0.24 * outcrop);
+  granite = mix(granite, vec3(0.28, 0.22, 0.15), band(0.48, 0.80, crk) * 0.50);
+  // Crisp dark fracture crevices between rock ribs
+  granite *= mix(1.0, 0.52, band(0.68, 0.90, ridge(q * 0.55 + vec2(1.3, 3.7))) * (1.0 - outcrop * 0.5));
+  // Steep high alpine cliff walls show dramatic dark slate-granite crags contrasting with white snow!
+  float highCliff = band(42.0, 86.0, y) * (1.0 - band(0.56, 0.86, N.y));
+  vec3 darkSlate = mix(vec3(0.055, 0.068, 0.092), vec3(0.18, 0.195, 0.225), fine);
+  granite = mix(granite, darkSlate, highCliff * 0.92);
 
-  // Crustose yellow-green Rhizocarpon map lichen colonizing wind-scoured foreground granite
-  float lichen = band(0.52, 0.74, fb3(q * 0.62 + vec2(8.1, -3.4))) *
-                 band(0.42, 0.84, N.y) * band(0.38, 0.86, ex) * (1.0 - band(38.0, 54.0, y));
-  granite = mix(granite, vec3(0.32, 0.35, 0.11), lichen * 0.66);
+  // Crustose yellow-green Rhizocarpon map lichen colonizing wind-scoured foreground granite slabs
+  float lichen = band(0.48, 0.72, fb3(q * 0.72 + vec2(8.1, -3.4)) + 0.18 * outcrop) *
+                 band(0.42, 0.84, N.y) * band(0.36, 0.86, ex) * (1.0 - band(38.0, 54.0, y));
+  granite = mix(granite, vec3(0.30, 0.34, 0.10), lichen * 0.68);
 
-  // Alpine fellfield sedge / golden-russet crowberry & heather cushions across the col
-  vec3 sedge   = mix(vec3(0.16, 0.15, 0.068), vec3(0.27, 0.20, 0.088), fine);
-  vec3 heather = mix(vec3(0.15, 0.088, 0.052), vec3(0.24, 0.12, 0.064), macro);
-  vec3 turf    = mix(sedge, heather, band(0.32, 0.72, macro)) * (0.82 + 0.34 * scree);
+  // Alpine fellfield sedge / golden-russet crowberry & dark heather cushions across the col
+  float tuft = fb3(q * 3.8 + vec2(-2.1, 5.4));
+  vec3 sedge   = mix(vec3(0.13, 0.125, 0.052), vec3(0.26, 0.19, 0.075), fine);
+  vec3 heather = mix(vec3(0.11, 0.062, 0.038), vec3(0.22, 0.105, 0.052), macro);
+  vec3 turf    = mix(sedge, heather, band(0.30, 0.70, macro)) * (0.72 + 0.48 * tuft);
 
   // Sheltered subalpine forest floor: mossy needle duff & dark bilberry under tall spruce
-  vec3 duff = mix(vec3(0.044, 0.074, 0.036), vec3(0.105, 0.132, 0.052), fine);
+  vec3 duff = mix(vec3(0.040, 0.072, 0.034), vec3(0.100, 0.128, 0.048), fine);
 
-  float soilMask    = band(0.56, 0.86, N.y) * (1.0 - band(32.0, 44.0, y));
+  float soilMask    = band(0.56, 0.86, N.y) * (1.0 - band(32.0, 44.0, y)) * (1.0 - outcrop * 0.90);
   float forestFloor = (1.0 - band(0.18, 0.48, ex)) * soilMask;
   float tundraFloor = band(0.16, 0.56, ex) * (1.0 - band(0.68, 0.90, ex)) * soilMask *
-                      (1.0 - 0.58 * band(0.48, 0.80, ledge));
+                      (1.0 - 0.62 * band(0.46, 0.78, ledge));
 
   vec3 col = mix(granite, turf, tundraFloor * 0.88);
   col = mix(col, duff, forestFloor * 0.92);
 
-  // Selective snowdrifts: sheltered leeward snowbanks & high alpine benches/couloirs,
-  // leaving steep dark granite crags crisply contrasted against sunlit snow!
+  // Selective snowdrifts: sheltered leeward snowbanks & high alpine couloirs/benches,
+  // leaving steep dark slate-granite crags crisply contrasted against sunlit white snow!
   float leeHollow = (1.0 - band(0.25, 0.68, ex)) * band(0.68, 0.90, N.y);
   float localPatch = band(0.64, 0.84, fb(q * vec2(0.05, 0.08) + vec2(3.3, 1.2)) + 0.18 * leeHollow) *
                      band(22.0, 35.0, y) * band(0.62, 0.86, N.y);
-  float alpineSnow = band(48.0, 88.0, y) * band(0.62, 0.86, N.y + 0.16 * (macro - 0.5));
+  float alpineSnow = band(48.0, 86.0, y) * band(0.58, 0.84, N.y + 0.18 * (macro - 0.5));
   snowAmt = sat(max(localPatch * 0.82, alpineSnow));
 
   float sastrugi = n(vec2(dot(q, WIND_DIR) * 0.35, dot(q, WIND_PERP) * 1.15));
-  vec3 snowCol = mix(vec3(0.70, 0.78, 0.88), vec3(0.92, 0.94, 0.98), 0.35 + 0.65 * sastrugi);
+  vec3 snowCol = mix(vec3(0.74, 0.81, 0.90), vec3(0.95, 0.97, 1.0), 0.35 + 0.65 * sastrugi);
   col = mix(col, snowCol, snowAmt);
   return col;
 }
@@ -539,30 +550,41 @@ void visitTreeCell(vec3 o, vec3 v, vec2 id, float windWave, float galeBoost, flo
 
   if (s.prostrate > 0.55) {
     // --- PROSTRATE KRUMMHOLZ LAYERING MAT ---
+    // Deeply rooted twisted windward root-buttress + varied low bent deadwood + dense slope-hugging cushions!
     float slopeAlongWind = clamp(dot(s.slopeGrad, WIND_DIR), -0.45, 0.45);
-    vec3 creepDir = normalize(vec3(WIND_DIR.x, slopeAlongWind + 0.10, WIND_DIR.y));
-    vec3 snagTip = origin + vec3(-WIND_DIR.x * 0.72, 0.58 + 0.34 * s.seed, -WIND_DIR.y * 0.72);
-    woodSegment(o, v, origin - vec3(0.0, 0.28, 0.0), snagTip, 0.11, 0.028,
-                barkCol, 0.94, phenoCode, t, norm, pigment, matId, occl, hitPheno);
+    vec3 creepDir = normalize(vec3(WIND_DIR.x, slopeAlongWind + 0.04, WIND_DIR.y));
+    // Varied twisted windward deadwood root/elbow (breaks any visual repetition between neighboring mats)
+    float twistYaw = (s.seed - 0.5) * 0.85;
+    vec2 snagDir = normalize(-WIND_DIR * cos(twistYaw) + WIND_PERP * sin(twistYaw));
+    vec3 snagMid = origin + vec3(snagDir.x * 0.35, 0.20 + 0.12 * s.seed, snagDir.y * 0.35);
+    vec3 snagTip = snagMid + vec3(WIND_DIR.x * 0.25 + snagDir.x * 0.28, 0.26 + 0.22 * hash(id + 4.1),
+                                  WIND_DIR.y * 0.25 + snagDir.y * 0.28);
+    woodSegment(o, v, origin - vec3(0.0, 0.32, 0.0), snagMid, 0.13, 0.075,
+                barkCol, 0.90, phenoCode, t, norm, pigment, matId, occl, hitPheno);
+    woodSegment(o, v, snagMid, snagTip, 0.075, 0.022,
+                barkCol, 0.96, phenoCode, t, norm, pigment, matId, occl, hitPheno);
 
     for (int r = 0; r < 2; r++) {
       float side = (r == 0) ? -1.0 : 1.0;
-      vec2 lat = WIND_PERP * side * (0.48 + 0.35 * s.seed);
-      vec3 midP = origin + creepDir * (s.width * 0.58) + vec3(lat.x, 0.24, lat.y);
-      vec3 tipP = origin + creepDir * (s.width * 1.22) + vec3(lat.x * 1.45, 0.34 + swayAmt * 0.4, lat.y * 1.45);
-      if (startT < 78.0) {
-        woodSegment(o, v, origin + vec3(0.0, 0.06, 0.0), midP, 0.09, 0.042,
-                    barkCol, 0.80, phenoCode, t, norm, pigment, matId, occl, hitPheno);
+      vec2 lat = WIND_PERP * side * (0.42 + 0.38 * hash(id + float(r) * 6.3));
+      vec3 midP = origin + creepDir * (s.width * 0.54) + vec3(lat.x, 0.10, lat.y);
+      vec3 tipP = origin + creepDir * (s.width * 1.18) + vec3(lat.x * 1.35, 0.20 + swayAmt * 0.35, lat.y * 1.35);
+      // Sample actual ground elevation at mid/tip so prostrate runners genuinely hug uneven terrain!
+      midP.y = height(midP.xz) + 0.16;
+      tipP.y = height(tipP.xz) + 0.26 + swayAmt * 0.30;
+      if (startT < 82.0) {
+        woodSegment(o, v, origin - vec3(0.0, 0.08, 0.0), midP, 0.095, 0.045,
+                    barkCol, 0.78, phenoCode, t, norm, pigment, matId, occl, hitPheno);
       }
       int pads = (startT < 68.0 || uReference) ? 4 : 3;
       for (int k = 0; k < 4; k++) {
         if (k >= pads) break;
-        float fu = (float(k) + 0.42) / float(pads);
-        vec3 padPos = mix(origin + vec3(0.0, 0.24, 0.0), tipP, fu);
-        padPos.xz += WIND_DIR * (swayAmt * 0.55 * fu) + WIND_PERP * sin(float(k) * 2.7 + s.seed * 6.0) * 0.32;
-        padPos.y += 0.12 + 0.20 * fu;
-        vec3 padR = vec3(0.76 + 0.40 * fu, 0.32 + 0.15 * (1.0 - fu * 0.35), 0.72 + 0.36 * fu) * (0.72 + 0.32 * s.seed);
-        boughSpray(o, v, padPos, padR, WIND_DIR * 0.34, needleCol * 1.12,
+        float fu = (float(k) + 0.32) / float(pads);
+        vec3 padPos = mix(origin + vec3(0.0, 0.16, 0.0), tipP, fu);
+        padPos.xz += WIND_DIR * (swayAmt * 0.50 * fu) + WIND_PERP * sin(float(k) * 2.7 + s.seed * 6.0) * 0.34;
+        padPos.y = height(padPos.xz) + 0.18 + 0.14 * fu;
+        vec3 padR = vec3(0.82 + 0.42 * fu, 0.36 + 0.14 * (1.0 - fu * 0.3), 0.78 + 0.38 * fu) * (0.76 + 0.32 * s.seed);
+        boughSpray(o, v, padPos, padR, WIND_DIR * 0.34, needleCol * 1.10,
                    s.seed + float(r) * 0.37 + float(k) * 0.21, frostAmt, phenoCode,
                    t, norm, pigment, matId, occl, hitPheno);
       }
@@ -896,7 +918,7 @@ void main() {
     vec3 albedo = terrainMaterial(p, normal, footprint, ex, snowAmt);
 
     float well = (t < 185.0) ? contactShadow(q) : 0.0;
-    albedo = mix(albedo, vec3(0.045, 0.052, 0.038), band(0.55, 0.95, well) * 0.45 * (1.0 - snowAmt));
+    albedo = mix(albedo, vec3(0.035, 0.042, 0.030), band(0.35, 0.92, well) * 0.62 * (1.0 - snowAmt));
 
     // Distant subalpine forest cover beyond DDA proxy cutoff (> 190m)
     float distCanopy = band(165.0, 235.0, t) * (1.0 - band(0.32, 0.62, ex)) *
@@ -916,19 +938,19 @@ void main() {
     vec3 microN2 = vec3(n(b2 + vec2(0.18, 0.0)) - n(b2 - vec2(0.18, 0.0)),
                         0.0,
                         n(b2 + vec2(0.0, 0.18)) - n(b2 - vec2(0.0, 0.18)));
-    normal = normalize(normal + fade1 * 0.52 * microN1 + fade2 * 0.38 * microN2);
-    float pebble = fb3(q * 2.4) * 0.6 + n(q * 11.5) * 0.4;
-    albedo *= 0.80 + 0.32 * mix(0.5, pebble, fade1) + 0.14 * (n(q * 24.0) - 0.5) * fade2;
+    normal = normalize(normal + fade1 * 0.62 * microN1 + fade2 * 0.44 * microN2);
+    float pebble = fb3(q * 2.4) * 0.55 + n(q * 11.5) * 0.45;
+    albedo *= 0.76 + 0.36 * mix(0.5, pebble, fade1) + 0.18 * (n(q * 24.0) - 0.5) * fade2;
 
-    // Terrain self-shadowing
+    // Terrain self-shadowing (tighter near-surface stepping eliminates grazing shadow stair-stepping)
     float vis = 1.0;
-    float reach = 0.18;
-    for (int i = 0; i < 46; i++) {
+    float reach = 0.09;
+    for (int i = 0; i < 56; i++) {
       vec3 a = p + sun * reach;
       float g = a.y - height(a.xz);
-      vis = min(vis, sat(0.5 + g / (0.04 + reach * 0.055)));
+      vis = min(vis, sat(0.5 + g / (0.025 + reach * 0.048)));
       if (vis < 0.005 || reach > 320.0) break;
-      reach += clamp(g * 0.56, reach * 0.10 + 0.05, reach * 0.26 + 0.50);
+      reach += clamp(g * 0.48, reach * 0.065 + 0.035, reach * 0.22 + 0.42);
     }
 
     if (vis > 0.04 && t < 180.0) {

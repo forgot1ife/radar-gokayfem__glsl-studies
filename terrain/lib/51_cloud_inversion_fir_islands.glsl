@@ -108,40 +108,43 @@ const vec3 RLOOK   = vec3(-26.0, -10.0, -36.0);
 const vec3 SUN_DEF = vec3(0.76, 0.23, 0.61);
 
 // Broad, naturally ridged montane fir islands separated by deep mist-flooded dendritic drainages:
-// Valley floor sits at ~16..26m; inversion cloud sea floods to ~56m; lush wooded islands rise to 70..92m!
+// Valley floor sits at ~16..26m; inversion cloud sea floods to ~56.5m; lush wooded islands rise to 72..92m!
 float height(vec2 p) {
   vec2 wp = p + 12.0 * (vec2(fb3(p * 0.015 + vec2(1.7, -2.3)),
                              fb3(p * 0.015 + vec2(-3.1, 4.2))) - 0.5);
 
-  // Submerged dendritic valley floor (~16..24m, deep below 56m inversion sea)
-  float valleyBase = 16.0 + 6.5 * fb(p * 0.0085 + vec2(2.3, -1.8));
+  // Deep dendritic valley floor (~16..24m, cleanly below 56.5m inversion sea)
+  float valleyBase = 16.0 + 6.0 * fb(p * 0.0085 + vec2(2.3, -1.8));
 
   // Foreground rocky-and-forested overlook ridge spur (left foreground, crest ~74m)
-  vec2 dF = (wp - vec2(-36.0, -54.0)) / vec2(44.0, 42.0);
+  vec2 dF = (wp - vec2(-38.0, -56.0)) / vec2(42.0, 40.0);
   float foreSpur = 58.0 * exp(-dot(dF, dF));
 
-  // Foreground-right wooded fir island nose (crest ~72m) with rugged flanks dipping cleanly under 56m mist
-  vec2 dFN = (wp - vec2(44.0, 24.0)) / vec2(42.0, 38.0);
-  float foreRightNose = 50.0 * exp(-dot(dFN, dFN)) * (0.80 + 0.28 * ridge(p * 0.022 + vec2(3.1, -1.2)));
+  // Deeply incised foreground drainage basin carving cleanly between overlook and right fir island
+  // (eliminates any shallow submerged dome peeking through foreground inversion fog!)
+  float foreTrough = -16.0 * exp(-sq((p.x - 10.0) / 26.0) - sq((p.y + 12.0) / 24.0));
 
-  // Midground Left Fir Island: lush wooded mountain island rising out of the cloud sea (crest ~84m)
+  // Foreground-right wooded fir island nose (pushed cleanly across drainage, crest ~74m)
+  vec2 dFN = (wp - vec2(50.0, 32.0)) / vec2(40.0, 36.0);
+  float foreRightNose = 54.0 * exp(-dot(dFN, dFN)) * (0.78 + 0.30 * ridge(p * 0.024 + vec2(3.1, -1.2)));
+
+  // Midground Left Fir Island: rugged wooded mountain island rising out of cloud sea (crest ~84m)
   vec2 dL = (wp - vec2(-72.0, 88.0)) / vec2(54.0, 46.0);
-  float islandLeft = 64.0 * exp(-dot(dL, dL)) * (0.78 + 0.30 * ridge(p * 0.018 + vec2(1.4, 2.7)));
-  // Side drainage notch carving down the left island flank so firs dip into mist
+  float islandLeft = 64.0 * exp(-dot(dL, dL)) * (0.76 + 0.34 * ridge(p * 0.020 + vec2(1.4, 2.7)));
   float leftNotch = -16.0 * exp(-sq((p.x + 48.0 - 0.25 * (p.y - 76.0)) / 11.5)) *
                     exp(-sq((p.y - 76.0) / 34.0));
 
-  // Midground Right-Center Fir Island Ridge: sweeping forested mountain island (crest ~88m) with mist gully
-  vec2 dR = (wp - vec2(58.0, 128.0)) / vec2(68.0, 54.0);
-  float islandRight = 66.0 * exp(-dot(dR, dR)) * (0.78 + 0.30 * ridge(p * 0.016 - vec2(2.1, 0.8)));
-  float rightGully = -18.0 * exp(-sq((p.x - 36.0 + 0.30 * (p.y - 118.0)) / 12.0)) *
-                     exp(-sq((p.y - 116.0) / 36.0));
+  // Midground Right-Center Fir Island Ridge: sweeping forested mountain island (crest ~88m)
+  vec2 dR = (wp - vec2(58.0, 130.0)) / vec2(68.0, 54.0);
+  float islandRight = 66.0 * exp(-dot(dR, dR)) * (0.76 + 0.34 * ridge(p * 0.018 - vec2(2.1, 0.8)));
+  float rightGully = -18.0 * exp(-sq((p.x - 36.0 + 0.30 * (p.y - 120.0)) / 12.0)) *
+                     exp(-sq((p.y - 118.0) / 36.0));
 
   // Central-far low wooded fir reef island emerging gently through the glowing cloud sea (crest ~68m)
   vec2 dC = (wp - vec2(-12.0, 195.0)) / vec2(48.0, 34.0);
   float islandCenter = 48.0 * exp(-dot(dC, dC)) * (0.82 + 0.24 * fb3(p * 0.022));
 
-  // Distant layered Cascade/alpine peaks rising high above the far cloud sea horizon (z > 275m)
+  // Distant layered Cascade/alpine peaks rising high above BOTH front (+Z) and reverse (-Z) horizons!
   float farMask = band(255.0, 445.0, p.y);
   float farPeaks = farMask * (
       96.0 * mountainCrag(p * vec2(0.0040, 0.0048) + vec2(3.1, -1.4)) +
@@ -149,11 +152,21 @@ float height(vec2 p) {
       72.0 * exp(-sq((p.x + 135.0) / 155.0)) * band(295.0, 550.0, p.y) +
       86.0 * exp(-sq((p.x - 115.0) / 165.0)) * band(315.0, 580.0, p.y));
 
-  float ribs = 4.0 * ridge(p * 0.028 + vec2(0.7, -3.1)) + 1.4 * fb3(p * 0.095);
+  float backMask = band(-175.0, -390.0, p.y);
+  float backRange = backMask * (
+      78.0 * mountainCrag(p * vec2(0.0044, 0.0052) + vec2(-2.3, 4.1)) +
+      46.0 * ridge(p * vec2(0.010, 0.009) + vec2(1.7, -3.2)) +
+      54.0 * exp(-sq((p.x + 95.0) / 145.0)) * band(-230.0, -480.0, p.y) +
+      62.0 * exp(-sq((p.x - 105.0) / 155.0)) * band(-250.0, -510.0, p.y));
 
-  return valleyBase + foreSpur + foreRightNose +
-         islandLeft + leftNotch + islandRight + rightGully + islandCenter +
-         farPeaks + ribs;
+  // Stratified fractured granite ribs & crags on emergent islands
+  float rawH = valleyBase + foreSpur + foreTrough + foreRightNose +
+               islandLeft + leftNotch + islandRight + rightGully + islandCenter;
+  float cragMask = band(48.0, 74.0, rawH) * (1.0 - farMask) * (1.0 - backMask);
+  float ribs = 4.2 * ridge(p * 0.028 + vec2(0.7, -3.1)) +
+               cragMask * (2.6 * mountainCrag(p * 0.055 + vec2(-1.4, 2.2)) + 0.9 * fb3(p * 0.16));
+
+  return max(8.0, rawH) + farPeaks + backRange + ribs;
 }
 
 float terrainSlope(vec2 q) {
@@ -163,40 +176,41 @@ float terrainSlope(vec2 q) {
   return length(vec2(hx, hz)) / (2.0 * d);
 }
 
-// Inversion lid height field (billowing thermal cap with gentle harmonic gravity waves).
+// Inversion lid height field (sculpted stratocumulus billow pillows with cyclic harmonic drift).
 float inversionLid(vec2 q, float baseLid, float windWave) {
   float s1 = sin(windWave), c1 = cos(windWave);
   vec2 driftA = vec2(4.2 * s1, 2.4 * c1);
   vec2 driftB = vec2(-2.8 * c1, 3.6 * s1);
-  float billow1 = fb3((q + driftA) * 0.018 + vec2(1.4, -2.1));
-  float billow2 = fb3((q + driftB) * 0.048 + vec2(-3.2, 4.5));
-  float wave = 4.6 * (billow1 - 0.46) + 2.1 * (billow2 - 0.50);
+  float billow1 = fb3((q + driftA) * 0.022 + vec2(1.4, -2.1));
+  float billow2 = fb3((q + driftB) * 0.056 + vec2(-3.2, 4.5));
+  float puff    = sq(n((q + driftA * 0.6) * 0.092 + vec2(6.1, -1.9)));
+  float wave = 5.4 * (billow1 - 0.44) + 2.6 * (billow2 - 0.48) + 1.6 * (puff - 0.35);
   return baseLid + wave;
 }
 
 // Height-bounded inversion fog density at world point p.
-// Sharp thermal capping inversion top + sculpted stratocumulus billows + valley drainage pooling.
+// Sharp thermal capping inversion top + sculpted stratocumulus pillows + valley drainage pooling.
 float fogDensity(vec3 p, float baseLid, float windWave, float terrainH) {
   float lid = inversionLid(p.xz, baseLid, windWave);
   float belowLid = lid - p.y;
-  if (belowLid < -2.4) return 0.0;
+  if (belowLid < -2.6) return 0.0;
 
-  float topProfile = band(-2.0, 3.4, belowLid);
+  float topProfile = band(-2.2, 3.2, belowLid);
   float agl = p.y - terrainH;
-  float groundContact = band(-0.6, 1.6, agl);
+  float groundContact = band(-0.6, 1.5, agl);
 
   float s1 = sin(windWave), c1 = cos(windWave);
   vec3 adv1 = vec3(3.2 * s1, 0.5 * c1, 2.2 * c1);
   vec3 adv2 = vec3(-2.4 * c1, -0.4 * s1, 2.8 * s1);
-  float turb1 = n3((p + adv1) * vec3(0.038, 0.095, 0.038) + vec3(2.1, 0.7, -1.4));
-  float turb2 = n3((p + adv2) * vec3(0.096, 0.20, 0.096) + vec3(-4.3, 1.9, 3.2));
-  float cloudCell = 0.62 * turb1 + 0.38 * turb2;
+  float turb1 = n3((p + adv1) * vec3(0.044, 0.11, 0.044) + vec3(2.1, 0.7, -1.4));
+  float turb2 = n3((p + adv2) * vec3(0.115, 0.24, 0.115) + vec3(-4.3, 1.9, 3.2));
+  float cloudCell = 0.58 * turb1 + 0.42 * turb2;
 
-  float depthMix = band(1.0, 9.5, belowLid);
-  float wispyTop = band(0.28, 0.68, cloudCell + 0.34 * depthMix);
-  float drainagePool = 1.0 + 0.72 * band(baseLid + 1.5, baseLid - 14.0, terrainH);
+  float depthMix = band(1.0, 8.5, belowLid);
+  float wispyTop = band(0.32, 0.72, cloudCell + 0.32 * depthMix);
+  float drainagePool = 1.0 + 0.85 * band(baseLid + 1.5, baseLid - 14.0, terrainH);
 
-  return topProfile * groundContact * wispyTop * drainagePool * 0.076;
+  return topProfile * groundContact * wispyTop * drainagePool * 0.092;
 }
 
 // Integrate height-bounded inversion fog strictly over [tNear, min(tFar, tStop)].
@@ -233,8 +247,8 @@ vec4 integrateInversionFog(vec3 eye, vec3 v, float tStop, vec3 sun, vec3 sunCol,
   vec3 lightAcc = vec3(0.0);
   float tauAcc = 0.0;
 
-  vec3 coolTrough = (lightMode == 1) ? vec3(0.30) : vec3(0.20, 0.30, 0.52);
-  vec3 warmTop    = (lightMode == 1) ? vec3(0.95) : (lightMode == 3 ? vec3(1.48, 0.96, 0.60) : vec3(1.28, 0.98, 0.72));
+  vec3 coolTrough = (lightMode == 1) ? vec3(0.34) : vec3(0.34, 0.40, 0.56);
+  vec3 warmTop    = (lightMode == 1) ? vec3(0.96) : (lightMode == 3 ? vec3(1.52, 1.00, 0.64) : vec3(1.36, 1.04, 0.76));
 
   float tCur = tNear;
   for (int i = 0; i < 64; i++) {
@@ -254,26 +268,28 @@ vec4 integrateInversionFog(vec3 eye, vec3 v, float tStop, vec3 sun, vec3 sunCol,
       float stepTau = d * dt;
       tauAcc += stepTau;
 
-      // Directional sunlight self-shadowing across billow crests
-      vec3 pSun1 = p + sun * 8.5;
-      float dSun1 = fogDensity(pSun1, baseLid, windWave, h);
-      float cloudBeer = exp(-dSun1 * 22.0);
+      // Two-tap directional sunlight self-shadowing across stratocumulus pillows
+      float dSun1 = fogDensity(p + sun * 7.5, baseLid, windWave, h);
+      float dSun2 = fogDensity(p + sun * 18.0, baseLid, windWave, h);
+      float cloudBeer = exp(-(dSun1 * 18.0 + dSun2 * 12.0));
 
-      // Mountain-island shadows cast cleanly across the inversion cloud sea
+      // Smooth soft-penumbra mountain-island shadow cast gently across the cloud sea (no hard oval edges!)
       float islandShadow = 1.0;
-      vec3 pM1 = p + sun * 26.0;
-      vec3 pM2 = p + sun * 62.0;
-      if (pM1.y < height(pM1.xz) || pM2.y < height(pM2.xz)) {
-        islandShadow = 0.26;
+      for (int sIdx = 1; sIdx <= 4; sIdx++) {
+        float sd = float(sIdx) * 20.0;
+        vec3 pM = p + sun * sd;
+        float clearH = pM.y - height(pM.xz);
+        islandShadow = min(islandShadow, sat(0.5 + clearH / (7.5 + sd * 0.24)));
       }
+      islandShadow = mix(0.42, 1.0, islandShadow);
 
-      float lidFrac = sat(1.0 - (baseLid + 3.5 - p.y) / 13.0);
-      float powder = 1.0 - exp(-stepTau * 4.8);
-      float sunVis = cloudBeer * islandShadow * (0.28 + 0.72 * lidFrac);
+      float lidFrac = sat(1.0 - (baseLid + 4.0 - p.y) / 12.0);
+      float powder = 1.0 - exp(-stepTau * 5.2);
+      float sunVis = cloudBeer * islandShadow * (0.26 + 0.74 * lidFrac);
 
       vec3 scatter = mix(coolTrough * skyAmb * 2.1,
-                         warmTop * sunCol * (0.30 + 0.58 * phaseHG),
-                         sat(sunVis * (0.52 + 0.48 * powder)));
+                         warmTop * sunCol * (0.30 + 0.60 * phaseHG),
+                         sat(sunVis * (0.50 + 0.50 * powder)));
       float stepT = exp(-stepTau);
       lightAcc += T * scatter * (1.0 - stepT);
       T *= stepT;
@@ -292,21 +308,24 @@ vec3 terrainMaterial(vec3 p, vec3 N, float px, float baseLid) {
   float fine  = fb(q * 0.42 + vec2(-4.2, 3.1));
   float rck   = ridge(q * 0.24 + vec2(1.1, 2.8));
 
-  vec3 rockDark  = vec3(0.08, 0.088, 0.102);
-  vec3 rockLight = vec3(0.28, 0.27, 0.255);
-  vec3 rock = mix(rockDark, rockLight, 0.24 + 0.54 * fine + 0.24 * rck);
+  vec3 rockDark  = vec3(0.065, 0.072, 0.088);
+  vec3 rockLight = vec3(0.25, 0.245, 0.232);
+  float strata   = 0.5 + 0.5 * sin(y * 0.45 + 2.8 * fb3(q * 0.08));
+  float crevice  = band(0.64, 0.88, ridge(q * 0.36 + vec2(2.3, -1.9)));
+  vec3 rock = mix(rockDark, rockLight, 0.20 + 0.46 * fine + 0.22 * rck + 0.16 * strata);
+  rock *= mix(1.0, 0.54, crevice);
 
   // Rich damp montane moss, bracken fern & deep evergreen needle duff
-  vec3 moss = mix(vec3(0.032, 0.082, 0.038), vec3(0.11, 0.155, 0.056), fine);
-  vec3 duff = mix(vec3(0.085, 0.064, 0.040), vec3(0.16, 0.115, 0.062), macro);
-  vec3 floorCol = mix(duff, moss, band(0.30, 0.72, macro));
+  vec3 moss = mix(vec3(0.028, 0.078, 0.036), vec3(0.105, 0.148, 0.052), fine);
+  vec3 duff = mix(vec3(0.078, 0.058, 0.036), vec3(0.15, 0.108, 0.056), macro);
+  vec3 floorCol = mix(duff, moss, band(0.28, 0.70, macro));
 
   // Mist-soaked shoreline condensation darkening right near the inversion interface
   float mistWet = exp(-sq((y - baseLid) / 9.5));
-  floorCol *= mix(1.0, 0.65, mistWet);
+  floorCol *= mix(1.0, 0.62, mistWet);
 
-  // Exposed rocky outcrops on foreground ridge crest & steep cliffs
-  float vegMask = band(0.48, 0.80, N.y) * (1.0 - band(90.0, 118.0, y)) * (1.0 - 0.55 * band(0.62, 0.86, rck));
+  // Exposed rocky outcrops on steep island cliffs; rich mossy forest floor on slopes
+  float vegMask = band(0.46, 0.78, N.y) * (1.0 - band(90.0, 118.0, y)) * (1.0 - 0.50 * band(0.62, 0.86, rck));
   vec3 col = mix(rock, floorCol, vegMask * 0.88);
 
   float farSnow = band(108.0, 144.0, y) * band(0.56, 0.84, N.y + 0.16 * (macro - 0.5));

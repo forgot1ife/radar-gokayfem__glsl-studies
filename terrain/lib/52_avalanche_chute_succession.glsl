@@ -79,9 +79,9 @@ float alpineCrag(vec2 p) {
   return acc;
 }
 
-const float FAR = 960.0;
-const float SLOPE = 4.4;
-const float HAZE = 780.0;
+const float FAR = 1020.0;
+const float SLOPE = 4.5;
+const float HAZE = 980.0;
 const float CELL = 5.2;
 
 // Camera presets (EYE/LOOK Y are offsets above terrain height when uEye==uTarget)
@@ -136,28 +136,45 @@ float trackMask(vec2 p) {
 }
 
 // Subalpine mountain wall + incised sinuous avalanche track + convex hummocky depositional lobe
-// + dramatic dark-granite & snow-couloir alpine headwall massif.
+// + dramatic craggy alpine starting couloirs & across-valley mountain range for reverse horizon.
 float height(vec2 p) {
-  float valleyFloor = 6.5 + 0.055 * (p.y + 45.0) + 3.2 * fb(p * 0.022 + vec2(1.4, -2.1));
+  // Valley floor trough around z in [-95, +5] with gentle drainage grade
+  float valleyFloor = 6.5 + 0.045 * clamp(p.y + 45.0, -45.0, 65.0) + 3.2 * fb(p * 0.022 + vec2(1.4, -2.1));
   float wallRamp = band(-4.0, 235.0, p.y);
-  float mountainWall = (132.0 + 26.0 * fb(p * 0.011 + vec2(3.2, 1.1))) * pow(wallRamp, 1.38);
+  float mountainWall = (128.0 + 24.0 * fb(p * 0.011 + vec2(3.2, 1.1))) * pow(wallRamp, 1.38);
 
   float cx = chuteCenterX(p.y);
   float sideDist = abs(p.x - cx);
-  float shoulders = 30.0 * band(26.0, 92.0, sideDist) * band(-10.0, 125.0, p.y) *
+  float shoulders = 32.0 * band(26.0, 92.0, sideDist) * band(-10.0, 125.0, p.y) *
                     (0.65 + 0.45 * ridge(p * 0.018 + vec2(-1.7, 2.8)));
 
-  // Dramatic craggy alpine peaks & starting-zone cirque ridges along the upper skyline (z > 165m)
-  float highMask = band(150.0, 320.0, p.y);
-  float leftPeak  = 68.0 * exp(-sq((p.x + 115.0) / 88.0)) * band(180.0, 350.0, p.y);
-  float rightPeak = 76.0 * exp(-sq((p.x - 95.0) / 92.0)) * band(185.0, 360.0, p.y);
+  // Dramatic craggy alpine headwall cirque, sharp granite arêtes & funneling starting couloirs (z > 145m)
+  float highMask = band(135.0, 300.0, p.y);
+  float leftPeak  = 84.0 * exp(-sq((p.x + 112.0) / 86.0)) * band(165.0, 340.0, p.y);
+  float rightPeak = 92.0 * exp(-sq((p.x - 92.0) / 90.0)) * band(170.0, 355.0, p.y);
+  float midButtress = 48.0 * exp(-sq((p.x - cx + 22.0) / 48.0)) * band(185.0, 350.0, p.y);
+  // Deep radial starting-zone couloirs carved into the headwall rock above the chute
+  float headCouloirs = -18.0 * band(130.0, 240.0, p.y) *
+                       exp(-sq((p.x - cx - 8.0 * sin(p.y * 0.03)) / 30.0)) *
+                       (0.55 + 0.45 * ridge(p * vec2(0.032, 0.014) + vec2(1.2, -0.7)));
   float highPeaks = highMask * (
-      86.0 * alpineCrag(p * vec2(0.0062, 0.0068) + vec2(2.4, -1.1)) +
-      42.0 * ridge(p * vec2(0.014, 0.012) - vec2(1.8, 3.4))) +
-      (leftPeak + rightPeak) * (0.55 + 0.55 * alpineCrag(p * vec2(0.011, 0.010) + vec2(3.3, 1.2)));
+      96.0 * alpineCrag(p * vec2(0.0068, 0.0074) + vec2(2.4, -1.1)) +
+      48.0 * ridge(p * vec2(0.016, 0.013) - vec2(1.8, 3.4))) +
+      (leftPeak + rightPeak + midButtress) * (0.48 + 0.62 * alpineCrag(p * vec2(0.012, 0.011) + vec2(3.3, 1.2))) +
+      headCouloirs;
+
+  // Across-valley forested mountain ridge & distant alpine peaks behind camera (z < -105m)
+  // Gives reverse downhill view (uView == 2) a deep dramatic valley-to-mountain horizon!
+  float acrossMask = band(-95.0, -290.0, p.y);
+  float acrossWall = acrossMask * (
+      92.0 * band(-105.0, -340.0, p.y) +
+      68.0 * alpineCrag(p * vec2(0.0058, 0.0064) + vec2(-3.1, 2.4)) +
+      36.0 * ridge(p * vec2(0.014, 0.011) + vec2(2.7, -1.5)) +
+      58.0 * exp(-sq((p.x + 105.0) / 115.0)) * band(-180.0, -420.0, p.y) +
+      64.0 * exp(-sq((p.x - 110.0) / 120.0)) * band(-190.0, -440.0, p.y));
 
   float tm = trackMask(p);
-  float scourDepth = -8.4 * tm * band(18.0, 95.0, p.y) * (1.0 - 0.30 * band(165.0, 225.0, p.y));
+  float scourDepth = -8.6 * tm * band(18.0, 95.0, p.y) * (1.0 - 0.25 * band(165.0, 225.0, p.y));
 
   // Convex hummocky depositional debris lobe piling up where the track hits the valley floor
   float lm = lobeMask(p);
@@ -165,14 +182,15 @@ float height(vec2 p) {
   if (lm > 0.001) {
     vec2 flowQ = vec2(p.x - cx, p.y);
     float hummock = fb(flowQ * vec2(0.11, 0.065) + vec2(4.2, -1.8));
-    float levees  = band(0.55, 0.92, abs(flowQ.x) / max(chuteHalfWidth(p.y), 1.0)) * 2.4;
-    float clastBump = 1.55 * sq(ridge(p * 0.24 + vec2(1.3, 2.7))) + 0.55 * fb3(p * 0.55);
+    float levees  = band(0.55, 0.92, abs(flowQ.x) / max(chuteHalfWidth(p.y), 1.0)) * 2.5;
+    // Rougher churned cobble/talus relief across the depositional fan
+    float clastBump = 1.65 * sq(ridge(p * 0.28 + vec2(1.3, 2.7))) + 0.72 * fb3(p * 0.72);
     lobeMound = lm * (2.4 + 4.8 * sq(hummock) + levees + clastBump);
   }
 
-  float ribs = 3.4 * ridge(p * vec2(0.036, 0.028) + vec2(0.9, -2.4)) + 1.1 * fb3(p * 0.14);
+  float ribs = 3.8 * ridge(p * vec2(0.038, 0.030) + vec2(0.9, -2.4)) + 1.2 * fb3(p * 0.14);
 
-  return valleyFloor + mountainWall + shoulders + highPeaks + scourDepth + lobeMound + ribs;
+  return valleyFloor + mountainWall + shoulders + highPeaks + acrossWall + scourDepth + lobeMound + ribs;
 }
 
 // Ecological chronosequence: Corridor Age Since Last Stand-Replacing Avalanche (in years, [0..120]).
@@ -215,39 +233,46 @@ vec3 terrainMaterial(vec3 p, vec3 N, float px, float age, out float snowAmt) {
   float scree = fb3(q * 1.65 + vec2(5.4, -1.7));
   float rck   = ridge(q * 0.22 + vec2(2.1, 0.8));
 
-  // Fractured dark alpine slate-granite crags & talus
-  vec3 rockDark  = vec3(0.075, 0.082, 0.098);
-  vec3 rockLight = vec3(0.27, 0.265, 0.255);
-  vec3 rock = mix(rockDark, rockLight, 0.22 + 0.54 * fine + 0.24 * rck);
+  // Fractured dark alpine slate-granite headwall crags with vertical couloir fracture streaks & bedding
+  vec3 rockDark  = vec3(0.052, 0.058, 0.072);
+  vec3 rockLight = vec3(0.22, 0.22, 0.215);
+  float strata   = 0.5 + 0.5 * sin(y * 0.26 + q.x * 0.05 + 2.8 * fb3(q * 0.04));
+  float vCrack   = band(0.54, 0.84, ridge(vec2(q.x * 0.16 + 0.04 * q.y, y * 0.035) + vec2(3.1, -1.2)));
+  vec3 rock = mix(rockDark, rockLight, 0.16 + 0.44 * fine + 0.24 * rck + 0.16 * strata);
+  rock *= mix(1.0, 0.46, vCrack * band(70.0, 115.0, y));
 
-  // Variegated rocky churned avalanche scree & crushed dark-grey/ochre cobbles (not pale plaster!)
-  vec3 rawScree = mix(vec3(0.13, 0.12, 0.105), vec3(0.31, 0.275, 0.225), 0.28 + 0.46 * scree + 0.26 * fine);
-  rawScree = mix(rawScree, vec3(0.20, 0.155, 0.105), band(0.42, 0.76, macro) * 0.45);
+  // Variegated dark-grey & earthy-ochre churned avalanche scree & angular cobbles on depositional lobe
+  float cobble = fb3(q * 2.8 + vec2(-1.4, 3.7));
+  vec3 rawScree = mix(vec3(0.095, 0.088, 0.078), vec3(0.28, 0.245, 0.195), 0.22 + 0.48 * scree + 0.30 * cobble);
+  rawScree = mix(rawScree, vec3(0.18, 0.135, 0.085), band(0.40, 0.74, macro) * 0.52);
+  // Dark mineral scree crevices between hummocks
+  rawScree *= mix(1.0, 0.62, band(0.62, 0.88, ridge(q * 0.48 + vec2(2.3, -1.7))));
 
   // Pioneer herbaceous & slide-alder understory turf: vivid warm chartreuse-olive & russet-ochre
-  vec3 pioneerHerb = mix(vec3(0.15, 0.22, 0.055), vec3(0.28, 0.26, 0.078), macro);
-  pioneerHerb = mix(pioneerHerb, vec3(0.23, 0.125, 0.050), band(0.54, 0.82, fine) * 0.45);
+  vec3 pioneerHerb = mix(vec3(0.14, 0.215, 0.052), vec3(0.28, 0.255, 0.074), macro);
+  pioneerHerb = mix(pioneerHerb, vec3(0.24, 0.12, 0.048), band(0.52, 0.80, fine) * 0.48);
 
-  vec3 youngFloor = mix(vec3(0.075, 0.132, 0.048), vec3(0.145, 0.18, 0.062), fine);
-  vec3 oldDuff    = mix(vec3(0.038, 0.062, 0.034), vec3(0.090, 0.105, 0.046), fine);
+  vec3 youngFloor = mix(vec3(0.072, 0.130, 0.046), vec3(0.142, 0.178, 0.060), fine);
+  vec3 oldDuff    = mix(vec3(0.036, 0.060, 0.032), vec3(0.088, 0.102, 0.044), fine);
 
-  vec3 groundCol = mix(rawScree, pioneerHerb, band(3.2, 10.0, age));
+  vec3 groundCol = mix(rawScree, pioneerHerb, band(3.0, 9.5, age));
   groundCol = mix(groundCol, youngFloor, band(18.0, 36.0, age));
   groundCol = mix(groundCol, oldDuff, band(46.0, 68.0, age));
 
-  float rockExpose = sat((1.0 - band(0.54, 0.84, N.y)) + band(86.0, 114.0, y));
-  vec3 col = mix(groundCol, rock, rockExpose * 0.92);
+  float rockExpose = sat((1.0 - band(0.52, 0.84, N.y)) + band(84.0, 110.0, y));
+  vec3 col = mix(groundCol, rock, rockExpose * 0.94);
 
-  // Localized dirty compacted avalanche snow/firn patches ONLY in shaded lobe pockets,
-  // and high alpine snow couloirs leaving steep dark granite crags crisply exposed!
-  float lobeSnow = lm * band(0.68, 0.86, fb(q * 0.12 + vec2(2.4, -3.1))) *
-                   (1.0 - band(3.5, 9.0, age)) * band(0.70, 0.90, N.y);
-  float upperSnow = band(98.0, 138.0, y) * band(0.64, 0.86, N.y + 0.16 * (macro - 0.5));
-  snowAmt = sat(max(lobeSnow * 0.82, upperSnow));
+  // Localized dirty compacted avalanche snow/firn patches in shaded lobe pockets,
+  // PLUS crisp bright white snowfields & starting-zone couloirs contrasting sharply against dark granite cliffs!
+  float lobeSnow = lm * band(0.70, 0.87, fb(q * 0.13 + vec2(2.4, -3.1))) *
+                   (1.0 - band(3.5, 9.0, age)) * band(0.72, 0.90, N.y);
+  float couloirBias = 0.20 * exp(-sq((q.x - chuteCenterX(q.y)) / 36.0)) * band(100.0, 155.0, y);
+  float upperSnow = band(92.0, 128.0, y) * band(0.54, 0.78, N.y + 0.22 * (macro - 0.46) + couloirBias);
+  snowAmt = sat(max(lobeSnow * 0.85, upperSnow));
 
-  vec3 dirtyFirn  = mix(vec3(0.48, 0.48, 0.50), vec3(0.72, 0.74, 0.78), fine);
-  vec3 alpineSnow = mix(vec3(0.72, 0.79, 0.88), vec3(0.93, 0.95, 0.98), fine);
-  vec3 snowCol = mix(dirtyFirn, alpineSnow, band(60.0, 105.0, y));
+  vec3 dirtyFirn  = mix(vec3(0.46, 0.47, 0.49), vec3(0.74, 0.76, 0.80), fine);
+  vec3 alpineSnow = mix(vec3(0.76, 0.83, 0.92), vec3(0.96, 0.98, 1.0), fine);
+  vec3 snowCol = mix(dirtyFirn, alpineSnow, band(58.0, 100.0, y));
 
   col = mix(col, snowCol, snowAmt);
   return col;
@@ -561,12 +586,12 @@ PatchSpec evalPatchCell(vec2 id, float openShift) {
     h = 1.9 + 1.1 * seed;
     w = 2.3 + 0.9 * seed;
   } else if (age < 5.5) {
-    // Active scour core & fresh depositional lobe: embedded angular gneiss blocks & shattered downslope logs
-    float debProb = (lm > 0.25 ? 0.62 : 0.24) * camClear * (1.0 - band(75.0, 95.0, h0));
+    // Active scour core & fresh depositional lobe: dense angular gneiss blocks & shattered downslope logs
+    float debProb = (lm > 0.20 ? 0.78 : 0.30) * camClear * (1.0 - band(75.0, 95.0, h0));
     if (rPick >= debProb) return s;
     guild = 1;
-    h = 1.2 + 1.0 * seed;
-    w = 1.5 + 1.4 * seed;
+    h = 1.3 + 1.1 * seed;
+    w = 1.6 + 1.4 * seed;
   } else if (age < 24.0) {
     // Lush pioneer subalpine shrub belt (flexible slide alder & willow) + rare bent survivor
     float prob = 0.88 * camClear * (1.0 - band(80.0, 95.0, h0));
@@ -1025,14 +1050,15 @@ void main() {
     normal = normalize(normal + fade1 * 0.50 * microN1 + fade2 * 0.36 * microN2);
     albedo *= 0.82 + 0.30 * mix(0.5, fb3(q * 2.5), fade1) + 0.14 * (n(q * 20.0) - 0.5) * fade2;
 
+    // Tighter near-surface terrain shadow raymarch eliminates chunky grazing shadows on foreground lobe
     float vis = 1.0;
-    float reach = 0.20;
-    for (int i = 0; i < 46; i++) {
+    float reach = 0.09;
+    for (int i = 0; i < 56; i++) {
       vec3 a = p + sun * reach;
       float g = a.y - height(a.xz);
-      vis = min(vis, sat(0.5 + g / (0.04 + reach * 0.055)));
-      if (vis < 0.005 || reach > 320.0) break;
-      reach += clamp(g * 0.56, reach * 0.10 + 0.05, reach * 0.26 + 0.50);
+      vis = min(vis, sat(0.5 + g / (0.025 + reach * 0.048)));
+      if (vis < 0.005 || reach > 340.0) break;
+      reach += clamp(g * 0.48, reach * 0.065 + 0.035, reach * 0.22 + 0.44);
     }
 
     if (vis > 0.04 && t < 185.0) {
