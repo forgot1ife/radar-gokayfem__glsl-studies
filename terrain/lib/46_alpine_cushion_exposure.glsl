@@ -792,7 +792,13 @@ vec3 fellfieldMaterial(vec3 p, vec3 N, float px, out int surfClass, out float cl
   float couloirSnow = (1.0 - band(0.32, 0.68, rockRib)) * band(0.54, 0.80, N.y);
   float valleyGlacier = band(162.0, 230.0, q.y) * (1.0 - band(10.0, 48.0, warpedElev)) * band(0.64, 0.86, N.y);
   float peakSnow = mtnMask * max(max(slopeSnow, couloirSnow * 0.92), valleyGlacier);
-  snowMask = sat(max(snowMask, peakSnow * 0.96));
+  // Wind strips the exposed rock ribs. Snow persists in their lee and in
+  // the valley floor, so the saddle and its supporting spurs read at distance.
+  float crossSlope = dot(N.xz, normalize(vec2(-0.86, 0.52)));
+  float ribField = fbm3(vec2(q.x * 0.026 + q.y * 0.009, q.y * 0.011))
+                 + 0.26 * rockRib + 0.30 * crossSlope;
+  float stripped = band(0.50, 0.72, ribField) * band(18.0, 61.0, p.y);
+  snowMask = sat(mix(snowMask, max(peakSnow, snowMask) * (1.0 - 0.91 * stripped), mtnMask));
 
   vec3 snowCol = mix(vec3(0.68, 0.77, 0.89), vec3(0.85, 0.87, 0.90), 0.55 + 0.45 * fine);
   // Subtle mineral dust/grit patina right on the thinning snowbank fringe
