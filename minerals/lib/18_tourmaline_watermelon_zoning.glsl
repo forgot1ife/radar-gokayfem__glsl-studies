@@ -382,60 +382,73 @@ float orenNayar(vec3 n, vec3 v, vec3 l, float rough) {
 
 // ----------------------------------------------------------------------
 // Gem-Clear Natural Watermelon Tourmaline Crystallographic Color-Zoning
-// Authentic Brazilian elbaite mineral absorption spectra:
-//   Core: deep wine-cranberry rubellite crimson (Mn3+)
-//   Collar: thin clear pale-blush/straw achroite buffer ring
-//   Rind: deep bottle-emerald verdelite green (Fe2+)
+// Authentic Brazilian Minas Gerais elbaite mineral absorption spectra:
+//   Core: deep wine-cranberry rubellite crimson (Mn3+) with crisp trigonal phantoms
+//   Collar: razor-clear pale achroite buffer ring
+//   Inner Rind: thin golden-chartreuse transition into deep bottle-emerald verdelite (Fe2+)
+//   Inclusions: sharp 3D healed fracture cleavage veils (trichites) catching internal TIR glints!
 // ----------------------------------------------------------------------
 void evalWatermelonZone(vec2 xy, float zAxis, float rad,
-                        out vec3 sigmaAbs, out vec3 microScatter, out float veilGlint) {
+                        out vec3 sigmaAbs, out vec3 microScatter, out float veilGlint, out float crackDark) {
     vec2 cs = sdTourmalineCrossSection(xy, rad, 0.0);
-    float rZone = cs.y + 0.006 * sin(zAxis * 18.0 + cs.y * 10.0) + (vnoise3(vec3(xy * 5.0, zAxis * 3.5)) - 0.5) * 0.010;
+    float rZone = cs.y + 0.005 * sin(zAxis * 20.0 + cs.y * 10.0) + (vnoise3(vec3(xy * 5.5, zAxis * 3.5)) - 0.5) * 0.008;
 
-    // Crisp crystallographic watermelon zone boundaries following the convex trigonal faces!
-    float toWhite   = smoothstep(0.61, 0.655, rZone);
-    float toGreen   = smoothstep(0.695, 0.740, rZone);
-    float outerSkin = smoothstep(0.87, 0.99, rZone);
+    // Razor-crisp crystallographic watermelon zone boundaries following convex trigonal faces!
+    float toWhite    = smoothstep(0.605, 0.635, rZone);
+    float toOlive    = smoothstep(0.680, 0.705, rZone);
+    float toEmerald  = smoothstep(0.735, 0.775, rZone);
+    float outerSkin  = smoothstep(0.88, 0.99, rZone);
 
-    // Sharp geometric trigonal phantom growth contours inside pink core & emerald rind
-    float phantomPink  = exp(-sq((rZone - 0.36) / 0.010)) + 0.80 * exp(-sq((rZone - 0.53) / 0.008));
-    float phantomGreen = exp(-sq((rZone - 0.84) / 0.010));
+    // Crisp geometric trigonal phantom growth contours inside pink core & emerald rind
+    float phantomPink  = exp(-sq((rZone - 0.30) / 0.0065))
+                       + 0.85 * exp(-sq((rZone - 0.46) / 0.0055))
+                       + 0.75 * exp(-sq((rZone - 0.56) / 0.0050));
+    float phantomGreen = exp(-sq((rZone - 0.84) / 0.0065))
+                       + 0.65 * exp(-sq((rZone - 0.91) / 0.0055));
 
-    // Rich, jewel-deep natural Beer-Lambert absorption (cranberry-rubellite & bottle-emerald!)
-    vec3 sigmaPink  = vec3(1.65, 14.50, 9.40) * (0.95 + 0.40 * smoothstep(0.58, 0.06, rZone) + 0.65 * phantomPink);
-    vec3 sigmaWhite = vec3(1.05, 1.15, 1.38);
-    vec3 sigmaGreen = vec3(16.50, 2.95, 11.40) * (1.0 + 0.85 * outerSkin + 0.70 * phantomGreen);
+    // Rich, jewel-deep natural Beer-Lambert absorption spectra
+    vec3 sigmaPink    = vec3(1.55, 15.20, 9.80) * (0.95 + 0.45 * smoothstep(0.56, 0.05, rZone) + 0.95 * phantomPink);
+    vec3 sigmaWhite   = vec3(0.85, 0.95, 1.15);
+    vec3 sigmaOlive   = vec3(7.20, 2.30, 12.50); // delicate golden-olive elbaite transition ring!
+    vec3 sigmaEmerald = vec3(17.50, 2.90, 11.80) * (1.0 + 0.95 * outerSkin + 0.90 * phantomGreen);
 
     sigmaAbs = mix(sigmaPink, sigmaWhite, toWhite);
-    sigmaAbs = mix(sigmaAbs, sigmaGreen, toGreen);
+    sigmaAbs = mix(sigmaAbs, sigmaOlive, toOlive);
+    sigmaAbs = mix(sigmaAbs, sigmaEmerald, toEmerald);
 
-    // Low crystalline micro-scatter (deep mineral body tone, zero neon/milky washout)
-    vec3 scPink  = vec3(0.24, 0.016, 0.048) * (0.9 + 0.45 * phantomPink);
-    vec3 scWhite = vec3(0.22, 0.21, 0.19);
-    vec3 scGreen = vec3(0.010, 0.145, 0.048) * (1.0 - 0.35 * outerSkin);
+    // Subtle crystalline micro-scatter (deep jewel clarity, crisp phantom steps)
+    vec3 scPink    = vec3(0.24, 0.014, 0.046) * (0.88 + 0.55 * phantomPink);
+    vec3 scWhite   = vec3(0.23, 0.22, 0.20);
+    vec3 scOlive   = vec3(0.08, 0.17, 0.035);
+    vec3 scEmerald = vec3(0.008, 0.140, 0.046) * (1.0 - 0.35 * outerSkin + 0.35 * phantomGreen);
     microScatter = mix(scPink, scWhite, toWhite);
-    microScatter = mix(microScatter, scGreen, toGreen);
+    microScatter = mix(microScatter, scOlive, toOlive);
+    microScatter = mix(microScatter, scEmerald, toEmerald);
 
-    // Crisp internal healed fracture cleavage veils & delicate natural tourmaline fissures!
-    float p1 = abs(xy.x * 0.72 + xy.y * 0.46 - zAxis * 1.55 - 0.06 + 0.032 * vnoise3(vec3(xy * 11.0, zAxis * 12.0)));
-    float p2 = abs(xy.x * -0.48 + xy.y * 0.80 + zAxis * 1.35 + 0.13 + 0.028 * vnoise3(vec3(xy * 13.0, zAxis * 10.0)));
-    float p3 = abs(xy.x * 0.24 - xy.y * 0.92 - zAxis * 1.10 - 0.12 + 0.025 * vnoise3(vec3(xy * 15.0, zAxis * 14.0)));
-    float fTex1 = smoothstep(0.40, 0.78, fbm3(vec3(xy * 18.0, zAxis * 16.0) + vec3(2.3, 5.1, 1.7)));
-    float fTex2 = smoothstep(0.44, 0.80, fbm3(vec3(xy * 24.0, zAxis * 18.0) + vec3(9.4, 1.2, 6.8)));
-    float veil1 = exp(-p1 * 125.0) * fTex1 * smoothstep(0.92, 0.48, rZone);
-    float veil2 = exp(-p2 * 135.0) * fTex2 * smoothstep(0.86, 0.32, rZone);
-    float veil3 = exp(-p3 * 160.0) * smoothstep(0.50, 0.82, fTex1) * smoothstep(0.70, 0.25, rZone);
-    veilGlint = sat(veil1 * 0.95 + veil2 * 0.75 + veil3 * 0.65);
+    // Razor-sharp 3D healed fracture cleavage veils & crisp tourmaline trichite fissures!
+    float p1 = abs(xy.x * 0.74 + xy.y * 0.44 - zAxis * 1.65 - 0.04 + 0.026 * vnoise3(vec3(xy * 13.0, zAxis * 14.0)));
+    float p2 = abs(xy.x * -0.50 + xy.y * 0.78 + zAxis * 1.40 + 0.11 + 0.022 * vnoise3(vec3(xy * 15.0, zAxis * 11.0)));
+    float p3 = abs(xy.x * 0.22 - xy.y * 0.92 - zAxis * 1.15 - 0.10 + 0.020 * vnoise3(vec3(xy * 18.0, zAxis * 15.0)));
+    float fTex1 = smoothstep(0.36, 0.74, fbm3(vec3(xy * 22.0, zAxis * 18.0) + vec3(2.3, 5.1, 1.7)));
+    float fTex2 = smoothstep(0.40, 0.76, fbm3(vec3(xy * 28.0, zAxis * 22.0) + vec3(9.4, 1.2, 6.8)));
+    float fSpark = pow(sat(vnoise3(vec3(xy * 52.0, zAxis * 40.0))), 3.0);
+
+    float veil1 = exp(-p1 * 185.0) * fTex1 * smoothstep(0.92, 0.40, rZone);
+    float veil2 = exp(-p2 * 210.0) * fTex2 * smoothstep(0.86, 0.28, rZone);
+    float veil3 = exp(-p3 * 240.0) * smoothstep(0.46, 0.80, fTex1) * smoothstep(0.72, 0.22, rZone);
+    veilGlint = sat((veil1 * 1.15 + veil2 * 0.90 + veil3 * 0.85) * (0.65 + 0.95 * fSpark));
+    // Crisp dark edge refraction along major internal cleavage plane
+    crackDark = sat(exp(-abs(p1 - 0.005) * 260.0) * fTex1 * smoothstep(0.82, 0.35, rZone) * 0.75);
 
     if (uLightMode == 1) {
-        float sigG = mix(mix(3.6, 0.95, toWhite), 7.2 * (1.0 + 0.55 * outerSkin), toGreen);
+        float sigG = mix(mix(3.6, 0.85, toWhite), 7.4 * (1.0 + 0.55 * outerSkin), toOlive);
         sigmaAbs = vec3(sigG);
-        float scG = mix(mix(0.12, 0.24, toWhite), 0.055 * (1.0 - 0.3 * outerSkin), toGreen);
+        float scG = mix(mix(0.12, 0.25, toWhite), 0.055 * (1.0 - 0.3 * outerSkin), toOlive);
         microScatter = vec3(scG);
     }
 }
 
-// Studio bench shading with physically shadow-constrained watermelon caustic projection!
+// Studio bench shading with physically distance-defocused & attenuated watermelon caustic!
 vec3 shadeBenchSimple(vec3 p, vec3 rd) {
     vec3 keyDir, keyCol, fillDir, fillCol, rimDir, rimCol;
     getLightRig(p, keyDir, keyCol, fillDir, fillCol, rimDir, rimCol);
@@ -453,26 +466,29 @@ vec3 shadeBenchSimple(vec3 p, vec3 rd) {
     float contact = smoothstep(0.42, 1.02, length(p.xz - vec2(0.06, 0.08)));
     float sh = min(0.26 + 0.74 * contact, 0.22 + 0.78 * raySh);
 
-    // Transmitted watermelon-zoned caustic strictly inside the hero slice's actual shadow footprint!
+    // Distance-defocused & attenuated transmitted watermelon caustic inside the slice's shadow!
     vec3 caustic = vec3(0.0);
     if (uLightMode != 1) {
-        // Intersect bench ray along keyDir with hero slice midplane (q.z == 0)
         vec3 q0 = toHeroLocal(p);
         vec3 q1 = toHeroLocal(p + keyDir);
         vec3 dq = q1 - q0;
         if (abs(dq.z) > 1e-4) {
             float tHit = -q0.z / dq.z;
-            if (tHit > 0.02 && tHit < 3.5) {
+            if (tHit > 0.02 && tHit < 2.8) {
                 vec2 hitXY = q0.xy + dq.xy * tHit;
-                vec2 csP = sdTourmalineCrossSection(hitXY, 0.59, 0.0);
-                float inShadow = smoothstep(0.92, 0.18, raySh);
-                if (csP.y < 1.02 && inShadow > 0.01) {
-                    float pinkC  = smoothstep(0.64, 0.35, csP.y);
-                    float whiteC = exp(-sq((csP.y - 0.65) / 0.06)) * 0.45;
-                    float greenC = smoothstep(0.68, 0.78, csP.y) * smoothstep(1.02, 0.88, csP.y);
-                    vec3 causTint = pinkC * vec3(1.15, 0.10, 0.30) + whiteC * vec3(0.75) + greenC * vec3(0.06, 0.72, 0.24);
-                    float causGain = (uLightMode == 3) ? 0.58 : 0.30;
-                    caustic = causTint * keyCol * inShadow * causGain;
+                vec2 csP = sdTourmalineCrossSection(hitXY, 0.60, 0.0);
+                float inShadow = smoothstep(0.92, 0.20, raySh);
+                // Physically soft defocus + inverse-distance attenuation as light travels further from gem!
+                float blur = 0.06 + 0.22 * tHit;
+                float distFade = exp(-tHit * 0.95);
+                if (csP.y < 1.15 + blur && inShadow > 0.01) {
+                    float pinkC  = smoothstep(0.64 + blur, 0.30 - blur * 0.4, csP.y);
+                    float whiteC = exp(-sq((csP.y - 0.65) / (0.07 + blur * 0.5))) * 0.35;
+                    float greenC = smoothstep(0.64 - blur * 0.4, 0.78 + blur * 0.2, csP.y)
+                                 * smoothstep(1.04 + blur, 0.84 - blur * 0.3, csP.y);
+                    vec3 causTint = pinkC * vec3(1.10, 0.10, 0.28) + whiteC * vec3(0.70) + greenC * vec3(0.06, 0.68, 0.22);
+                    float causGain = (uLightMode == 3) ? 0.56 : 0.34;
+                    caustic = causTint * keyCol * inShadow * distFade * causGain;
                 }
             }
         }
@@ -553,25 +569,25 @@ vec3 shadeTourmalineGem(vec3 pEntry, vec3 nEntry, vec3 rd, float matId) {
         float cRad   = isHero ? 0.60    : 0.24;
 
         vec3 sigmaAbs, microScatter;
-        float veilGlint;
-        evalWatermelonZone(crossXY, cCoord, cRad, sigmaAbs, microScatter, veilGlint);
+        float veilGlint, crackDark;
+        evalWatermelonZone(crossXY, cCoord, cRad, sigmaAbs, microScatter, veilGlint, crackDark);
 
         // Strong tourmaline pleochroism: viewing across c-axis increases emerald/crimson saturation
         vec3 cAxisWorld = isHero ? normalize(vec3(-0.22, 0.33, 0.92)) : normalize(vec3(-0.16, 0.98, 0.08));
         float pleo = 1.0 + 0.65 * (1.0 - abs(dot(inRd, cAxisWorld)));
 
-        vec3 stepExt = (sigmaAbs * pleo * clarBoost + vec3(veilGlint * 1.4)) * dt;
+        vec3 stepExt = (sigmaAbs * pleo * clarBoost + vec3(veilGlint * 1.8 + crackDark * 5.2)) * dt;
         vec3 stepAtten = exp(-stepExt);
 
-        // Very subtle crystal micro-scatter + crisp gleaming internal healed feather veils!
+        // Very subtle crystal micro-scatter + gleaming internal healed trichite mirrors!
         float backAlign = pow(max(sat(dot(inRd, -rimDir)), 1e-4), 1.6);
         float glowBoost = (uLightMode == 3) ? 1.85 : ((uLightMode == 2) ? 0.85 : 1.15);
-        vec3 localIrrad = keyCol * 0.55 + rimCol * (0.45 + 0.95 * backAlign) * glowBoost + fillCol * 0.35;
+        vec3 localIrrad = keyCol * 0.58 + rimCol * (0.45 + 0.95 * backAlign) * glowBoost + fillCol * 0.35;
 
-        vec3 veilCol = (uLightMode == 1) ? vec3(0.90) : vec3(1.0, 0.95, 0.97);
+        vec3 veilCol = (uLightMode == 1) ? vec3(0.95) : vec3(1.00, 0.93, 0.96);
         internalLight += transmittance * (
             (vec3(1.0) - stepAtten) * microScatter * localIrrad * 0.55 +
-            veilCol * veilGlint * localIrrad * 2.80 * dt
+            veilCol * veilGlint * localIrrad * 4.40 * dt
         );
         transmittance *= stepAtten;
 
@@ -621,18 +637,21 @@ vec3 shadeMatrix(vec3 p, vec3 n, vec3 rd) {
     float sh = softShadow(p + n * 0.014, keyDir, 3.2);
     float ao = calcAO(p, n);
 
-    float f1 = fbm3(p * 10.5 + vec3(2.1, 4.7, 1.3));
-    float f2 = vnoise3(p * 54.0);
-    float lepi = smoothstep(0.64, 0.85, fbm3(p * 16.0 + vec3(8.3, 1.9, 5.4)));
+    // Bladed cleavelandite feldspar plates + sparkling lilac-purple lepidolite mica flecks!
+    float f1 = fbm3(p * 11.5 + vec3(2.1, 4.7, 1.3));
+    float bladeStri = 0.5 + 0.5 * sin(p.x * 46.0 + p.z * 32.0 + 3.0 * f1);
+    float f2 = vnoise3(p * 64.0);
+    float lepi = smoothstep(0.60, 0.84, fbm3(p * 18.0 + vec3(8.3, 1.9, 5.4)));
+    float micaSpark = pow(sat(vnoise3(p * 135.0 + vec3(3.1, 7.2, 4.8))), 6.0) * (0.35 + 0.65 * lepi);
 
     vec3 nRock = normalize(n + vec3(
-        vnoise3(p * 44.0 + vec3(1.0, 0.0, 0.0)) - 0.5,
-        vnoise3(p * 44.0 + vec3(0.0, 1.0, 0.0)) - 0.5,
-        vnoise3(p * 44.0 + vec3(0.0, 0.0, 1.0)) - 0.5
-    ) * 0.22);
+        vnoise3(p * 54.0 + vec3(1.0, 0.0, 0.0)) - 0.5,
+        vnoise3(p * 54.0 + vec3(0.0, 1.0, 0.0)) - 0.5,
+        vnoise3(p * 54.0 + vec3(0.0, 0.0, 1.0)) - 0.5
+    ) * 0.24 + vec3(bladeStri - 0.5, 0.0, 0.5 - bladeStri) * 0.08);
 
-    vec3 albedo = mix(vec3(0.42, 0.41, 0.39), vec3(0.64, 0.62, 0.58), f1);
-    albedo = mix(albedo, vec3(0.40, 0.22, 0.35), 0.38 * lepi);
+    vec3 albedo = mix(vec3(0.40, 0.39, 0.37), vec3(0.65, 0.63, 0.59), f1 * 0.72 + 0.28 * bladeStri);
+    albedo = mix(albedo, vec3(0.42, 0.20, 0.38), 0.44 * lepi);
     albedo *= (0.86 + 0.24 * f2);
 
     if (uLightMode == 1) {
@@ -640,14 +659,15 @@ vec3 shadeMatrix(vec3 p, vec3 n, vec3 rd) {
         albedo = vec3(sat(0.14 + l * 1.05));
     }
 
-    float diff = orenNayar(nRock, v, keyDir, 0.78) * sh;
+    float diff = orenNayar(nRock, v, keyDir, 0.76) * sh;
     float ndf = max(dot(nRock, fillDir) * 0.5 + 0.5, 0.0);
     float ndr = max(dot(nRock, rimDir), 0.0);
     vec3 hemi = (uLightMode == 1) ? vec3(0.075) : vec3(0.075, 0.078, 0.084);
     if (uLightMode == 3) hemi *= 0.46;
 
-    float spec = ggxSpec(nRock, v, keyDir, 0.36) * sh * 0.22;
-    vec3 col = ao * albedo * (keyCol * diff + fillCol * ndf * 0.48 + rimCol * ndr * 0.34 + hemi) + keyCol * spec;
+    float spec = ggxSpec(nRock, v, keyDir, 0.34) * sh * 0.22 + ggxSpec(nRock, v, keyDir, 0.09) * sh * micaSpark * 0.85;
+    vec3 micaTint = (uLightMode == 1) ? vec3(0.80) : mix(vec3(0.95), vec3(0.92, 0.70, 0.96), lepi);
+    vec3 col = ao * albedo * (keyCol * diff + fillCol * ndf * 0.48 + rimCol * ndr * 0.34 + hemi) + keyCol * micaTint * spec;
     return max(col, vec3(0.0));
 }
 

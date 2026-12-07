@@ -147,12 +147,11 @@ float fibreLineCoord(vec3 p) {
 
 // ----------------------------------------------------------------------
 // Sculptural Stepped Fibrous Satin Spar Bar + Cleaved Front Splinter SDF
-// matId:
+// Returns dist; sets subMat:
 //   1.0 = arched silky parallel-fibre satin spar bar & cleavage ledges
+//   1.2 = cleaved front parallel-fibre gypsum splinter (own straight 1D fibre axis!)
 //   1.5 = splintered left fractured fibre-bundle ends
-//   2.0 = ragged fractured Triassic red-mudstone host-rock vein wall
-// ----------------------------------------------------------------------
-float mapSatinSparBar(vec3 p, out float isEndFace) {
+float mapSatinSparBar(vec3 p, out float subMat) {
     float zRel = p.z - veinShearZ(p.x);
     float yTop = veinArchY(p.x);
 
@@ -162,8 +161,8 @@ float mapSatinSparBar(vec3 p, out float isEndFace) {
     float crownDrop = 0.20 * zNorm * zNorm;
 
     // Crisp continuous parallel {010} fibre-cleavage terrace steps running cleanly end-to-end!
-    float step1 = smoothstep(0.19, 0.205, zRel) * 0.068;
-    float step2 = smoothstep(0.31, 0.325, zRel) * 0.075;
+    float step1 = smoothstep(0.18, 0.195, zRel) * 0.072;
+    float step2 = smoothstep(0.30, 0.315, zRel) * 0.078;
     float stepRear = smoothstep(-0.26, -0.278, zRel) * 0.062;
 
     // Subtle 1D parallel bundle fluting strictly constant along X (zero swirling!)
@@ -192,16 +191,21 @@ float mapSatinSparBar(vec3 p, out float isEndFace) {
     // Slides slightly outward & reveals a clean fibrous cleavage gap when uOpen > 0!
     float open = sat(uOpen);
     vec3 sp = p - vec3(-0.24, 0.0, 0.45 + 0.13 * open);
-    float spW = mix(0.068, 0.028, smoothstep(0.10, 0.46, abs(sp.x)));
+    float spW = mix(0.068, 0.026, smoothstep(0.10, 0.46, abs(sp.x)));
     float spArch = 0.135 * cos(clamp(sp.x * 2.1, -1.35, 1.35)) + 0.015;
     float spBox = max(max(abs(sp.x) - 0.46, abs(sp.z) - spW), sp.y - spArch);
-    spBox += (vnoise1(sp.z * 85.0 + sp.y * 55.0) - 0.5) * 0.004;
-    float spEndL = (-sp.x - 0.42) + (hash11(floor(sp.z * 55.0) * 11.3) - 0.5) * 0.08;
-    float spEndR = ( sp.x - 0.42) + (hash11(floor(sp.z * 50.0) * 19.1) - 0.5) * 0.08;
+    // Purely 1D parallel cleavage ribs along splinter height/width (strictly straight along X!)
+    spBox += (vnoise1(sp.y * 92.0 + sp.z * 38.0) - 0.5) * 0.0038;
+    float spEndL = (-sp.x - 0.42) + (hash11(floor(sp.y * 65.0) * 11.3) - 0.5) * 0.085;
+    float spEndR = ( sp.x - 0.42) + (hash11(floor(sp.y * 60.0) * 19.1) - 0.5) * 0.085;
     float dSplinter = smax(max(spBox, max(spEndL, spEndR)), -p.y, 0.007);
 
     float dFinal = min(dMain, dSplinter);
-    isEndFace = (dMain <= dSplinter && dLeftEnd > max(dTop, dSide) - 0.007) ? 1.0 : 0.0;
+    if (dSplinter < dMain) {
+        subMat = 1.2;
+    } else {
+        subMat = (dLeftEnd > max(dTop, dSide) - 0.007) ? 1.5 : 1.0;
+    }
     return dFinal;
 }
 
@@ -210,10 +214,9 @@ float mapHostRock(vec3 p) {
     float zRel = p.z - veinShearZ(p.x);
     float wallWave = (vnoise2(vec2(zRel * 5.5, p.y * 5.5)) - 0.5) * 0.055;
 
-    // Angled, naturally broken sedimentary rock wedge (wider rock foot at bottom, irregular fractured crown!)
     vec3 q = p - vec3(0.88, 0.24, 0.02);
     float dIn = (0.76 - p.x) - wallWave;
-    // Irregular broken outer mudstone planes (NOT a flat rectangular brick!)
+    // Layered, angular sedimentary shale/mudstone cleavage planes
     float dOut1 = dot(q, normalize(vec3(0.92, 0.34,  0.18))) - 0.14;
     float dOut2 = dot(q, normalize(vec3(0.84, 0.38, -0.38))) - 0.16;
     float dOut3 = dot(q, normalize(vec3(0.32, 0.45,  0.83))) - 0.36;
@@ -221,9 +224,11 @@ float mapHostRock(vec3 p) {
     float yCap = veinArchY(0.80) - 0.14 * sq(clamp(zRel / 0.40, -1.0, 1.0)) + 0.04 * sin(zRel * 9.0 + 0.8);
     float dTop = p.y - yCap;
 
-    // Crisp mudstone fracture crag & fine shale bedding
-    float crag = (fbm3(p * vec3(6.5, 11.0, 6.5) + vec3(2.3, 4.1, 7.2)) - 0.5) * 0.082;
-    float d = max(max(dIn, max(dOut1, dOut2)), max(max(dOut3, dOut4), dTop)) + crag;
+    // Crisp layered sedimentary shale cleavage steps & fine rock chip relief
+    float shaleBed = sin(p.y * 36.0 + 2.2 * fbm3(p * 7.0)) * 0.009;
+    float crag = (fbm3(p * vec3(7.5, 13.0, 7.5) + vec3(2.3, 4.1, 7.2)) - 0.5) * 0.088
+               + (vnoise3(p * 26.0) - 0.5) * 0.018;
+    float d = max(max(dIn, max(dOut1, dOut2)), max(max(dOut3, dOut4), dTop)) + crag + shaleBed;
     return smax(d, -p.y, 0.012);
 }
 
@@ -231,14 +236,14 @@ vec2 mapScene(vec3 p) {
     float bound = length(p - vec3(0.04, 0.30, 0.06)) - 1.52;
     if (bound > 0.95) return vec2(bound, 1.0);
 
-    float isEnd = 0.0;
-    float dSpar = mapSatinSparBar(p, isEnd);
+    float subMat = 1.0;
+    float dSpar = mapSatinSparBar(p, subMat);
     float dRock = mapHostRock(p);
 
     if (dRock < dSpar) {
         return vec2(dRock, 2.0);
     }
-    return vec2(dSpar, (isEnd > 0.5) ? 1.5 : 1.0);
+    return vec2(dSpar, subMat);
 }
 
 float mapDist(vec3 p) {
@@ -417,47 +422,58 @@ vec3 shadeSatinSpar(vec3 p, vec3 n, vec3 rd, float matId) {
 
     // ------------------------------------------------------------------
     // Material 2.0: Ragged Triassic Red-Mudstone Host-Rock Vein Wall
+    // Layered sedimentary red-shale bedding, gritty siltstone & white gypsum stringers!
     // ------------------------------------------------------------------
     if (abs(matId - 2.0) < 0.25) {
-        float m1 = fbm3(p * 11.0 + vec3(3.2, 5.7, 1.4));
-        float m2 = vnoise3(p * 56.0);
-        // Fine pale gypsum secondary veinlet threading through the red marlstone wall
-        float veinlet = exp(-abs(p.x - 0.87 + 0.04 * sin(p.z * 9.0 + p.y * 8.0)) * 90.0) * smoothstep(0.40, 0.76, m1);
+        float m1 = fbm3(p * vec3(11.0, 22.0, 11.0) + vec3(3.2, 5.7, 1.4));
+        float m2 = vnoise3(p * 82.0);
+        float m3 = vnoise3(p * 175.0);
+        // Fine white fibrous gypsum veinlet stringers + frosted crystal rim right at vein wall contact!
+        float veinlet = exp(-abs(p.x - 0.86 + 0.038 * sin(p.z * 9.0 + p.y * 8.0)) * 105.0) * smoothstep(0.36, 0.72, m1);
+        float frostRim = smoothstep(0.83, 0.75, p.x) * smoothstep(0.30, 0.72, m2);
 
         vec3 nRock = normalize(n + vec3(
-            vnoise3(p * 48.0 + vec3(1.0, 0.0, 0.0)) - 0.5,
-            vnoise3(p * 48.0 + vec3(0.0, 1.0, 0.0)) - 0.5,
-            vnoise3(p * 48.0 + vec3(0.0, 0.0, 1.0)) - 0.5
-        ) * 0.28);
+            vnoise3(p * 74.0 + vec3(1.0, 0.0, 0.0)) - 0.5,
+            vnoise3(p * 74.0 + vec3(0.0, 1.0, 0.0)) - 0.5,
+            vnoise3(p * 74.0 + vec3(0.0, 0.0, 1.0)) - 0.5
+        ) * 0.32);
 
-        vec3 mudCol = mix(vec3(0.18, 0.072, 0.052), vec3(0.36, 0.155, 0.105), m1);
-        mudCol *= (0.80 + 0.36 * m2);
-        mudCol = mix(mudCol, vec3(0.64, 0.60, 0.55), 0.68 * veinlet);
+        vec3 mudCol = mix(vec3(0.16, 0.062, 0.044), vec3(0.36, 0.148, 0.098), m1);
+        mudCol *= (0.76 + 0.38 * m2) * (0.90 + 0.20 * m3);
+        mudCol = mix(mudCol, vec3(0.66, 0.62, 0.57), sat(0.72 * veinlet + 0.45 * frostRim));
 
         if (uLightMode == 1) {
             float l = dot(mudCol, vec3(0.2126, 0.7152, 0.0722));
-            mudCol = vec3(sat(0.10 + l * 1.15));
+            mudCol = vec3(sat(0.09 + l * 1.18));
         }
 
-        float diffM = orenNayar(nRock, v, keyDir, 0.88) * sh;
+        float diffM = orenNayar(nRock, v, keyDir, 0.90) * sh;
         vec3 hemiM = (uLightMode == 1) ? vec3(0.06) : vec3(0.062, 0.050, 0.048);
-        float specM = ggxSpec(nRock, v, keyDir, 0.62) * sh * 0.08;
+        float specM = ggxSpec(nRock, v, keyDir, 0.60) * sh * (0.08 + 0.14 * frostRim);
         vec3 colM = ao * mudCol * (keyCol * diffM + fillCol * ndf * 0.48 + rimCol * ndr * 0.34 + hemiM) + keyCol * specM;
         return max(colM, vec3(0.0));
     }
 
     // ------------------------------------------------------------------
-    // Material 1.0 & 1.5: Strictly-Parallel Fibrous Satin Spar Gypsum
+    // Material 1.0, 1.2 & 1.5: Strictly-Parallel Fibrous Satin Spar Gypsum
     // ------------------------------------------------------------------
-    bool isEndTips = (abs(matId - 1.5) < 0.25);
+    bool isEndTips  = (abs(matId - 1.5) < 0.15);
+    bool isSplinter = (abs(matId - 1.2) < 0.15);
 
-    vec3 T = fibreTangentAt(p, n);
+    vec3 T;
+    float fCoord;
+    if (isSplinter) {
+        // Front cleaved splinter has its OWN strictly straight parallel fibre axis along X!
+        vec3 rawTS = normalize(vec3(1.0, -0.22 * sin(clamp((p.x + 0.24) * 2.1, -1.35, 1.35)), 0.0));
+        vec3 projS = rawTS - n * dot(rawTS, n);
+        T = (length(projS) > 1e-3) ? normalize(projS) : vec3(1.0, 0.0, 0.0);
+        // Purely 1D vertical-horizontal cross-section coordinate -> ZERO oval swirls on splinter!
+        fCoord = p.y * 4.4 + (p.z - 0.45) * 1.8 + 5.1;
+    } else {
+        T = fibreTangentAt(p, n);
+        fCoord = fibreLineCoord(p);
+    }
     vec3 B = normalize(cross(n, T));
-
-    // Strictly 1D cross-fibre coordinate so EVERY fibre runs straight & parallel (zero wood-grain swirls!)
-    float fAng = fibreLineCoord(p);
-    // Add subtle per-step offset for the cleaved front splinter so its fibres are independent
-    float fCoord = fAng + step(0.37, p.z) * 3.7;
     float fwAng = min(abs(fwidth(fCoord)), 0.08);
     float fineRes = 1.0 - smoothstep(0.0022, 0.011, fwAng);
     float medRes  = 1.0 - smoothstep(0.0065, 0.025, fwAng);
@@ -553,13 +569,15 @@ vec3 shadeSatinSpar(vec3 p, vec3 n, vec3 rd, float matId) {
         catCoreCol * rimCol * rimSheen * (uLightMode == 3 ? 1.05 : 0.34)
     );
 
-    // Translucent gypsum warm-ivory internal subsurface piping (especially luminous in Backlit L=3!)
+    // Translucent gypsum warm-ivory internal subsurface piping — modulated by parallel fibres
+    // & cleavage seams so individual glowing crystal bundles stay razor-crisp in Backlit L=3!
     float ndlWrap = sat((dot(nFib, keyDir) + 0.38) / 1.38);
     float backTrans = pow(max(sat(dot(v, -keyDir + n * 0.36)), 1e-4), 2.3);
     float edgeThin = smoothstep(0.12, 0.44, abs(p.z)) + smoothstep(-0.58, -0.84, p.x);
-    float sssGain = (uLightMode == 3) ? 1.45 : ((uLightMode == 2) ? 0.40 : 0.18);
-    vec3 sssTint = (uLightMode == 1) ? vec3(0.45) : vec3(0.95, 0.82, 0.66);
-    vec3 sssGlow = sssTint * (0.24 + 0.76 * sat(edgeThin)) * keyCol * backTrans * sssGain;
+    float sssGain = (uLightMode == 3) ? 1.15 : ((uLightMode == 2) ? 0.38 : 0.18);
+    vec3 sssTint = (uLightMode == 1) ? vec3(0.42) : vec3(0.95, 0.80, 0.62);
+    float sssFibreMod = (0.58 + 0.56 * fibreVal) * (1.0 - 0.65 * bundleSeam);
+    vec3 sssGlow = sssTint * (0.24 + 0.76 * sat(edgeThin)) * sssFibreMod * keyCol * backTrans * sssGain;
 
     vec3 hemi = (uLightMode == 1)
         ? mix(vec3(0.05), vec3(0.15), 0.5 + 0.5 * n.y)
@@ -626,11 +644,11 @@ vec3 render(vec2 offset) {
     float focal;
     float camSway = (uTime != 0.0) ? 0.14 * sin(uTime * 1.15) : 0.0;
     if (uCamMode == 1) {
-        // ~2.5x macro right across the blazing perpendicular cat's-eye silk band,
-        // razor-straight parallel acicular gypsum fibres, and front stepped cleavage ledges!
-        eye   = vec3(0.16 + 0.08 * camSway, 1.12, 1.18);
-        at    = vec3(-0.02, 0.42, 0.10);
-        focal = 3.55;
+        // ~2.5x macro framing BOTH the blazing perpendicular cat's-eye silk ribbon crossing
+        // razor-straight parallel gypsum fibres AND the crisp stepped {010} cleavage terrace!
+        eye   = vec3(0.18 + 0.08 * camSway, 1.06, 1.34);
+        at    = vec3(-0.04, 0.36, 0.14);
+        focal = 3.25;
     } else {
         // Hero 3/4 museum view showcasing the arched silky bar, high-contrast cat's-eye ribbon,
         // parallel cleavage steps, front fibrous splinter, and fractured red mudstone vein wall!

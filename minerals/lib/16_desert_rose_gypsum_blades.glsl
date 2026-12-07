@@ -90,29 +90,36 @@ float smin(float a, float b, float k) {
     return min(a, b) - h * h * k * 0.25;
 }
 
-// Fast 3D embedded quartz sand-grain cellular heightfield (2x2x2 lattice search for speed)
-// Returns vec2(grainDomeHeight, grainCellHash)
-vec2 sandGrainField(vec3 p) {
+// Fast 3D embedded quartz sand-grain cellular heightfield (3x3x3 lattice search, register-only)
+// Returns vec3(grainDomeHeight, grainCellHash, interGrainSeam)
+vec3 sandGrainField(vec3 p) {
     vec3 i = floor(p);
     vec3 f = p - i;
-    float minD2 = 4.0;
+    float d1 = 4.0;
+    float d2 = 4.0;
     float bestH = 0.0;
     for (int z = -1; z <= 1; z++) {
         for (int y = -1; y <= 1; y++) {
             for (int x = -1; x <= 1; x++) {
                 vec3 g = vec3(float(x), float(y), float(z));
                 vec3 rnd = hash33(i + g);
-                vec3 r = g + 0.16 + 0.68 * rnd - f;
-                float d2 = dot(r, r);
-                if (d2 < minD2) {
-                    minD2 = d2;
+                vec3 r = g + 0.14 + 0.72 * rnd - f;
+                float d = dot(r, r);
+                if (d < d1) {
+                    d2 = d1;
+                    d1 = d;
                     bestH = rnd.x;
+                } else if (d < d2) {
+                    d2 = d;
                 }
             }
         }
     }
-    float dome = sat(1.0 - minD2 * 2.2);
-    return vec2(dome * dome, bestH);
+    // Varied grain radius per quartz bead so sand looks naturally sorted, never uniform polka-dots!
+    float radVar = mix(0.32, 0.56, bestH);
+    float dome = sat(1.0 - sqrt(d1) / radVar);
+    float seam = smoothstep(0.02, 0.16, sqrt(d2) - sqrt(d1));
+    return vec3(dome * dome, bestH, seam);
 }
 
 // Single beveled lenticular monoclinic gypsum blade SDF in local blade coordinates:
@@ -287,17 +294,20 @@ vec4 mapSpecimenFull(vec3 p, bool withFineSand) {
 
     if (bestId > 0.5) matId = 1.0;
 
-    // Sintered quartz sand grain crust displacement on blade & core surfaces
-    // Only add high-frequency grain relief near the surface so marcher stays Lipschitz-safe!
+    // Multi-scale sintered quartz sand grain crust + crisp monoclinic gypsum terrace steps near edges!
     if (bestD < 0.06) {
-        float coarseSand = (vnoise3(p * 34.0 + vec3(2.4, 8.1, 5.7)) - 0.5) * 0.0065;
-        float crust = coarseSand;
+        float coarseSand = (vnoise3(p * 34.0 + vec3(2.4, 8.1, 5.7)) - 0.5) * 0.0058;
+        // Subtle monoclinic gypsum cleavage terrace steps along cleaner outer bevel margins
+        float stepBand = sin(bestEdge * 22.0 + bestId * 2.7 + vnoise3(p * 18.0) * 1.4);
+        float clevStep = smoothstep(0.65, 0.95, stepBand) * smoothstep(0.45, 0.92, bestEdge) * 0.0028;
+        float crust = coarseSand - clevStep;
         if (withFineSand && bestD < 0.025) {
-            vec2 sg = sandGrainField(p * 74.0);
-            // Negative SDF offset pushes quartz sand grains OUTWARD as protruding sugary beads!
-            // Slightly cleaner gypsum rims, thicker sintered sand crust near inner faces/roots
-            float sandWeight = mix(1.0, 0.42, bestEdge);
-            crust -= (sg.x - 0.28) * 0.0046 * sandWeight;
+            // Mix two grain scales (varied-size desert quartz grains, zero polka-dot uniformity!)
+            vec3 sg1 = sandGrainField(p * 64.0);
+            vec3 sg2 = sandGrainField(p * 118.0 + vec3(7.3, 2.9, 5.1));
+            float sandWeight = mix(1.0, 0.44, bestEdge);
+            float beads = sg1.x * 0.62 + sg2.x * 0.38;
+            crust -= (beads - 0.24) * 0.0044 * sandWeight;
         }
         bestD += crust;
     }
@@ -456,49 +466,54 @@ vec3 shadeDesertRose(vec3 p, vec3 n, vec3 rd, float matId, float edgeFac, float 
     float sh = softShadow(p + n * 0.015, keyDir, 3.0);
     float ao = calcAO(p, n);
 
-    // Multi-scale sintered quartz sand grain micro-detail (protruding sugary grains)
-    vec2 grainMed  = sandGrainField(p * 74.0);
-    vec2 grainFine = sandGrainField(p * 165.0 + vec3(4.3, 9.1, 2.7));
+    // Multi-scale sintered quartz sand grain micro-detail (varied-size natural desert sand!)
+    vec3 grainMed  = sandGrainField(p * 64.0);
+    vec3 grainFine = sandGrainField(p * 138.0 + vec3(4.3, 9.1, 2.7));
     float macroVar = fbm3(p * 5.2 + vec3(bladeId * 0.7, 1.2, 3.4));
-    float growthBand = 0.5 + 0.5 * sin(edgeFac * 14.0 + macroVar * 3.5 + bladeId * 1.9);
+    float growthBand = 0.5 + 0.5 * sin(edgeFac * 22.0 + macroVar * 3.2 + bladeId * 2.7);
+    float clevLine   = smoothstep(0.76, 0.96, 1.0 - growthBand) * smoothstep(0.42, 0.94, edgeFac);
 
-    // Perturb shading normal with fine crisp granular quartz sand grains
+    // Perturb shading normal with crisp multi-scale granular sand + crystalline gypsum rim striae
     vec3 grainPert = vec3(
-        vnoise3(p * 135.0 + vec3(1.7, 0.0, 0.0)) - 0.5,
-        vnoise3(p * 135.0 + vec3(0.0, 1.7, 0.0)) - 0.5,
-        vnoise3(p * 135.0 + vec3(0.0, 0.0, 1.7)) - 0.5
+        vnoise3(p * 125.0 + vec3(1.7, 0.0, 0.0)) - 0.5,
+        vnoise3(p * 125.0 + vec3(0.0, 1.7, 0.0)) - 0.5,
+        vnoise3(p * 125.0 + vec3(0.0, 0.0, 1.7)) - 0.5
+    ) + 0.45 * vec3(
+        vnoise3(p * 255.0 + vec3(5.2, 0.0, 0.0)) - 0.5,
+        vnoise3(p * 255.0 + vec3(0.0, 5.2, 0.0)) - 0.5,
+        vnoise3(p * 255.0 + vec3(0.0, 0.0, 5.2)) - 0.5
     );
-    vec3 nSand = normalize(n + grainPert * mix(0.20, 0.09, edgeFac));
+    vec3 nSand = normalize(n + grainPert * mix(0.22, 0.11, edgeFac));
 
     // Authentic Saharan / Chihuahuan desert rose palette (linear RGB):
-    // Iron-oxide stained rose-terracotta sandstone inner blades -> pale warm buff-cream gypsum rims!
-    vec3 colIronClay   = vec3(0.32, 0.165, 0.100);  // deeper rose-terracotta in crevices & roots
-    vec3 colSandBuff   = vec3(0.52, 0.345, 0.225);  // classic warm Saharan desert rose ochre
-    vec3 colRoseGold   = vec3(0.60, 0.385, 0.255);  // warm rose-sand tone
-    vec3 colGypsumEdge = vec3(0.70, 0.585, 0.455);  // cleaner evaporite gypsum rim bevel
+    // Deep iron-oxide stained rose-terracotta crevices -> warm sand-ochre blades -> pale gypsum crystal bevels!
+    vec3 colIronClay   = vec3(0.27, 0.135, 0.082);  // richer iron-oxide terracotta in core & grain pits
+    vec3 colSandBuff   = vec3(0.49, 0.315, 0.200);  // warm Saharan desert rose sand-ochre
+    vec3 colRoseGold   = vec3(0.57, 0.355, 0.230);  // subtle rose-terracotta blade tone
+    vec3 colGypsumEdge = vec3(0.69, 0.575, 0.445);  // pale evaporite monoclinic gypsum margin
 
     float bladeTint = hash11(bladeId * 13.7 + 2.3);
     vec3 baseCol = mix(colSandBuff, colRoseGold, 0.45 * bladeTint + 0.55 * macroVar);
-    // Darker iron-rich sand accumulation deep near the rosette core & between blades
     float rootDark = smoothstep(0.62, 0.14, length(p - vec3(-0.04, 0.32, 0.0)));
-    baseCol = mix(baseCol, colIronClay, 0.44 * rootDark + 0.24 * (1.0 - ao));
+    baseCol = mix(baseCol, colIronClay, 0.48 * rootDark + 0.28 * (1.0 - ao));
 
-    // Evaporite crystal zoning: slightly cleaner pale cream-buff gypsum along outer beveled blade rims
-    baseCol = mix(baseCol, colGypsumEdge, 0.48 * smoothstep(0.55, 0.96, edgeFac));
-    // Subtle concentric evaporite growth rings across the flat blade face
-    baseCol *= (0.94 + 0.12 * growthBand);
+    // Evaporite crystal zoning + sharp monoclinic terrace cleavage lines along outer beveled rims
+    baseCol = mix(baseCol, colGypsumEdge, 0.46 * smoothstep(0.54, 0.96, edgeFac));
+    baseCol *= (0.93 + 0.13 * growthBand) * (1.0 - 0.16 * clevLine);
 
-    // Individual protruding sand grain tonal contrast (pale quartz beads vs iron-stained grains)
-    float grainTone = mix(0.86, 1.15, grainMed.y * 0.65 + grainFine.y * 0.35);
-    baseCol *= mix(1.0, grainTone, 0.65 * grainMed.x + 0.35 * grainFine.x);
+    // Individual protruding sand grain tonal contrast + iron-oxide rim dust tucked in inter-grain seams!
+    float grainTone = mix(0.84, 1.18, grainMed.y * 0.58 + grainFine.y * 0.42);
+    float interGrainDust = (1.0 - grainMed.z) * mix(0.85, 0.25, edgeFac);
+    baseCol *= mix(1.0, grainTone, 0.60 * grainMed.x + 0.40 * grainFine.x);
+    baseCol = mix(baseCol, colIronClay * 0.95, 0.28 * interGrainDust);
 
     if (abs(matId - 2.0) < 0.5) {
-        baseCol = mix(colIronClay, colSandBuff * 0.82, macroVar);
+        baseCol = mix(colIronClay, colSandBuff * 0.80, macroVar);
     }
 
     if (uLightMode == 1) {
         float l = dot(baseCol, vec3(0.2126, 0.7152, 0.0722));
-        baseCol = vec3(sat(0.10 + l * 1.15));
+        baseCol = vec3(sat(0.09 + l * 1.18));
     }
 
     // Dry matte Oren-Nayar sandstone diffuse + warm inter-petal desert bounce light
@@ -506,39 +521,38 @@ vec3 shadeDesertRose(vec3 p, vec3 n, vec3 rd, float matId, float edgeFac, float 
     float diffFill = max(dot(nSand, fillDir) * 0.5 + 0.5, 0.0);
     float diffRim  = max(dot(nSand, rimDir), 0.0);
 
-    // Warm desert bounce between closely spaced rose petals (reduces muddy dark crevices!)
     vec3 bounceCol = (uLightMode == 1)
-        ? mix(vec3(0.06), vec3(0.18), 0.5 + 0.5 * n.y)
-        : mix(vec3(0.11, 0.065, 0.042), vec3(0.145, 0.125, 0.112), 0.5 + 0.5 * n.y);
-    if (uLightMode == 3) bounceCol *= 0.52;
+        ? mix(vec3(0.055), vec3(0.16), 0.5 + 0.5 * n.y)
+        : mix(vec3(0.095, 0.054, 0.034), vec3(0.135, 0.118, 0.105), 0.5 + 0.5 * n.y);
+    if (uLightMode == 3) bounceCol *= 0.50;
 
-    // Translucent evaporite gypsum rim transmission glow (smooth Beer-Lambert thinning gradient!)
+    // Translucent evaporite gypsum rim transmission glow
     float thinBlade = pow(max(sat(edgeFac), 1e-4), 1.65);
     float backDot = pow(max(sat(dot(v, -keyDir + n * 0.42)), 1e-4), 2.2);
     float rimWrap = pow(max(sat(dot(v, -rimDir + n * 0.32)), 1e-4), 2.2);
-    float sssGain = (uLightMode == 3) ? 1.15 : ((uLightMode == 2) ? 0.48 : 0.28);
-    vec3 sssTint = (uLightMode == 1) ? vec3(0.42) : vec3(0.92, 0.56, 0.26);
-    vec3 sssGlow = sssTint * (0.14 + 0.86 * thinBlade) * (keyCol * backDot * sssGain + rimCol * rimWrap * 0.30);
+    float sssGain = (uLightMode == 3) ? 1.15 : ((uLightMode == 2) ? 0.48 : 0.26);
+    vec3 sssTint = (uLightMode == 1) ? vec3(0.42) : vec3(0.92, 0.54, 0.24);
+    vec3 sssGlow = sssTint * (0.12 + 0.88 * thinBlade) * (keyCol * backDot * sssGain + rimCol * rimWrap * 0.28);
 
-    // Subtle dry-crystal sheen + fwidth-filtered quartz sand micro-facet sparkle (zero aliasing)
+    // Subtle dry-crystal sheen + fwidth-filtered quartz sand micro-facet sparkle + silky gypsum rim glint!
     float pFW = min(length(fwidth(p)), 0.05);
     float sparkFade = 1.0 - smoothstep(0.004, 0.016, pFW);
     vec3 hKey = normalize(v + keyDir);
-    vec3 cellId = floor(p * 115.0);
+    vec3 cellId = floor(p * 125.0);
     vec3 microN = normalize(n + (hash33(cellId) - 0.5) * 1.25);
-    float quartzSpark = pow(max(dot(microN, hKey), 0.0), 36.0) * smoothstep(0.48, 0.90, grainFine.y) * sh * sparkFade;
+    float quartzSpark = pow(max(dot(microN, hKey), 0.0), 38.0) * smoothstep(0.46, 0.88, grainFine.y) * sh * sparkFade;
     float drySpec = ggxSpec(nSand, v, keyDir, 0.62) * sh * 0.11;
-    float edgeSpec = ggxSpec(nSand, v, keyDir, 0.34) * sh * thinBlade * 0.15;
+    float edgeSpec = ggxSpec(nSand, v, keyDir, 0.30) * sh * thinBlade * 0.18;
 
     vec3 specCol = (uLightMode == 1) ? vec3(0.75) : vec3(1.0, 0.94, 0.84);
 
     vec3 col = ao * baseCol * (
         keyCol * diffKey * 1.15 +
-        fillCol * diffFill * 0.52 +
-        rimCol * diffRim * 0.38 +
+        fillCol * diffFill * 0.50 +
+        rimCol * diffRim * 0.36 +
         bounceCol
     ) + sssGlow * (0.45 + 0.55 * ao)
-      + specCol * keyCol * (drySpec + edgeSpec + quartzSpark * 0.72);
+      + specCol * keyCol * (drySpec + edgeSpec + quartzSpark * 0.78);
 
     return max(col, vec3(0.0));
 }
@@ -548,10 +562,13 @@ vec3 shadeSandBed(vec3 p, vec3 rd) {
     vec3 keyDir, keyCol, fillDir, fillCol, rimDir, rimCol;
     getLightRig(p, keyDir, keyCol, fillDir, fillCol, rimDir, rimCol);
 
-    // Subtle wind ripples across the desert sand bench
-    float ripPhase = p.x * 8.5 + p.z * 3.8 + 1.4 * fbm3(vec3(p.xz * 1.8, 2.3));
-    float ripH = sin(ripPhase);
-    float ripGrad = cos(ripPhase) * 0.055 * smoothstep(0.65, 1.55, length(p.xz));
+    // Natural anastomosing wind-blown desert sand ripples (broken up organically & fading softly in distance)
+    float distR = length(p.xz);
+    float warpR = fbm3(vec3(p.xz * 1.35, 2.3));
+    float ripPhase = p.x * 6.8 + p.z * 3.1 + 3.2 * warpR;
+    float ripH = sin(ripPhase) * (0.55 + 0.45 * sin(p.z * 1.9 - p.x * 0.7 + 2.0 * warpR));
+    float ripFade = smoothstep(0.72, 1.65, distR) * (1.0 - smoothstep(3.2, 7.5, distR));
+    float ripGrad = cos(ripPhase) * 0.042 * ripFade;
 
     // Smooth fine desert sand bed without aliased pixel-speckle noise
     float bedFW = min(length(fwidth(p.xz)), 0.05);
@@ -639,7 +656,7 @@ void main() {
     vec3 c0 = render(vec2(-0.24, 0.18));
     vec3 c1 = render(vec2( 0.24,-0.18));
     vec3 linear = max(vec3(0.0), 0.5 * (c0 + c1));
-    float expScale = (uCamMode == 1) ? 0.96 : ((uLightMode == 2 || uLightMode == 3) ? 1.02 : 0.95);
+    float expScale = (uCamMode == 1) ? 0.90 : ((uLightMode == 2 || uLightMode == 3) ? 1.02 : 0.95);
     vec3 mapped = acesToneMap(linear * expScale);
     if (uLightMode == 1) {
         float g = dot(mapped, vec3(0.2126, 0.7152, 0.0722));

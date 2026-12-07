@@ -156,18 +156,19 @@ float mapMatrixCore(vec3 p) {
     return smax(d, dWedge, 0.010);
 }
 
-// Coalesced uncut botryoidal cluster SDF
+// Coalesced uncut botryoidal cluster SDF with multi-scale mammillary micro-botryoids
 float mapBotryoidsRaw(vec3 p) {
     float d = 10.0;
     for (int i = 0; i < NUM_LOBES; i++) {
         vec4 lb = LOBES[i];
         float di = length(p - lb.xyz) - lb.w;
-        d = smin(d, di, 0.018);
+        d = smin(d, di, 0.017);
     }
-    // Gentle organic mammillary irregularity + tiny secondary micro-bumps on domes
-    float und = (vnoise3(p * 6.8 + vec3(1.3, 4.2, 2.8)) - 0.5) * 0.014;
-    float micro = (vnoise3(p * 32.0) - 0.5) * 0.0028;
-    return smax(d + und + micro, 0.015 - p.y, 0.018);
+    // Secondary micro-botryoidal "grape-skin" blister clusters budding across domes
+    float blister = pow(sat(vnoise3(p * 14.5 + vec3(2.4, 5.1, 7.8))), 2.2) * 0.015;
+    float und = (vnoise3(p * 6.8 + vec3(1.3, 4.2, 2.8)) - 0.5) * 0.012;
+    float micro = (vnoise3(p * 42.0) - 0.5) * 0.0022;
+    return smax(d - blister + und + micro, 0.015 - p.y, 0.018);
 }
 
 // Full specimen SDF: vec2(dist, matId)
@@ -422,50 +423,52 @@ void evalMalachiteGrowth(vec3 p, out float gBest, out float suture, out vec3 win
     suture = 1.0 - smoothstep(0.001, 0.022, d2 - d1);
 }
 
-// Deep, jewel-like Congolese malachite banding palette (high contrast dark velvet -> mint ribbons)
-vec3 malachiteBandColor(float g, float radialFiber, float suture, float winId, out float bandSilky) {
-    float phase = -g * 36.0 + 0.25 * sin(winId * 2.7);
+// Deep, jewel-like Congolese malachite banding palette (razor-crisp Liesegang rings + radiating needles)
+vec3 malachiteBandColor(float g, float radialFiber, float fineNeedle, float suture, float winId, out float bandSilky) {
+    float phase = -g * 39.0 + 0.25 * sin(winId * 2.7);
 
-    // Asymmetric rhythmic precipitation pulses (thick dark emerald-black alternating with vivid bands)
-    float wSlow = 0.5 + 0.5 * sin(phase * 0.85 + 0.95 * sin(phase * 0.42));
-    float wMed  = 0.5 + 0.5 * sin(phase * 2.15 + 1.25 * cos(phase * 0.68));
-    float wFine = 0.5 + 0.5 * sin(phase * 6.40 + 0.85 * sin(phase * 1.9));
-    float wHair = pow(sat(0.5 + 0.5 * sin(phase * 14.0)), 5.0);
+    // Crisp rhythmic chemical-precipitation pulses (sharp step-edges between velvet-black & bright bands!)
+    float wSlow = 0.5 + 0.5 * sin(phase * 0.85 + 1.05 * sin(phase * 0.42));
+    float wMed  = 0.5 + 0.5 * sin(phase * 2.25 + 1.30 * cos(phase * 0.68));
+    float wFine = 0.5 + 0.5 * sin(phase * 7.20 + 0.85 * sin(phase * 2.1));
+    float wMicro = 0.5 + 0.5 * sin(phase * 16.5 + 0.5 * sin(phase * 5.0));
 
-    // Rich linear-RGB mineral stops (avoid washed-out pastel; emphasize deep velvet-black greens)
-    vec3 colObsidianGreen = vec3(0.003, 0.020, 0.010);
-    vec3 colDeepForest    = vec3(0.009, 0.088, 0.038);
-    vec3 colEmerald       = vec3(0.022, 0.195, 0.084);
-    vec3 colJadeTurq      = vec3(0.044, 0.295, 0.148);
-    vec3 colMintRibbon    = vec3(0.175, 0.465, 0.265);
+    // Authentic Katanga malachite mineral stops (linear RGB, deep emerald-black to luminous mint-turquoise)
+    vec3 colObsidianGreen = vec3(0.002, 0.014, 0.007);
+    vec3 colDeepForest    = vec3(0.007, 0.072, 0.032);
+    vec3 colEmerald       = vec3(0.019, 0.195, 0.082);
+    vec3 colJadeTurq      = vec3(0.042, 0.315, 0.162);
+    vec3 colMintRibbon    = vec3(0.205, 0.520, 0.300);
 
-    // Strong dark-band duty cycle (~40% deep velvet forest/obsidian-green!)
-    float brightMask = smoothstep(0.32, 0.62, wSlow);
-    float vividZone  = smoothstep(0.42, 0.78, wMed) * (0.35 + 0.65 * brightMask);
-    float mintLine   = smoothstep(0.80, 0.94, wMed) * smoothstep(0.35, 0.75, wSlow);
+    // Crisp geological step boundaries (sharper smoothsteps -> vivid banded stratification!)
+    float darkZone   = smoothstep(0.28, 0.46, wSlow);
+    float vividZone  = smoothstep(0.46, 0.68, wMed) * (0.28 + 0.72 * darkZone);
+    float mintRibbon = smoothstep(0.82, 0.91, wMed) * smoothstep(0.32, 0.65, wSlow);
 
-    vec3 col = mix(colObsidianGreen, colDeepForest, smoothstep(0.12, 0.45, wSlow));
-    col = mix(col, colEmerald, brightMask * 0.85);
-    col = mix(col, colJadeTurq, vividZone * 0.78);
-    col = mix(col, colMintRibbon, mintLine * 0.88);
+    vec3 col = mix(colObsidianGreen, colDeepForest, smoothstep(0.14, 0.34, wSlow));
+    col = mix(col, colEmerald, darkZone * 0.88);
+    col = mix(col, colJadeTurq, vividZone * 0.82);
+    col = mix(col, colMintRibbon, mintRibbon * 0.90);
 
-    // Crisp narrow dark-green Liesegang concentric ring dividers
-    float darkDiv = smoothstep(0.84, 0.97, 1.0 - wFine);
-    col *= (1.0 - 0.62 * darkDiv) * (0.90 + 0.16 * wHair);
+    // Razor-sharp Liesegang concentric dark-velvet growth hairlines & micro-laminae
+    float darkHair = smoothstep(0.80, 0.94, 1.0 - wFine);
+    float fineStep = smoothstep(0.76, 0.95, 1.0 - wMicro);
+    col *= (1.0 - 0.68 * darkHair) * (1.0 - 0.24 * fineStep);
 
-    // Outer accretion shell collar right beneath the velvety botryoidal skin
-    float innerCollar = exp(-sq((g + 0.022) / 0.011));
-    col = mix(col, colMintRibbon * 0.88, 0.58 * innerCollar);
-    float outerCrust = smoothstep(-0.012, 0.001, g);
-    col = mix(col, colObsidianGreen * 1.4, 0.78 * outerCrust);
+    // Crisp pale-mint inner accretion collar right beneath the dark velvety botryoidal skin
+    float innerCollar = exp(-sq((g + 0.022) / 0.0095));
+    col = mix(col, colMintRibbon * 0.92, 0.64 * innerCollar);
+    float outerCrust = smoothstep(-0.011, 0.001, g);
+    col = mix(col, colObsidianGreen * 1.25, 0.84 * outerCrust);
 
-    // Acicular needle radial grain contrast
-    col *= (0.82 + 0.34 * radialFiber);
+    // Crisp radiating acicular crystal needle sprays crossing perpendicular to the concentric bands!
+    float needleMod = (0.76 + 0.44 * radialFiber) * (0.88 + 0.24 * fineNeedle);
+    col *= needleMod;
 
-    // Polygonal impingement cusp suture darkening
-    col = mix(col, colObsidianGreen * 1.1, 0.58 * suture);
+    // Polygonal impingement cusp suture darkening with crisp crystalline contact seam
+    col = mix(col, colObsidianGreen * 1.05, 0.66 * suture);
 
-    bandSilky = sat(0.28 + 0.52 * vividZone + 0.35 * mintLine);
+    bandSilky = sat(0.28 + 0.52 * vividZone + 0.36 * mintRibbon) * (0.72 + 0.46 * fineNeedle);
     return col;
 }
 
@@ -499,25 +502,32 @@ vec3 shadeSpecimen(vec3 p, vec3 n, vec3 rd, float t, float matId) {
         vec3 fibreT = (tanLen > 1e-3) ? (tanRaw / tanLen) : normalize(cross(n, vec3(0.0, 1.0, 0.01)));
         vec3 fibreB = cross(n, fibreT);
 
-        // Build local cut-plane basis for crisp anti-aliased radial needle striations
+        // Build local cut-plane basis for razor-crisp anti-aliased radial acicular needle sprays!
         vec3 uAx = normalize(cross(n, vec3(0.0, 1.0, 0.05)));
         vec3 vAx = cross(n, uAx);
         vec2 rel2 = vec2(dot(radVec, uAx), dot(radVec, vAx));
         float theta = atan(rel2.y, rel2.x + 1e-7);
-        float fw = min(length(fwidth(rel2)) / max(radLen, 0.03) * 48.0, 2.5);
-        float fiberRes = 1.0 - smoothstep(0.65, 2.2, fw);
+        float fw = min(length(fwidth(rel2)) / max(radLen, 0.025) * 56.0, 3.0);
+        float fiberRes = 1.0 - smoothstep(0.65, 2.4, fw);
+        float fineRes  = 1.0 - smoothstep(0.30, 1.35, fw);
 
+        // Multi-scale radiating crystal sprays (bundles + hair-fine acicular needles)
         float radialFiber = mix(0.5,
-            0.55 * vnoise3(vec3(cos(theta) * 32.0, sin(theta) * 32.0, radLen * 18.0 + winId * 5.0)) +
-            0.45 * (0.5 + 0.5 * sin(theta * 48.0 + winId * 4.1 + 1.6 * vnoise3(p * 26.0))),
+            0.52 * vnoise3(vec3(cos(theta) * 34.0, sin(theta) * 34.0, radLen * 14.0 + winId * 5.0)) +
+            0.48 * (0.5 + 0.5 * sin(theta * 54.0 + winId * 4.1 + 1.4 * vnoise3(p * 22.0))),
             fiberRes);
+        float fineNeedle = mix(0.5,
+            0.55 * (0.5 + 0.5 * sin(theta * 145.0 + winId * 7.3 + 0.8 * sin(theta * 23.0))) +
+            0.45 * vnoise3(vec3(cos(theta) * 90.0, sin(theta) * 90.0, radLen * 28.0)),
+            fineRes);
 
         float bandSilky;
-        vec3 albedo = malachiteBandColor(gBest, radialFiber, suture, winId, bandSilky);
+        vec3 albedo = malachiteBandColor(gBest, radialFiber, fineNeedle, suture, winId, bandSilky);
 
-        // Subtle polish micro-undulation across softer vs harder growth bands & suture crease
-        float microBump = (vnoise3(p * 72.0) - 0.5) * 0.012 + suture * 0.028;
-        vec3 nPol = normalize(n + fibreT * (radialFiber - 0.5) * 0.026 + fibreB * microBump);
+        // Crisp lapidary polish micro-normal (subtle differential polish hardness across bands + radial sprays)
+        float bandGroove = cos(-gBest * 39.0) * 0.008;
+        float microBump = (fineNeedle - 0.5) * 0.018 + suture * 0.032;
+        vec3 nPol = normalize(n + fibreT * (bandGroove + (radialFiber - 0.5) * 0.024) + fibreB * microBump);
 
         // Anisotropic Kajiya-Kay silky fibrous chatoyancy (T·H ≈ 0 creates bright sweeping radial flash!)
         vec3 hKey  = normalize(keyDir + v);
@@ -525,18 +535,18 @@ vec3 shadeSpecimen(vec3 p, vec3 n, vec3 rd, float t, float matId) {
         float thKey = dot(fibreT, hKey);
         float sinTHKey = sqrt(max(0.0, 1.0 - thKey * thKey));
         float silkyBroad = pow(max(sinTHKey, 1e-4), 10.0) * ndl * sh;
-        float silkySharp = pow(max(sinTHKey, 1e-4), 32.0) * ndl * sh;
+        float silkySharp = pow(max(sinTHKey, 1e-4), 36.0) * ndl * sh * (0.65 + 0.70 * fineNeedle);
 
         float thFill = dot(fibreT, hFill);
         float sinTHFill = sqrt(max(0.0, 1.0 - thFill * thFill));
         float silkyFill = pow(max(sinTHFill, 1e-4), 9.0) * ndf;
 
-        vec3 silkyTint = mix(vec3(0.07, 0.40, 0.20), vec3(0.28, 0.72, 0.42), bandSilky);
+        vec3 silkyTint = mix(vec3(0.08, 0.42, 0.21), vec3(0.32, 0.76, 0.44), bandSilky);
 
         if (uLightMode == 1) {
             float luma = dot(albedo, vec3(0.2126, 0.7152, 0.0722));
-            albedo = vec3(sat(0.06 + luma * 1.65));
-            silkyTint = vec3(0.32 + 0.34 * bandSilky);
+            albedo = vec3(sat(0.05 + luma * 1.72));
+            silkyTint = vec3(0.32 + 0.36 * bandSilky);
         }
 
         vec3 hemi = (uLightMode == 1)
@@ -544,25 +554,25 @@ vec3 shadeSpecimen(vec3 p, vec3 n, vec3 rd, float t, float matId) {
             : mix(vec3(0.018, 0.040, 0.028), vec3(0.085, 0.145, 0.115), 0.5 + 0.5 * n.y);
         if (uLightMode == 3) hemi *= 0.52;
 
-        vec3 diff = albedo * (keyCol * ndl * sh * 1.08 + fillCol * ndf * 0.50 + rimCol * ndr * 0.34 + hemi);
+        vec3 diff = albedo * (keyCol * ndl * sh * 1.10 + fillCol * ndf * 0.50 + rimCol * ndr * 0.34 + hemi);
         vec3 chatoyancy = silkyTint * bandSilky * (
-            keyCol * (silkyBroad * 0.62 + silkySharp * 0.58) +
+            keyCol * (silkyBroad * 0.65 + silkySharp * 0.70) +
             fillCol * silkyFill * 0.32
         );
 
         // High-gloss lapidary Fresnel clearcoat (malachite n ≈ 1.80 -> F0 ≈ 0.082)
         float cosI = sat(dot(nPol, v));
         float F = 0.082 + 0.918 * pow(max(1.0 - cosI, 1e-5), 5.0);
-        float roughCoat = 0.040 + 0.035 * suture;
+        float roughCoat = 0.032 + 0.032 * suture;
         vec3 refl = reflect(rd, nPol);
-        vec3 env = studioSky(refl, p, roughCoat) * (0.45 + 0.55 * sh);
+        vec3 env = studioSky(refl, p, roughCoat) * (0.48 + 0.52 * sh);
 
         float specKey  = ggxSpec(nPol, v, keyDir, roughCoat) * sh;
-        float specFill = ggxSpec(nPol, v, fillDir, 0.14);
-        float specRim  = ggxSpec(nPol, v, rimDir, 0.07);
-        vec3 specDirect = keyCol * specKey * 0.95 + fillCol * specFill * 0.34 + rimCol * specRim * (uLightMode == 3 ? 1.50 : 0.48);
+        float specFill = ggxSpec(nPol, v, fillDir, 0.13);
+        float specRim  = ggxSpec(nPol, v, rimDir, 0.065);
+        vec3 specDirect = keyCol * specKey * 1.10 + fillCol * specFill * 0.34 + rimCol * specRim * (uLightMode == 3 ? 1.55 : 0.52);
 
-        vec3 col = ao * (diff + chatoyancy) * (1.0 - 0.36 * F) + F * (env * 0.95 + specDirect);
+        vec3 col = ao * (diff + chatoyancy) * (1.0 - 0.36 * F) + F * (env * 1.05 + specDirect);
         return max(col, vec3(0.0));
     }
 
@@ -635,33 +645,50 @@ vec3 shadeSpecimen(vec3 p, vec3 n, vec3 rd, float t, float matId) {
     }
 
     // ------------------------------------------------------------------
-    // Material 3.0: Fractured Dark Limonite / Goethite Host Matrix Core
+    // Material 3.0: Brecciated Dark Limonite / Goethite Host Matrix Core
+    // Crisp saw-cut ironstone clasts, fine quartz/hematite speckles & copper veinlets!
     // ------------------------------------------------------------------
-    float mVar = fbm3(p * 9.5 + vec3(2.3, 5.1, 1.7));
-    float mFine = vnoise3(p * 52.0);
-    float mCrack = 1.0 - smoothstep(0.02, 0.14, abs(fbm3(p * 14.0) - 0.5));
-    // Secondary blue-green chrysocolla mineralization along the upper malachite contact
-    float stain = smoothstep(0.14, 0.30, p.y) * smoothstep(0.42, 0.76, fbm3(p * 10.5 + vec3(9.2, 1.4, 3.8)));
+    bool onMatrixCut = (cutawayWedge(p) > -0.022);
+    float mVar = fbm3(p * 11.5 + vec3(2.3, 5.1, 1.7));
+    float mClast = fbm3(p * 26.0 + vec3(7.1, 2.4, 9.5));
+    float mFine = vnoise3(p * 92.0);
+    float mMicro = vnoise3(p * 190.0);
+    // Crisp mineral feeder fractures & secondary malachite/chrysocolla veinlets rising into shell!
+    float veinField = abs(fbm3(p * 13.0 + vec3(4.1, 1.8, 6.2)) - 0.5);
+    float mCrack = 1.0 - smoothstep(0.008, 0.048, veinField);
+    float cuVein = (1.0 - smoothstep(0.006, 0.032, abs(fbm3(p * 15.0 + vec3(9.2, 3.4, 2.1)) - 0.48)))
+                 * smoothstep(0.08, 0.28, p.y);
+    float chrysPatch = smoothstep(0.14, 0.30, p.y) * smoothstep(0.48, 0.78, fbm3(p * 14.0 + vec3(9.2, 1.4, 3.8)));
+    float hemGlint = pow(sat(mMicro * 0.6 + mFine * 0.4), 7.0);
 
     vec3 nRock = normalize(n + vec3(
-        vnoise3(p * 46.0 + vec3(3.0, 0.0, 0.0)) - 0.5,
-        vnoise3(p * 46.0 + vec3(0.0, 3.0, 0.0)) - 0.5,
-        vnoise3(p * 46.0 + vec3(0.0, 0.0, 3.0)) - 0.5
-    ) * 0.28);
+        vnoise3(p * 78.0 + vec3(3.0, 0.0, 0.0)) - 0.5,
+        vnoise3(p * 78.0 + vec3(0.0, 3.0, 0.0)) - 0.5,
+        vnoise3(p * 78.0 + vec3(0.0, 0.0, 3.0)) - 0.5
+    ) * (onMatrixCut ? 0.11 : 0.30));
 
-    vec3 rockCol = mix(vec3(0.048, 0.036, 0.028), vec3(0.145, 0.092, 0.056), mVar);
-    rockCol *= (0.76 + 0.42 * mFine) * (1.0 - 0.38 * mCrack);
-    rockCol = mix(rockCol, vec3(0.036, 0.195, 0.175), 0.55 * stain);
+    // Angular dark-ochre / chocolate-goethite breccia clasts
+    vec3 clastDark = vec3(0.036, 0.026, 0.020);
+    vec3 clastRust = vec3(0.145, 0.082, 0.044);
+    vec3 clastOchre = vec3(0.195, 0.125, 0.064);
+    vec3 rockCol = mix(clastDark, clastRust, smoothstep(0.28, 0.68, mVar));
+    rockCol = mix(rockCol, clastOchre, smoothstep(0.55, 0.85, mClast) * 0.55);
+    rockCol *= (0.76 + 0.38 * mFine) * (0.90 + 0.20 * mMicro) * (1.0 - 0.52 * mCrack);
+    // Crisp turquoise chrysocolla & bright emerald malachite feeder veinlets!
+    rockCol = mix(rockCol, vec3(0.030, 0.210, 0.195), 0.58 * chrysPatch);
+    rockCol = mix(rockCol, vec3(0.025, 0.240, 0.105), 0.72 * cuVein);
 
     if (uLightMode == 1) {
         float l = dot(rockCol, vec3(0.2126, 0.7152, 0.0722));
-        rockCol = vec3(0.10 + l * 1.35);
+        rockCol = vec3(0.09 + l * 1.40);
     }
 
-    float diffR = orenNayar(nRock, v, keyDir, 0.88) * sh;
+    float diffR = orenNayar(nRock, v, keyDir, onMatrixCut ? 0.58 : 0.88) * sh;
     vec3 hemiR = (uLightMode == 1) ? vec3(0.065) : vec3(0.048, 0.046, 0.044);
-    float specR = ggxSpec(nRock, v, keyDir, 0.62) * sh * 0.10;
-    vec3 colR = ao * rockCol * (keyCol * diffR + fillCol * ndf * 0.46 + rimCol * ndr * 0.30 + hemiR) + keyCol * specR;
+    float specR = ggxSpec(nRock, v, keyDir, onMatrixCut ? 0.26 : 0.62) * sh * (onMatrixCut ? 0.24 : 0.10);
+    float specHem = ggxSpec(nRock, v, keyDir, 0.10) * sh * hemGlint * 0.55;
+    vec3 colR = ao * rockCol * (keyCol * diffR + fillCol * ndf * 0.46 + rimCol * ndr * 0.30 + hemiR)
+              + keyCol * (specR + specHem);
     return max(colR, vec3(0.0));
 }
 
