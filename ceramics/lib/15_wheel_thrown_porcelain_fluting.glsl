@@ -84,18 +84,16 @@ float wheelSpin() {
 }
 
 // Base wheel-thrown porcelain vessel outer profile r(y), y in [0.06, 1.38]
-// (sits atop the 0.06-thick slate potter's wheelhead bat)
+// Classic Song-dynasty Qingbai tulip-lotus silhouette with delicate everted lip
 float vesselProfileR(float y) {
     float t = clamp((y - 0.06) / 1.32, 0.0, 1.0);
-    // Crisp trimmed foot ring -> sweeping tulip/lotus porcelain belly -> delicate flared rim
-    float r = 0.255;
-    // Foot-ring tuck & crisp shoulder flare
-    r += 0.255 * sin(PI * pow(t, 0.78)) * smoothstep(0.0, 0.18, t);
-    // Subtle upper waist narrowing before graceful flared lip
-    r -= 0.045 * exp(-sq((t - 0.84) / 0.11));
-    r += 0.088 * smoothstep(0.76, 1.0, t);
-    // Recessed foot-ring step right at base (t < 0.085)
-    r -= 0.024 * smoothstep(0.095, 0.055, t) * smoothstep(0.01, 0.04, t);
+    float r = 0.245;
+    // Full swelling lotus belly -> crisp tapered shoulder -> graceful everted porcelain lip!
+    r += 0.275 * sin(PI * pow(t, 0.74)) * smoothstep(0.0, 0.18, t);
+    r -= 0.062 * exp(-sq((t - 0.83) / 0.10));
+    r += 0.118 * pow(smoothstep(0.75, 1.0, t), 1.35);
+    // Crisp recessed turned porcelain foot-ring step right at base
+    r -= 0.026 * smoothstep(0.095, 0.055, t) * smoothstep(0.01, 0.04, t);
     return r;
 }
 
@@ -161,39 +159,39 @@ vec2 mapScene(vec3 p) {
     float rBase = vesselProfileR(yClamped);
 
     // Delicate helical potter's wheel throwing rings (continuous spiral ascending the wall!)
-    // Strongest on the un-fluted shoulder/neck collar and softly crossing the outer flute ridges
-    float spiralRing = sin(pv.y * 108.0 - theta * 2.0 + 0.4 * sin(pv.y * 18.0));
-    float ringAmp = mix(0.0024, 0.0014, smoothstep(0.18, 0.30, pv.y) * smoothstep(1.18, 1.06, pv.y));
-
+    // Physically: the curved bamboo fluting tool shaves throwing rings cleanly away inside
+    // each concave flute channel while leaving them crisp on the un-fluted neck, lip, and ridges!
     vec3 fl = evalPorcelainFluting(theta, pv.y);
-    // Outer radius: thrown profile + subtle helical throwing rings - carved concave flutes!
+    float spiralRing = sin(pv.y * 104.0 - theta * 2.0 + 0.35 * sin(pv.y * 18.0));
+    float ringAmp = mix(0.0028, 0.0018, smoothstep(0.18, 0.30, pv.y) * smoothstep(1.18, 1.06, pv.y));
+    ringAmp *= (1.0 - 0.86 * fl.z);
+
+    // Outer radius: thrown profile + throwing rings (preserved on neck & ridges) - smooth carved concave flutes!
     float rOuter = rBase + ringAmp * spiralRing - fl.x;
 
-    // Fine thin porcelain wall (thinner near rim & thinned where flutes were carved,
-    // while strictly preserving a minimum 0.024 porcelain wall floor so deep flutes never punch through!)
+    // Fine thin porcelain wall (thinner at the graceful everted lip, preserving >= 0.022 floor in flute valleys)
     float tH = clamp((pv.y - 0.06) / 1.32, 0.0, 1.0);
-    float wallBase = mix(0.098, 0.064, smoothstep(0.05, 0.92, tH));
-    // Interior wall retains clean helical wheel-throwing ribs!
-    float innerRib = 0.0030 * sin(pv.y * 86.0 - theta * 2.0);
-    float rInner = min(rBase - wallBase, rOuter - 0.024) + innerRib;
+    float wallBase = mix(0.096, 0.038, smoothstep(0.05, 0.94, tH));
+    float innerRib = 0.0028 * sin(pv.y * 86.0 - theta * 2.0);
+    float rInner = min(rBase - wallBase, rOuter - 0.022) + innerRib;
 
     float dOuter = r - rOuter;
     // Hollow interior cavity (negative inside r < rInner && pv.y > 0.145)
     float dFloor = 0.145 - pv.y;
     float dCavity = smax(r - rInner, dFloor, 0.028);
-    float dShell = smax(dOuter, -dCavity, 0.011);
+    float dShell = smax(dOuter, -dCavity, 0.009);
 
-    // Crisp rounded porcelain lip & trimmed foot-ring base
+    // Crisp delicate porcelain lip & trimmed foot-ring base
     float dTop = pv.y - 1.38;
     float dBot = 0.058 - pv.y;
-    float dVase = smax(dShell, smax(dTop, dBot, 0.009), 0.008);
+    float dVase = smax(dShell, smax(dTop, dBot, 0.008), 0.007);
 
-    // 2. Dark Wet-Slate Potter's Wheelhead Bat (y in [0.0, 0.060], radius 0.68)
-    // With concentric wheelhead centering guide grooves!
-    float batGroove = 0.0018 * exp(-sq((r - 0.42) / 0.008))
-                    + 0.0018 * exp(-sq((r - 0.54) / 0.008))
-                    + 0.0012 * sin(r * 165.0) * smoothstep(0.15, 0.64, r);
-    float dBat = smax(r - 0.68, smax((p.y + batGroove) - 0.060, -p.y, 0.006), 0.008);
+    // 2. Brushed Dark-Slate / Anodized Potter's Wheelhead Bat (y in [0.0, 0.058], radius 0.68)
+    // Authentic restrained centering rings (3 engraved guide circles rather than heavy vinyl grooves!)
+    float batGroove = 0.0022 * exp(-sq((r - 0.36) / 0.0065))
+                    + 0.0022 * exp(-sq((r - 0.48) / 0.0065))
+                    + 0.0022 * exp(-sq((r - 0.59) / 0.0065));
+    float dBat = smax(r - 0.68, smax((p.y + batGroove) - 0.058, -p.y, 0.006), 0.008);
 
     if (dBat < dVase) return vec2(dBat, 2.0);
     return vec2(dVase, 1.0);
@@ -218,13 +216,13 @@ vec2 traceScene(vec3 ro, vec3 rd, float tMax) {
     float t = 0.04;
     float tPrev = t;
     const float hitEps = 0.0004;
-    for (int i = 0; i < 130; i++) {
+    for (int i = 0; i < 145; i++) {
         if (t > tMax) break;
         vec2 h = mapScene(ro + rd * t);
         if (h.x < hitEps) {
             if (h.x < 0.0) {
                 float a = tPrev, b = t;
-                for (int j = 0; j < 5; j++) {
+                for (int j = 0; j < 6; j++) {
                     float m = 0.5 * (a + b);
                     if (mapDist(ro + rd * m) < 0.0) b = m;
                     else a = m;
@@ -235,8 +233,8 @@ vec2 traceScene(vec3 ro, vec3 rd, float tMax) {
             return vec2(t, h.y);
         }
         tPrev = t;
-        // Conservative step factor to preserve sharp knife-edge flute ridges!
-        t += clamp(h.x * 0.55, 0.00018, 0.16);
+        // Tight conservative step factor eliminates steep-flute-wall normal stepping!
+        t += clamp(h.x * 0.44, 0.00016, 0.14);
     }
     return vec2(-1.0, 0.0);
 }
@@ -388,25 +386,26 @@ vec3 shadeSpecimen(vec3 p, vec3 n, vec3 rd, float matId) {
     float sh = calcShadow(p + n * 0.0045, keyDir);
     float ao = calcAO(p, n);
 
-    // Material 2: Dark wet-slate potter's wheelhead bat with concentric spin grooves & slip halo
+    // Material 2: Brushed dark-slate potter's wheelhead bat with subtle centering circles & slip traces
     if (matId > 1.5) {
         float rBat = length(p.xz);
-        float spinTex = sin(rBat * 180.0 + fbm2(p.xz * 8.0) * 1.4) * 0.5 + 0.5;
-        float slipRing = smoothstep(0.46, 0.28, rBat) * smoothstep(0.35, 0.78, fbm2(p.xz * 7.5 + vec2(3.1)));
+        float brushGrain = fbm2(vec2(rBat * 24.0, atan(p.z, p.x) * 4.0));
+        float guideRing = exp(-sq((rBat - 0.36) / 0.006)) + exp(-sq((rBat - 0.48) / 0.006)) + exp(-sq((rBat - 0.59) / 0.006));
+        float slipRing = smoothstep(0.44, 0.25, rBat) * smoothstep(0.32, 0.76, fbm2(p.xz * 7.5 + vec2(3.1)));
         vec3 slateCol = (uLightMode == 1)
-            ? vec3(0.18 + 0.06 * spinTex + 0.08 * slipRing)
-            : mix(vec3(0.10, 0.11, 0.125), vec3(0.16, 0.175, 0.195), spinTex);
+            ? vec3(0.16 + 0.04 * brushGrain - 0.04 * guideRing + 0.08 * slipRing)
+            : mix(vec3(0.095, 0.106, 0.122), vec3(0.145, 0.158, 0.178), brushGrain) * (1.0 - 0.28 * guideRing);
         if (uLightMode != 1) {
-            // Subtle pale porcelain throwing-slip haze near the foot of the vase
-            slateCol = mix(slateCol, vec3(0.36, 0.38, 0.39), slipRing * 0.28);
+            // Subtle pale porcelain throwing-slip swirl traces near the vessel foot
+            slateCol = mix(slateCol, vec3(0.38, 0.40, 0.41), slipRing * 0.32);
         }
         float NoL = max(dot(n, keyDir), 0.0);
         float NoF = max(dot(n, fillDir), 0.0);
         float NoV = max(dot(n, V), 0.0);
         vec3 amb = (uLightMode == 1) ? vec3(0.12) : vec3(0.08, 0.09, 0.11);
         vec3 diff = slateCol * (amb + keyCol * NoL * sh + fillCol * NoF * 0.45);
-        float fres = 0.03 + 0.28 * pow(max(1.0 - NoV, 1e-5), 4.0);
-        float batRough = mix(0.42, 0.62, slipRing);
+        float fres = 0.03 + 0.26 * pow(max(1.0 - NoV, 1e-5), 4.0);
+        float batRough = mix(0.38, 0.64, slipRing);
         vec3 spec = fres * (studioEnv(reflect(rd, n), batRough, uLightMode) * (0.35 + 0.65 * sh) + keyCol * ggxSpec(n, V, keyDir, batRough) * sh * 0.55);
         vec3 col = max(vec3(0.0), ao * diff + mix(ao, 1.0, 0.35) * spec);
         if (uLightMode == 1) col = vec3(dot(col, vec3(0.299, 0.587, 0.114)));
@@ -464,26 +463,27 @@ vec3 shadeSpecimen(vec3 p, vec3 n, vec3 rd, float matId) {
     vec3 rawFootCol = mix(porcelainBody * 0.94, vec3(0.76, 0.62, 0.48), toastEdge * 0.48);
 
     // Beer-Lambert Qingbai glacial-aqua absorption through pooled vitreous glaze
-    vec3 sigmaQingbai = vec3(1.22, 0.34, 0.18); // absorbs red -> luminous Song Qingbai glacial-aqua in flute troughs!
-    vec3 trans = exp(-sigmaQingbai * glazeThickness * 1.25);
-    vec3 glazedCol = porcelainBody * trans + vec3(0.34, 0.64, 0.68) * (1.0 - trans) * 0.85;
-    // Crisp warm-ivory porcelain glaze-break right on every knife-edge flute ridge & flared rim lip!
-    glazedCol = mix(glazedCol, vec3(0.94, 0.90, 0.83), max(ridgeMask * 0.78, rimThin * 0.62) * glazeMask);
-    // Subtle deep aqua-jade accent inside the concave top spoon-arch pooling pockets
+    // Extra deep celadon-jade pool right inside the concave spoon-arched shoulder pockets!
+    float topPocketPool = exp(-sq((pv.y - 1.11) / 0.045)) * valleyPool * (1.0 - insideMask);
+    float poolTotal = glazeThickness + 0.42 * topPocketPool;
+    vec3 sigmaQingbai = vec3(1.36, 0.38, 0.20); // absorbs red -> luminous Song Qingbai glacial-aqua in flute troughs!
+    vec3 trans = exp(-sigmaQingbai * poolTotal * 1.28);
+    vec3 glazedCol = porcelainBody * trans + vec3(0.28, 0.62, 0.67) * (1.0 - trans) * 0.88;
+    // Crisp warm-ivory porcelain glaze-break right on every knife-edge flute ridge & everted rim lip!
+    glazedCol = mix(glazedCol, vec3(0.95, 0.90, 0.81), max(ridgeMask * 0.82, rimThin * 0.72) * glazeMask);
     glazedCol *= 0.95 + 0.08 * fluteStreak;
 
     vec3 albedo = mix(rawFootCol, glazedCol, glazeMask);
-    // Softly shade hollow interior depth
     albedo *= mix(1.0, 0.56, insideMask * smoothstep(1.34, 0.85, pv.y));
 
-    // Micro-normal perturbation: subtle horizontal throwing rings + gentle flute tool silk
+    // Micro-normal perturbation: smooth shaved concave flute troughs vs crisp throwing rings on neck & ridges!
     vec3 tTheta = safeNorm(vec3(-sin(theta), 0.0, cos(theta)));
     tTheta.xz = rot2(-wheelSpin()) * tTheta.xz;
     vec3 tUp = safeNorm(cross(n, tTheta));
     tTheta = safeNorm(cross(tUp, n));
 
-    float microV = (throwLine - 0.5) * 0.045 * (1.0 - 0.55 * valleyPool) + (fluteStreak - 0.5) * 0.025 * valleyPool;
-    float microU = (vnoise2(vec2(theta * 52.0, pv.y * 52.0)) - 0.5) * mix(0.075, 0.014, glazeMask);
+    float microV = (throwLine - 0.5) * 0.048 * (1.0 - 0.85 * valleyPool) + (fluteStreak - 0.5) * 0.024 * valleyPool;
+    float microU = (vnoise2(vec2(theta * 52.0, pv.y * 52.0)) - 0.5) * mix(0.075, 0.012, glazeMask);
     vec3 nMicro = safeNorm(n + tUp * microV + tTheta * microU);
 
     if (uLightMode == 1) {

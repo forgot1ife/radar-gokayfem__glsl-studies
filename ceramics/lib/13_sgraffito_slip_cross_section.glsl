@@ -184,10 +184,11 @@ vec3 evalSgraffitoPattern(float theta, float y) {
     dLines = min(dLines, min(dStem * 0.92, min(dCol, dCrest)));
     dLines = min(dLines, min(dTopHatch, dBotHatch));
 
-    // Hand-carved organic jitter along tool edges
-    float handJitter = (fbm2(vec2(theta * 14.0, y * 22.0)) - 0.5) * 0.0042;
-    float sdLine  = dLines - lineW + handJitter;
-    float sdLeaf  = dLeaves + handJitter * 1.1;
+    // Hand-carved organic jitter + subtle leather-hard micro-chipped slip edge flakes!
+    float handJitter = (fbm2(vec2(theta * 14.0, y * 22.0)) - 0.5) * 0.0044;
+    float edgeChip = (vnoise2(vec2(theta * 78.0, y * 92.0)) - 0.5) * 0.0032;
+    float sdLine  = dLines - lineW + handJitter + edgeChip * 0.7;
+    float sdLeaf  = dLeaves + handJitter * 1.1 + edgeChip;
 
     float sdCarve = min(sdLine, sdLeaf);
 
@@ -195,43 +196,34 @@ vec3 evalSgraffitoPattern(float theta, float y) {
     float slipZone = smoothstep(0.12, 0.16, y) * smoothstep(1.055, 1.01, y);
 
     // U-gouge & V-stylus depth profile (0 = untouched slip, 1 = full carve depth)
-    float carveDepth = smoothstep(0.006, -0.011, sdCarve) * slipZone;
+    float carveDepth = smoothstep(0.0055, -0.0115, sdCarve) * slipZone;
 
     // Signature sgraffito leather-hard slip burr/chatter lip pushed up right outside groove edge!
-    float burr = exp(-sq((sdCarve - 0.0085) / 0.0065)) * slipZone;
-    // Chatter micro-modulation along the carved edge
-    float chatter = 0.65 + 0.35 * sin(theta * 95.0 + y * 130.0 + panelId * 2.1);
+    float burr = exp(-sq((sdCarve - 0.0082) / 0.0058)) * slipZone;
+    float chatter = 0.58 + 0.42 * sin(theta * 115.0 + y * 145.0 + panelId * 2.1);
     burr *= chatter;
 
-    // Tool-flute drag striations running along carved trough floor
-    float toolPhase = sin(dVeins * 260.0 + sdCarve * 180.0 + fbm2(vec2(theta * 24.0, y * 28.0)) * 5.0);
+    // Crisp loop-tool lengthwise drag striations inside carved dark-clay leaf troughs
+    float toolPhase = sin(dVeins * 310.0 + sdCarve * 220.0 + fbm2(vec2(theta * 28.0, y * 32.0)) * 5.5);
 
     return vec3(carveDepth, burr, toolPhase);
 }
 
 // ---------------------------------------------------------------------------
 // Beveled Front-Right Cross-Section Cutaway
-// Slices open a ~68 degree wedge on the front-right of the vessel so the viewer
-// sees the dark stoneware clay body, thick cream-white kaolin slip layer, and
-// carved sgraffito grooves IN TRUE CROSS-SECTION!
+// Slices cleanly all the way down through the base floor & foot-ring so the
+// thick stoneware bottom slab, trimmed foot cavity, vertical wall, AND white
+// kaolin slip coat read as ONE continuous architectural ceramic cross-section!
 // ---------------------------------------------------------------------------
 float cutawaySigned(vec3 pv) {
-    // Wedge centered toward front-right (theta around +0.58 rad, opening angle scales with uOpen)
     float centerAng = 0.62;
-    float halfSpread = 0.52 + 0.16 * sat(uOpen);
-    float ang = atan(pv.x, pv.z); // 0 = +Z front, +PI/2 = +X right
-    float dAng = ang - centerAng;
-    dAng -= TAU * floor((dAng + PI) / TAU);
-
-    // Two crisp architectural cutting planes bounding the wedge
+    float halfSpread = 0.50 + 0.16 * sat(uOpen);
     vec2 nL = vec2( cos(centerAng - halfSpread), -sin(centerAng - halfSpread));
     vec2 nR = vec2(-cos(centerAng + halfSpread),  sin(centerAng + halfSpread));
     float pL = dot(pv.xz, nL);
     float pR = dot(pv.xz, nR);
-    // Keep the lower base intact slightly (cutaway starts cleanly above y = 0.10)
-    float pBot = 0.11 - pv.y;
-    // Negative inside the removed wedge
-    return max(max(-pL, -pR), pBot);
+    // Negative inside the removed wedge (slices cleanly through wall & base floor!)
+    return max(-pL, -pR);
 }
 
 // ---------------------------------------------------------------------------
@@ -272,9 +264,13 @@ float mapVessel(vec3 p) {
     // Subtle wheel-throwing ribs on interior wall
     float innerRib = 0.0028 * sin(pv.y * 56.0 + theta * 1.0);
     float dOuter = r - rOuter;
-    // Hollow interior cavity (negative inside r < rInner && pv.y > 0.12)
-    float dCavity = smax(r - (rInner + innerRib), 0.12 - pv.y, 0.025);
+    // Vessel shell + solid bottom floor (y < 0.125) + recessed trimmed foot-ring cavity underneath!
+    float dCavity = smax(r - (rInner + innerRib), 0.125 - pv.y, 0.025);
     float dShell = smax(dOuter, -dCavity, 0.012);
+
+    // Trimmed recessed underside foot-ring hollow (visible right in the cutaway base cross-section!)
+    float dFootHollow = smax(r - 0.34, pv.y - 0.042, 0.010);
+    dShell = smax(dShell, -dFootHollow, 0.008);
 
     // Top rim & grounded foot cap
     float dTop = pv.y - 1.08;
@@ -371,19 +367,23 @@ vec3 studioEnv(vec3 rd, float rough, int lightMode) {
         ? mix(vec3(0.09), vec3(0.23), h)
         : mix(vec3(0.068, 0.072, 0.080), vec3(0.20, 0.21, 0.24), h);
 
+    // Crisp studio softbox strips for transparent clearcoat pooling contrast
+    float stripL = smoothstep(0.90, 0.990, dot(normalize(vec3(rd.x, rd.y * 0.30, rd.z)), normalize(vec3(-0.56, 0.28, 0.78))))
+                 * smoothstep(-0.08, 0.22, rd.y) * smoothstep(0.94, 0.62, rd.y);
     vec3 l1 = normalize(vec3(-0.54, 0.58, 0.61));
-    float s1 = pow(max(dot(rd, l1), 0.0), mix(68.0, 5.0, rough));
+    float s1 = pow(max(dot(rd, l1), 0.0), mix(98.0, 5.0, rough));
     vec3 l2 = normalize(vec3(0.72, 0.38, 0.58));
-    float s2 = pow(max(dot(rd, l2), 0.0), mix(40.0, 4.0, rough));
+    float s2 = pow(max(dot(rd, l2), 0.0), mix(56.0, 4.0, rough));
     vec3 l3 = normalize(vec3(-0.15, 0.62, -0.77));
-    float s3 = pow(max(dot(rd, l3), 0.0), mix(30.0, 4.0, rough));
+    float s3 = pow(max(dot(rd, l3), 0.0), mix(34.0, 4.0, rough));
 
+    float sharp = smoothstep(0.24, 0.04, rough);
     if (lightMode == 1) {
-        base += vec3(1.18) * s1 + vec3(0.50) * s2 + vec3(0.32) * s3;
+        base += vec3(1.24) * (s1 + stripL * 1.25 * sharp) + vec3(0.52) * s2 + vec3(0.32) * s3;
     } else if (lightMode == 3) {
-        base += vec3(0.35, 0.38, 0.44) * s1 + vec3(0.30, 0.34, 0.40) * s2 + vec3(1.75, 1.56, 1.30) * s3;
+        base += vec3(0.35, 0.38, 0.44) * s1 + vec3(0.30, 0.34, 0.40) * s2 + vec3(1.80, 1.60, 1.32) * s3;
     } else {
-        base += vec3(1.26, 1.20, 1.12) * s1 + vec3(0.48, 0.54, 0.64) * s2 + vec3(0.36, 0.40, 0.45) * s3;
+        base += vec3(1.36, 1.30, 1.20) * (s1 + stripL * 1.45 * sharp) + vec3(0.50, 0.58, 0.68) * s2 + vec3(0.38, 0.42, 0.48) * s3;
     }
     return base;
 }
@@ -479,52 +479,56 @@ vec3 shadeSgraffito(vec3 p, vec3 n, vec3 rd) {
     darkStoneware = mix(darkStoneware, vec3(0.48, 0.29, 0.19), smoothstep(0.74, 0.92, grogGrain) * 0.40);
     darkStoneware = mix(darkStoneware, vec3(0.08, 0.05, 0.04), ironFleck * 0.65);
 
-    // Cream-white kaolin slip / engobe (warm porcelain cream with subtle iron toast at slip-clay interface)
-    float slipBrush = fbm2(vec2(theta * 6.0, pv.y * 42.0)); // horizontal wheel-applied slip brush streaks
-    vec3 whiteSlip = mix(vec3(0.84, 0.80, 0.73), vec3(0.77, 0.72, 0.64), slipBrush * 0.65);
-    // Warm toasted iron-bleed halo right at the clay-to-slip interface!
-    float interfaceBand = exp(-sq((r - rClay) / 0.0055)) * slipZone;
-    whiteSlip = mix(whiteSlip, vec3(0.62, 0.42, 0.28), interfaceBand * 0.45);
+    // Cream-white kaolin slip / engobe (richer creamy brushwork & subtle iron-oxide toast at clay interface)
+    float slipBrush = fbm2(vec2(theta * 5.0, pv.y * 54.0)); // fine horizontal brush streaks from slip dipping
+    float fineKaolin = vnoise2(vec2(theta * 48.0, pv.y * 58.0));
+    vec3 whiteSlip = mix(vec3(0.82, 0.77, 0.69), vec3(0.73, 0.67, 0.58), slipBrush * 0.72);
+    whiteSlip *= 0.96 + 0.08 * fineKaolin;
+    // Warm toasted iron-oxide halo right at the clay-to-slip interface!
+    float interfaceBand = exp(-sq((r - rClay) / 0.006)) * slipZone;
+    whiteSlip = mix(whiteSlip, vec3(0.58, 0.36, 0.22), interfaceBand * 0.55);
 
     // Base ceramic material from exact 3D stratigraphy
     vec3 baseCol = mix(darkStoneware, whiteSlip, slipLayerMask);
+    // Tactile lengthwise tool-drag highlight/shadow contrast inside carved dark clay troughs!
+    baseCol *= 1.0 + 0.14 * toolPhase * carveDepth * (1.0 - slipLayerMask) * (1.0 - onCutFace);
 
     // Interior vessel wall coated in a smooth warm satin honey-brown liner glaze (concentric floor rings!)
     float rInner = rClay - 0.085;
-    float onInterior = max(smoothstep(rInner + 0.020, rInner + 0.003, r), smoothstep(0.155, 0.125, pv.y) * step(r, rInner + 0.03))
-                     * (1.0 - onCutFace) * smoothstep(0.09, 0.13, pv.y);
+    float onInterior = max(smoothstep(rInner + 0.020, rInner + 0.003, r), smoothstep(0.155, 0.128, pv.y) * step(r, rInner + 0.03))
+                     * (1.0 - onCutFace) * smoothstep(0.10, 0.135, pv.y);
     float floorSpin = 0.5 + 0.5 * sin(r * 115.0 + fbm2(pv.xz * 6.0) * 1.5);
     vec3 linerCol = mix(vec3(0.24, 0.145, 0.092), vec3(0.35, 0.22, 0.125), mix(fbm2(vec2(theta * 6.0, pv.y * 14.0)), floorSpin * 0.7 + 0.15, floorMask));
     baseCol = mix(baseCol, linerCol, onInterior);
 
-    // Clear transparent overglaze covers exterior & carved troughs, but NOT the cut cross-section or raw foot!
+    // Clear transparent overglaze covers exterior & carved troughs, but NOT the raw cutaway cross-section or foot!
     float glazedMask = (1.0 - onCutFace) * (1.0 - onFoot);
-    // Clear glaze pools slightly thicker in the bottom of carved sgraffito troughs (subtle pale celadon-amber tint)
+    // Clear glaze pools thicker in the bottom of carved sgraffito troughs (deepening & glossing the terracotta!)
     float troughPool = carveDepth * (1.0 - slipLayerMask) * glazedMask;
-    baseCol = mix(baseCol, baseCol * vec3(0.86, 0.90, 0.84) + vec3(0.025, 0.032, 0.024), troughPool * 0.45);
+    baseCol = mix(baseCol, baseCol * vec3(0.78, 0.84, 0.78) + vec3(0.02, 0.028, 0.02), troughPool * 0.52);
 
     // Crisp micro-normal details:
-    //  - Tool drag striations inside carved channels
-    //  - Horizontal slip brushing on white engobe
+    //  - Stronger lengthwise loop-tool striations inside carved channels
+    //  - Tactile slip brushwork & raised chatter burrs on white engobe
     //  - Gritty stoneware grog texture on raw cutaway cross-section & foot
     vec3 tTheta = safeNorm(vec3(-sin(theta), 0.0, cos(theta)));
     tTheta.xz = rot2(-vesselYaw()) * tTheta.xz;
     vec3 tUp = safeNorm(cross(n, tTheta));
     tTheta = safeNorm(cross(tUp, n));
 
-    float microU = (toolPhase * 0.065 * carveDepth * (1.0 - onCutFace))
-                 + ((grogGrain - 0.5) * 0.11 * max(onCutFace, onFoot))
-                 + ((grogGrain - 0.5) * 0.04 * (1.0 - slipLayerMask));
-    float microV = ((slipBrush - 0.5) * 0.045 * slipLayerMask * (1.0 - onCutFace))
-                 + ((cutGrain - 0.5) * 0.10 * onCutFace);
+    float microU = (toolPhase * 0.12 * carveDepth * (1.0 - onCutFace))
+                 + ((grogGrain - 0.5) * 0.15 * max(onCutFace, onFoot))
+                 + ((grogGrain - 0.5) * 0.055 * (1.0 - slipLayerMask));
+    float microV = ((slipBrush - 0.5) * 0.068 * slipLayerMask * (1.0 - onCutFace))
+                 + ((cutGrain - 0.5) * 0.14 * onCutFace);
     vec3 nMicro = safeNorm(n + tTheta * microU + tUp * microV);
 
-    // Roughness & Clearcoat contrast
-    float rawRough = mix(0.84, 0.74, slipLayerMask);
-    float glazedRough = mix(0.14, 0.09, troughPool) + 0.07 * burr;
+    // Roughness & Clearcoat contrast (glassy pooled glaze in troughs & slip vs chalky-matte raw cut cross-section!)
+    float rawRough = mix(0.88, 0.78, slipLayerMask);
+    float glazedRough = mix(0.11, 0.06, troughPool) + 0.06 * burr;
     float rough = mix(rawRough, glazedRough, glazedMask);
-    float coatWeight = glazedMask * mix(0.78, 0.95, troughPool);
-    float coatRough = mix(0.075, 0.048, troughPool) + 0.04 * burr;
+    float coatWeight = glazedMask * mix(0.88, 0.98, troughPool);
+    float coatRough = mix(0.055, 0.032, troughPool) + 0.035 * burr;
 
     vec3 keyDir = getKeyDir(uLightMode, p);
     vec3 fillDir = safeNorm(vec3(2.5, 1.75, 1.0) - p * 0.12);

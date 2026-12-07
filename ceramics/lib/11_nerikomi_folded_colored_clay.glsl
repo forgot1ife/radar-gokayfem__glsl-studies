@@ -183,11 +183,15 @@ float sdNerikomiLoaf(vec3 q) {
 
 // Wire-cut plane signed distance in loaf local coordinates:
 // negative = main block side, positive = separated wafer side
+// Includes subtle 3D hand-pulled brass wire-harp bow & scalloped drag undulation!
 float wireCutSigned(vec3 q) {
     vec3 cutN = normalize(vec3(0.58, 0.0, 0.814));
-    // Subtle organic wave from hand-pulled brass wire harp cutting through leather-hard clay
-    float wireWave = 0.014 * sin(q.y * 9.5 + 0.7) + 0.006 * sin(q.x * 7.2 - q.y * 4.5);
-    return dot(q, cutN) - 0.255 + wireWave;
+    vec3 cutU = normalize(vec3(-0.814, 0.0, 0.58));
+    float uCut = dot(q, cutU);
+    float wireWave = 0.015 * sin(q.y * 9.5 + 0.7) + 0.006 * sin(uCut * 7.8 - q.y * 4.5);
+    // Tactile scalloped harp-wire chatter ripple etched directly into the cut SDF
+    float harpRipple = 0.0022 * sin(q.y * 78.0 + 3.4 * sin(uCut * 4.6));
+    return dot(q, cutN) - 0.255 + wireWave + harpRipple;
 }
 
 // ---------------------------------------------------------------------------
@@ -232,42 +236,46 @@ ClaySample evalNerikomiClay(vec3 q) {
     vec2 cA = planeUV - vec2(-0.20, 0.08) + 0.045 * vec2(sin(alongCut * 3.2), cos(alongCut * 2.8));
     float rA = length(cA);
     float angA = atan(cA.y, cA.x);
-    float maskA = smoothstep(0.24, 0.165, rA);
     float spiralA = rA * 7.8 + angA / TAU + 0.12 * sin(alongCut * 3.8);
 
     // Cane B (lower-right counter-rotating spiral whorl) — exact integer angular winding (-1.0/TAU)
     vec2 cB = planeUV - vec2(0.18, -0.09) + 0.04 * vec2(cos(alongCut * 3.0), sin(alongCut * 3.4));
     float rB = length(cB);
     float angB = atan(cB.y, cB.x);
-    float maskB = smoothstep(0.21, 0.14, rB);
     float spiralB = rB * 8.2 - angB / TAU + 0.10 * cos(alongCut * 3.5);
 
-    // Outer wrapping dark charcoal casing ring around each pressed cane
-    float caneRimA = smoothstep(0.245, 0.212, rA) * smoothstep(0.180, 0.208, rA);
-    float caneRimB = smoothstep(0.215, 0.185, rB) * smoothstep(0.155, 0.180, rB);
+    // Clean clay-wrapper casing boundaries (NO phase-sweep rainbow ghosting across cane rims!)
+    // Inside r < rInner: pure spiral cane; around rInner..rOuter: dark charcoal + ivory clay wrapper jacket!
+    float inCaneA = smoothstep(0.185, 0.175, rA);
+    float inCaneB = smoothstep(0.165, 0.155, rB);
+    float wrapIvoryA = smoothstep(0.215, 0.205, rA) * (1.0 - inCaneA);
+    float wrapIvoryB = smoothstep(0.195, 0.185, rB) * (1.0 - inCaneB);
+    float wrapDarkA  = smoothstep(0.232, 0.220, rA) * smoothstep(0.202, 0.214, rA);
+    float wrapDarkB  = smoothstep(0.212, 0.200, rB) * smoothstep(0.182, 0.194, rB);
+    float caneRimSeam = exp(-sq((rA - 0.180) / 0.008)) + exp(-sq((rA - 0.224) / 0.008))
+                      + exp(-sq((rB - 0.160) / 0.008)) + exp(-sq((rB - 0.204) / 0.008));
 
-    // Blend in cycle space directly so fract(pCycle) is 100% continuous across atan(-PI..PI)
-    float bleed = (fbm3(q * 18.0) - 0.5) * 0.045;
+    // Fine 3D clay bleed / feathering along boundaries
+    float bleed = (fbm3(q * 18.0) - 0.5) * 0.042;
     float baseCycle = strata * 0.36;
-    float phaseCycle = baseCycle;
-    phaseCycle = mix(phaseCycle, spiralA, maskA);
-    phaseCycle = mix(phaseCycle, spiralB, maskB);
+    // Select cane vs laminated field cleanly without sweeping phase across intermediate values
+    float phaseCycle = (rA < 0.185) ? spiralA : ((rB < 0.165) ? spiralB : baseCycle);
     float pCycle = fract(phaseCycle + bleed);
 
-    // Authentic ceramic oxide-stained clay palette:
-    vec3 cIvory      = vec3(0.83, 0.78, 0.69); // warm translucent porcelain
-    vec3 cCobalt     = vec3(0.11, 0.21, 0.40); // cobalt-oxide stained clay
-    vec3 cTerracotta = vec3(0.57, 0.24, 0.13); // red iron-oxide stoneware
-    vec3 cCeladon    = vec3(0.42, 0.53, 0.45); // iron-celadon sage clay
-    vec3 cCharcoal   = vec3(0.12, 0.105, 0.095); // manganese-iron black slip line
+    // Authentic kiln-fired ceramic oxide-stained clay palette (deepened for crisp Macro dynamic range):
+    vec3 cIvory      = vec3(0.79, 0.74, 0.65); // warm stoneware-porcelain ivory
+    vec3 cCobalt     = vec3(0.085, 0.175, 0.36); // rich cobalt-indigo stained clay
+    vec3 cTerracotta = vec3(0.54, 0.21, 0.11); // deep iron-oxide burnt terracotta
+    vec3 cCeladon    = vec3(0.35, 0.47, 0.40); // mineral iron-celadon sage clay
+    vec3 cCharcoal   = vec3(0.095, 0.085, 0.078); // manganese-iron black slip separator
 
     // Multi-band stratigraphic mapping with crisp clay-to-clay joins
-    float eps = 0.012;
+    float eps = 0.011;
     vec3 col = cIvory;
     float id = 0.0;
 
     // Band 1: Thin charcoal dividing line [0.00 .. 0.05]
-    float m1 = smoothstep(0.045 - eps, 0.045 + eps, pCycle);
+    float m1 = smoothstep(0.048 - eps, 0.048 + eps, pCycle);
     col = mix(cCharcoal, cIvory, m1);
 
     // Band 2: Deep cobalt indigo ribbon [0.24 .. 0.42]
@@ -276,7 +284,7 @@ ClaySample evalNerikomiClay(vec3 q) {
     float cobaltBand = m2a * (1.0 - m2b);
     col = mix(col, cCobalt, cobaltBand);
 
-    // Band 3: Thin ivory pinstripe [0.42 .. 0.50] then Celadon sage [0.50 .. 0.66]
+    // Band 3: Celadon sage [0.50 .. 0.66]
     float m3a = smoothstep(0.50 - eps, 0.50 + eps, pCycle);
     float m3b = smoothstep(0.66 - eps, 0.66 + eps, pCycle);
     float celadonBand = m3a * (1.0 - m3b);
@@ -284,7 +292,7 @@ ClaySample evalNerikomiClay(vec3 q) {
 
     // Band 4: Thin charcoal accent [0.66 .. 0.71]
     float m4a = smoothstep(0.66 - eps, 0.66 + eps, pCycle);
-    float m4b = smoothstep(0.705 - eps, 0.705 + eps, pCycle);
+    float m4b = smoothstep(0.708 - eps, 0.708 + eps, pCycle);
     col = mix(col, cCharcoal, m4a * (1.0 - m4b));
 
     // Band 5: Warm iron terracotta band [0.74 .. 0.90]
@@ -293,26 +301,28 @@ ClaySample evalNerikomiClay(vec3 q) {
     float terraBand = m5a * (1.0 - m5b);
     col = mix(col, cTerracotta, terraBand);
 
-    // Wrap cane casings cleanly in charcoal/ivory double border
-    float rimMask = sat(caneRimA + caneRimB);
-    col = mix(col, cCharcoal, rimMask * 0.85);
+    // Apply clean pressed clay wrapper jackets around both spiral canes!
+    float wrapIvory = sat(wrapIvoryA + wrapIvoryB);
+    float wrapDark  = sat(wrapDarkA + wrapDarkB);
+    col = mix(col, cIvory, wrapIvory * 0.95);
+    col = mix(col, cCharcoal, wrapDark * 0.96);
 
     // Compute exact proximity to clay-join boundaries for differential shrinkage micro-grooves
-    float dJoin = min(abs(pCycle - 0.045), abs(pCycle - 0.24));
+    float dJoin = min(abs(pCycle - 0.048), abs(pCycle - 0.24));
     dJoin = min(dJoin, min(abs(pCycle - 0.42), abs(pCycle - 0.50)));
     dJoin = min(dJoin, min(abs(pCycle - 0.66), abs(pCycle - 0.74)));
     dJoin = min(dJoin, abs(pCycle - 0.90));
-    float seam = smoothstep(0.022, 0.002, dJoin);
-    seam = max(seam, rimMask * 0.65);
+    float seam = smoothstep(0.022, 0.002, dJoin) * (1.0 - wrapIvory * 0.8);
+    seam = max(seam, sat(caneRimSeam) * 0.85);
 
-    // Natural mineral body variation & fine feldspar/iron speckles inside raw clay
+    // Natural mineral body variation, fine grog pores & iron speckles inside stained clay
     float bodyVar = fbm3(q * 11.5);
-    float fineGrain = vnoise3(q * 48.0);
-    float ironSpeck = smoothstep(0.86, 0.96, vnoise3(q * 36.0 + vec3(5.2)));
-    col *= 0.90 + 0.18 * bodyVar;
-    col = mix(col, col * 0.45, ironSpeck * 0.55);
+    float fineGrain = vnoise3(q * 58.0);
+    float ironSpeck = smoothstep(0.84, 0.95, vnoise3(q * 42.0 + vec3(5.2)));
+    col *= 0.88 + 0.22 * bodyVar;
+    col = mix(col, col * 0.40, ironSpeck * 0.62);
     // Subtle darkening in microscopic clay join seam
-    col *= 1.0 - 0.14 * seam;
+    col *= 1.0 - 0.18 * seam;
 
     id = cobaltBand * 1.0 + terraBand * 2.0 + celadonBand * 3.0;
 
@@ -441,22 +451,25 @@ vec3 studioEnv(vec3 rd, float rough, int lightMode) {
         ? mix(vec3(0.09), vec3(0.24), h)
         : mix(vec3(0.075, 0.078, 0.086), vec3(0.22, 0.24, 0.27), h);
 
-    // Overhead studio softbox
+    // Overhead studio softbox + crisp vertical gallery reflection strips for clear-glaze contrast!
+    float stripL = smoothstep(0.91, 0.992, dot(normalize(vec3(rd.x, rd.y * 0.35, rd.z)), normalize(vec3(-0.56, 0.32, 0.76))))
+                 * smoothstep(0.05, 0.30, rd.y) * smoothstep(0.95, 0.65, rd.y);
     vec3 l1 = normalize(vec3(-0.48, 0.72, 0.50));
-    float s1 = pow(max(dot(rd, l1), 0.0), mix(58.0, 5.0, rough));
+    float s1 = pow(max(dot(rd, l1), 0.0), mix(92.0, 5.0, rough));
     // Cool right rim softbox
     vec3 l2 = normalize(vec3(0.75, 0.42, 0.48));
-    float s2 = pow(max(dot(rd, l2), 0.0), mix(36.0, 4.0, rough));
+    float s2 = pow(max(dot(rd, l2), 0.0), mix(52.0, 4.0, rough));
     // Back studio strip light
     vec3 l3 = normalize(vec3(-0.15, 0.55, -0.82));
-    float s3 = pow(max(dot(rd, l3), 0.0), mix(30.0, 4.0, rough));
+    float s3 = pow(max(dot(rd, l3), 0.0), mix(34.0, 4.0, rough));
 
+    float sharp = smoothstep(0.25, 0.04, rough);
     if (lightMode == 1) {
-        base += vec3(1.15) * s1 + vec3(0.45) * s2 + vec3(0.32) * s3;
+        base += vec3(1.25) * (s1 + stripL * 1.15 * sharp) + vec3(0.48) * s2 + vec3(0.32) * s3;
     } else if (lightMode == 3) {
-        base += vec3(0.35, 0.38, 0.44) * s1 + vec3(0.30, 0.34, 0.42) * s2 + vec3(1.65, 1.48, 1.24) * s3;
+        base += vec3(0.35, 0.38, 0.44) * s1 + vec3(0.30, 0.34, 0.42) * s2 + vec3(1.75, 1.56, 1.30) * s3;
     } else {
-        base += vec3(1.22, 1.16, 1.06) * s1 + vec3(0.44, 0.50, 0.60) * s2 + vec3(0.36, 0.38, 0.42) * s3;
+        base += vec3(1.34, 1.28, 1.18) * (s1 + stripL * 1.25 * sharp) + vec3(0.48, 0.55, 0.66) * s2 + vec3(0.38, 0.40, 0.45) * s3;
     }
     return base;
 }
@@ -538,47 +551,46 @@ vec3 shadeNerikomi(vec3 p, vec3 n, vec3 rd, float objId) {
     // Evaluate true 3D folded clay stratigraphy
     ClaySample cs = evalNerikomiClay(q);
 
-    // Wire-harp drag striations on the freshly cut face (curved parallel arcs)
+    // Wire-harp drag striations + torn clay drag-crumbs on the freshly cut face (curved parallel arcs)
     vec3 cutU = normalize(vec3(-0.814, 0.0, 0.58));
     float uCut = dot(q, cutU);
-    float harpArc = q.y * 74.0 + 3.8 * sin(uCut * 4.8) + 1.5 * fbm2(vec2(uCut * 6.0, q.y * 6.0));
+    float harpArc = q.y * 78.0 + 3.4 * sin(uCut * 4.6) + 1.6 * fbm2(vec2(uCut * 7.0, q.y * 7.0));
     float wireStriation = sin(harpArc) * 0.5 + 0.5;
-    float fineDrag = sin(harpArc * 2.7 + 1.7) * 0.5 + 0.5;
+    float fineDrag = sin(harpArc * 2.9 + 1.7) * 0.5 + 0.5;
+    float dragPore = smoothstep(0.76, 0.94, vnoise3(q * 68.0 + vec3(2.1, 8.4, 1.3)));
 
     // Micro-bump normal perturbation from:
     //  1) Differential clay-join shrinkage micro-grooves
-    //  2) Wire-cut harp drag grooves on the cut cross-section
-    //  3) Fine raw stoneware/porcelain grain
-    float eps = 0.0028;
-    float h0 = -cs.seam * 0.013 + rawClayMask * (wireStriation * 0.0085 + fineDrag * 0.0032 + cs.grain * 0.0040);
+    //  2) Crisp brass-wire harp chatter & drag grooves on the matte cut cross-section
+    //  3) Fine raw stoneware/porcelain drag pores
+    float eps = 0.0026;
+    float h0 = -cs.seam * 0.015 + rawClayMask * (wireStriation * 0.0135 + fineDrag * 0.0052 + cs.grain * 0.0055 - dragPore * 0.0085);
     ClaySample csX = evalNerikomiClay(q + vec3(eps, 0.0, 0.0));
     ClaySample csY = evalNerikomiClay(q + vec3(0.0, eps, 0.0));
     ClaySample csZ = evalNerikomiClay(q + vec3(0.0, 0.0, eps));
 
-    float hx = -csX.seam * 0.013 + rawClayMask * (sin(q.y * 74.0 + 3.8 * sin((uCut - 0.814 * eps) * 4.8)) * 0.0042 + csX.grain * 0.0040);
-    float hy = -csY.seam * 0.013 + rawClayMask * (sin((q.y + eps) * 74.0 + 3.8 * sin(uCut * 4.8)) * 0.0042 + csY.grain * 0.0040);
-    float hz = -csZ.seam * 0.013 + rawClayMask * (sin(q.y * 74.0 + 3.8 * sin((uCut + 0.58 * eps) * 4.8)) * 0.0042 + csZ.grain * 0.0040);
+    float hx = -csX.seam * 0.015 + rawClayMask * (sin(q.y * 78.0 + 3.4 * sin((uCut - 0.814 * eps) * 4.6)) * 0.0068 + csX.grain * 0.0055);
+    float hy = -csY.seam * 0.015 + rawClayMask * (sin((q.y + eps) * 78.0 + 3.4 * sin(uCut * 4.6)) * 0.0068 + csY.grain * 0.0055);
+    float hz = -csZ.seam * 0.015 + rawClayMask * (sin(q.y * 78.0 + 3.4 * sin((uCut + 0.58 * eps) * 4.6)) * 0.0068 + csZ.grain * 0.0055);
 
     vec3 gradLocal = vec3(hx - h0, hy - h0, hz - h0) / eps;
-    // Rotate local gradient back to world space
     vec3 gradWorld = gradLocal;
     float invYaw = (objId < 1.5) ? 0.32 : (1.18 + 0.16 * sat(uOpen));
     gradWorld.xz = rot2(invYaw) * gradWorld.xz;
-    vec3 nMicro = safeNorm(n - (gradWorld - n * dot(gradWorld, n)) * mix(0.26, 0.72, rawClayMask));
+    vec3 nMicro = safeNorm(n - (gradWorld - n * dot(gradWorld, n)) * mix(0.24, 0.88, rawClayMask));
 
-    // Albedo adjustments: raw clay is slightly chalkier/brighter & drier than wet-looking clear-glazed clay
-    vec3 rawAlbedo = mix(cs.albedo, vec3(0.82, 0.78, 0.72), 0.14) * (0.94 + 0.10 * wireStriation);
-    // Clear satin-gloss glaze deepens & enriches stained clay saturation (wet optical effect)
-    vec3 glazedAlbedo = pow(max(cs.albedo, vec3(1e-4)), vec3(1.16)) * 1.06;
-    // Subtle translucent pale celadon pooling inside seam micro-grooves under the glaze
-    glazedAlbedo = mix(glazedAlbedo, glazedAlbedo * vec3(0.86, 0.94, 0.90), cs.seam * 0.35);
+    // Albedo adjustments: raw cut clay is drier/chalkier with subtle wire-drag shadow troughs;
+    // clear-glazed exterior is deeper, richer, wet-saturated with gleaming clearcoat!
+    vec3 rawAlbedo = mix(cs.albedo, vec3(0.76, 0.72, 0.66), 0.10) * (0.88 + 0.17 * wireStriation - 0.14 * dragPore);
+    vec3 glazedAlbedo = pow(max(cs.albedo, vec3(1e-4)), vec3(1.24)) * 1.04;
+    glazedAlbedo = mix(glazedAlbedo, glazedAlbedo * vec3(0.84, 0.93, 0.88), cs.seam * 0.42);
 
     vec3 albedo = mix(glazedAlbedo, rawAlbedo, rawClayMask);
 
-    // Roughness & clearcoat contrast
-    float rough = mix(0.16 + 0.08 * cs.seam, 0.78 + 0.08 * (1.0 - wireStriation), rawClayMask);
-    float coatWeight = mix(0.92, 0.0, rawClayMask);
-    float coatRough = 0.065 + 0.04 * cs.seam;
+    // Crisp Roughness & Clearcoat contrast (ultra-gloss clear glaze vs dry chalky raw wire-cut clay!)
+    float rough = mix(0.11 + 0.06 * cs.seam, 0.86 + 0.08 * (1.0 - wireStriation), rawClayMask);
+    float coatWeight = mix(0.98, 0.0, rawClayMask);
+    float coatRough = 0.042 + 0.032 * cs.seam;
 
     vec3 keyDir = getKeyDir(uLightMode, p);
     vec3 fillDir = safeNorm(vec3(2.4, 1.75, 0.9) - p * 0.14);

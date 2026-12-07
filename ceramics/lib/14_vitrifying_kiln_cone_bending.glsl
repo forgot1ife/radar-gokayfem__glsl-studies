@@ -192,40 +192,43 @@ vec4 mapScene(vec3 p) {
     // Non-overlapping staggered triad from LEFT to RIGHT (all bending toward +X!):
     //  Left  (Guard  coneIdx=2): stiffest -> upright 8-deg tilt with gentle thermal tip nod
     //  Mid   (Firing coneIdx=1): active hero cone -> bends dynamically from 3 o'clock to 5 o'clock!
-    //  Right (Guide  coneIdx=0): softest -> full vitrified glassy 6-o'clock touchdown arch!
+    //  Right (Guide  coneIdx=0): softest -> full vitrified glassy 6-o'clock touchdown kissing the clay plaque!
     float bendGuard  = 0.14 + 0.28 * hw;
     float bendFiring = 0.88 + 1.48 * hw;
-    float bendGuide  = 2.68 + 0.28 * hw;
+    float bendGuide  = 2.86 + 0.22 * hw;
 
     vec3 cGuard  = sdBentPyrometricCone(p, vec3(-0.46, 0.165,  0.14), bendGuard);
     vec3 cFiring = sdBentPyrometricCone(p, vec3(-0.14, 0.165,  0.02), bendFiring);
-    vec3 cGuide  = sdBentPyrometricCone(p, vec3( 0.22, 0.165, -0.14), bendGuide);
+    vec3 cGuide  = sdBentPyrometricCone(p, vec3( 0.20, 0.165, -0.14), bendGuide);
 
     vec4 bestCone = vec4(cGuide.x, 1.0, cGuide.y, 0.0);
     if (cFiring.x < bestCone.x) bestCone = vec4(cFiring.x, 1.0, cFiring.y, 1.0);
     if (cGuard.x  < bestCone.x) bestCone = vec4(cGuard.x,  1.0, cGuard.y,  2.0);
 
     // 2. Rough hand-pinched grogged refractory clay cone plaque (y in [0.068, 0.22])
+    // True 3D hand-patted modulation (fades cleanly across side walls — ZERO vertical extruded stripes!)
     vec3 qp = p - vec3(0.06, 0.135, 0.0);
-    float pinchWave = 0.015 * sin(qp.x * 7.2 + qp.z * 5.0) + 0.009 * fbm2(qp.xz * 6.5);
-    float thumbDimple1 = 0.016 * exp(-dot(qp.xz - vec2(0.42,  0.22), qp.xz - vec2(0.42,  0.22)) / 0.028);
-    float thumbDimple2 = 0.015 * exp(-dot(qp.xz - vec2(-0.24, -0.22), qp.xz - vec2(-0.24, -0.22)) / 0.030);
+    float topMask = smoothstep(0.11, 0.175, p.y);
+    float sidePat = 0.007 * sin(qp.y * 42.0 + qp.x * 4.5) * (1.0 - topMask);
+    float topPinch = (0.012 * sin(qp.x * 6.8 + qp.z * 5.0) + 0.008 * fbm2(qp.xz * 6.5)) * topMask;
+    float thumbDimple1 = 0.015 * exp(-dot(qp.xz - vec2(0.42,  0.22), qp.xz - vec2(0.42,  0.22)) / 0.028) * topMask;
+    float thumbDimple2 = 0.014 * exp(-dot(qp.xz - vec2(-0.24, -0.22), qp.xz - vec2(-0.24, -0.22)) / 0.030) * topMask;
     // Raised clay pinch-collars pressed around the 3 cone sockets
-    float collar = 0.028 * exp(-dot(p.xz - vec2(-0.46,  0.14), p.xz - vec2(-0.46,  0.14)) / 0.030)
-                 + 0.028 * exp(-dot(p.xz - vec2(-0.14,  0.02), p.xz - vec2(-0.14,  0.02)) / 0.030)
-                 + 0.028 * exp(-dot(p.xz - vec2( 0.22, -0.14), p.xz - vec2( 0.22, -0.14)) / 0.030);
-    float dPlaque = sdRoundBox(qp, vec3(0.74, 0.048, 0.38), 0.034) + pinchWave - collar + thumbDimple1 + thumbDimple2;
+    float collar = (0.030 * exp(-dot(p.xz - vec2(-0.46,  0.14), p.xz - vec2(-0.46,  0.14)) / 0.030)
+                  + 0.030 * exp(-dot(p.xz - vec2(-0.14,  0.02), p.xz - vec2(-0.14,  0.02)) / 0.030)
+                  + 0.030 * exp(-dot(p.xz - vec2( 0.20, -0.14), p.xz - vec2( 0.20, -0.14)) / 0.030)) * topMask;
+    float dPlaque = sdRoundBox(qp, vec3(0.76, 0.048, 0.38), 0.036) + topPinch + sidePat - collar + thumbDimple1 + thumbDimple2;
     dPlaque = smax(dPlaque, 0.068 - p.y, 0.012);
 
-    // Sintered socket fillet where cones meet plaque
-    float dPack = smin(bestCone.x, dPlaque, 0.018);
+    // Sintered socket fillet where cones meet plaque (plus molten touchdown weld under Guide tip!)
+    float dPack = smin(bestCone.x, dPlaque, 0.020);
     vec4 res = (bestCone.x < dPlaque + 0.004)
         ? vec4(dPack, 1.0, bestCone.z, bestCone.w)
         : vec4(dPack, 2.0, 0.0, -1.0);
 
     // 3. Dark toasted cordierite kiln shelf slab (y in [0.0, 0.070])
     vec3 qs = p - vec3(0.06, 0.035, 0.0);
-    float shelfNoise = 0.003 * fbm2(qs.xz * 12.0);
+    float shelfNoise = 0.0028 * fbm2(qs.xz * 12.0) * smoothstep(0.04, 0.065, p.y);
     float dShelf = sdRoundBox(qs, vec3(1.26, 0.030, 0.86), 0.010) + shelfNoise;
 
     if (dShelf < res.x) {
@@ -444,103 +447,108 @@ vec3 shadeSpecimen(vec3 p, vec3 n, vec3 rd, float matId, float sNorm, float cone
 
     if (matId < 1.5) {
         // Material 1: Pyrometric Witness Cones (Guide=0, Firing=1, Guard=2)
-        // Vitrification state: Guide is heavily vitrified glassy melt;
-        // Firing transitions mid-height from matte sintered ceramic to taut glassy vitrified neck;
-        // Guard is mostly dry-satin sintered ceramic with incipient gloss only near tip!
-        float vitrBase = (coneIdx < 0.5) ? smoothstep(0.08, 0.42, sNorm) :
-                         (coneIdx < 1.5) ? smoothstep(0.18, 0.62 - 0.16 * hw, sNorm) :
-                                           smoothstep(0.68, 0.96, sNorm) * (0.35 + 0.45 * hw);
+        // Sharp vitrification melt front: matte sintered clay below -> taut, glassy,
+        // micro-blistered caramel-amber vitreous melt above the softening bend line!
+        float vitrLine = (coneIdx < 0.5) ? 0.22 : ((coneIdx < 1.5) ? (0.44 - 0.14 * hw) : 0.78);
+        float vitrBase = smoothstep(vitrLine - 0.10, vitrLine + 0.16, sNorm);
+        if (coneIdx > 1.5) vitrBase *= (0.42 + 0.42 * hw);
 
-        // Authentic Orton cone body colors (iron-fluxed terracotta-buff Guide, warm rose-tan Firing, pale cream-buff Guard)
-        float fineClay = fbm2(vec2(p.x * 26.0 + p.z * 18.0, p.y * 32.0));
-        float blister = smoothstep(0.76, 0.95, vnoise2(vec2(p.x * 58.0, p.y * 62.0 + p.z * 40.0)));
-        // Embossed horizontal heat-gauge band / stamp near lower third of cone
-        float stampBand = smoothstep(0.025, 0.006, abs(sNorm - 0.28)) * (0.5 + 0.5 * sin(p.x * 95.0 + p.z * 95.0));
+        // Authentic Orton cone body colors & fine micro-blister vitreous skin
+        float fineClay = fbm2(vec2(p.x * 28.0 + p.z * 20.0, p.y * 34.0));
+        float pinBlister = smoothstep(0.74, 0.94, vnoise2(vec2(p.x * 68.0 + p.z * 52.0, p.y * 74.0)));
+        // Signature embossed Orton cone-number gauge bars stamped near lower third of each cone
+        float stampBand = smoothstep(0.020, 0.005, abs(sNorm - 0.24)) * smoothstep(0.35, 0.75, sin(p.x * 88.0 + p.z * 88.0));
+        float stampRing = smoothstep(0.012, 0.003, abs(sNorm - 0.30));
 
-        vec3 rawBody = (coneIdx < 0.5) ? vec3(0.56, 0.34, 0.24) :
-                       (coneIdx < 1.5) ? vec3(0.68, 0.48, 0.36) :
-                                         vec3(0.76, 0.68, 0.56);
-        // Vitrified molten glass phase darkens & saturates to a warm caramel-amber glaze skin!
-        vec3 vitrBody = (coneIdx < 0.5) ? vec3(0.32, 0.16, 0.09) :
-                        (coneIdx < 1.5) ? vec3(0.44, 0.25, 0.14) :
-                                          vec3(0.58, 0.44, 0.30);
+        vec3 rawBody = (coneIdx < 0.5) ? vec3(0.50, 0.28, 0.18) :
+                       (coneIdx < 1.5) ? vec3(0.64, 0.42, 0.30) :
+                                         vec3(0.74, 0.65, 0.53);
+        // Deep glossy molten caramel-iron glass skin where vitrified!
+        vec3 vitrBody = (coneIdx < 0.5) ? vec3(0.24, 0.105, 0.055) :
+                        (coneIdx < 1.5) ? vec3(0.38, 0.19, 0.095) :
+                                          vec3(0.54, 0.38, 0.24);
 
-        albedo = mix(rawBody, vitrBody, vitrBase) * (0.90 + 0.18 * fineClay);
-        albedo *= 1.0 - 0.14 * stampBand;
+        albedo = mix(rawBody, vitrBody, vitrBase) * (0.88 + 0.22 * fineClay);
+        albedo *= 1.0 - 0.22 * sat(stampBand + stampRing * 0.6);
 
-        // Micro-normal: powdery ceramic grain below vitrification line vs smooth glassy blisters above!
-        float gX = vnoise2(p.xy * 55.0 + vec2(3.1)) - 0.5;
-        float gY = vnoise2(p.yz * 55.0 + vec2(7.7)) - 0.5;
+        // Micro-normal: granular sintered bisque below vitrification line vs glassy pin-blisters & tension ripples above!
+        float gX = vnoise2(p.xy * 62.0 + vec2(3.1)) - 0.5;
+        float gY = vnoise2(p.yz * 62.0 + vec2(7.7)) - 0.5;
         vec3 micro = vec3(gX, gY, gX - gY);
-        nMicro = safeNorm(n + micro * mix(0.085, 0.025, vitrBase) + vec3(0.0, blister * 0.04 * vitrBase, 0.0));
+        float stretchRipple = sin(sNorm * 48.0) * 0.032 * vitrBase;
+        nMicro = safeNorm(n + micro * mix(0.11, 0.022, vitrBase) + vec3(0.0, pinBlister * 0.065 * vitrBase + stretchRipple, 0.0));
 
-        rough = mix(0.78, 0.14, vitrBase);
-        coatWeight = mix(0.04, 0.94, vitrBase);
-        coatRough = mix(0.24, 0.055, vitrBase);
+        rough = mix(0.84, 0.10, vitrBase);
+        coatWeight = mix(0.03, 0.98, vitrBase);
+        coatRough = mix(0.26, 0.036, vitrBase);
 
-        // Blackbody thermal incandescence (hottest along thin vitrifying necks & tips, muted in Grayscale!)
+        // Blackbody thermal incandescence (vivid molten orange-amber glow along bending necks & tips, muted in Grayscale!)
         if (uLightMode != 1) {
-            float hotTip = smoothstep(0.14, 0.90, sNorm);
-            float coneTemp = mix(0.28, 0.92, hotTip) * mix(0.65, 1.0, vitrBase);
-            float rimHeat = pow(max(1.0 - max(dot(nMicro, V), 0.0), 1e-5), 2.0);
-            float emitGain = (uLightMode == 3) ? 0.56 : 0.36;
-            emissive = blackbodyGlow(coneTemp * (0.80 + 0.20 * hw)) * emitGain * (0.45 + 0.55 * hotTip + 0.35 * rimHeat);
+            float hotTip = smoothstep(0.14, 0.88, sNorm);
+            float coneTemp = mix(0.26, 0.94, hotTip) * mix(0.60, 1.0, vitrBase);
+            float rimHeat = pow(max(1.0 - max(dot(nMicro, V), 0.0), 1e-5), 2.1);
+            float emitGain = (uLightMode == 3) ? 0.62 : 0.42;
+            emissive = blackbodyGlow(coneTemp * (0.82 + 0.18 * hw)) * emitGain * (0.42 + 0.58 * hotTip + 0.38 * rimHeat);
         } else {
-            albedo = vec3(mix(0.54, 0.34, vitrBase)) * (0.90 + 0.14 * fineClay - 0.12 * stampBand);
-            coatWeight = mix(0.04, 0.72, vitrBase);
+            albedo = vec3(mix(0.56, 0.30, vitrBase)) * (0.88 + 0.16 * fineClay - 0.18 * sat(stampBand + stampRing * 0.6));
+            coatWeight = mix(0.04, 0.78, vitrBase);
         }
     } else if (matId < 2.5) {
-        // Material 2: Hand-pinched coarse grogged refractory clay cone plaque
-        float n1 = fbm2(p.xz * 12.0 + p.y * 8.0);
-        float grog = vnoise2(p.xz * 56.0 + vec2(p.y * 40.0));
-        float darkGrog = smoothstep(0.80, 0.94, vnoise2(p.xz * 48.0 + vec2(11.3, 5.7)));
-        float brightGrog = smoothstep(0.78, 0.93, grog);
+        // Material 2: Hand-pinched coarse grogged refractory clay cone plaque (richer toasted contrast!)
+        float n1 = fbm2(p.xz * 12.0 + p.y * 14.0);
+        float grog = vnoise2(p.xz * 58.0 + vec2(p.y * 46.0));
+        float darkGrog = smoothstep(0.78, 0.93, vnoise2(p.xz * 50.0 + vec2(11.3, 5.7) + p.y * 34.0));
+        float brightGrog = smoothstep(0.76, 0.92, grog);
 
-        albedo = mix(vec3(0.46, 0.38, 0.30), vec3(0.35, 0.27, 0.21), n1);
-        albedo = mix(albedo, vec3(0.66, 0.58, 0.48), brightGrog * 0.45);
-        albedo = mix(albedo, vec3(0.15, 0.11, 0.09), darkGrog * 0.65);
+        albedo = mix(vec3(0.36, 0.28, 0.22), vec3(0.25, 0.19, 0.14), n1);
+        albedo = mix(albedo, vec3(0.56, 0.48, 0.38), brightGrog * 0.48);
+        albedo = mix(albedo, vec3(0.11, 0.08, 0.06), darkGrog * 0.72);
 
-        // Kiln-blush orange flashing near the hot cone sockets
-        float hotZone = smoothstep(0.55, 0.08, length(p.xz - vec2(-0.18, 0.0)));
-        albedo = mix(albedo, vec3(0.52, 0.26, 0.14), hotZone * 0.32);
+        // Kiln-blush orange flashing near the hot cone sockets & Guide touchdown zone
+        float hotZone = smoothstep(0.65, 0.08, length(p.xz - vec2(0.05, 0.0)));
+        albedo = mix(albedo, vec3(0.46, 0.22, 0.11), hotZone * 0.36);
 
         float gx = vnoise2(p.xz * 48.0 + vec2(p.y * 36.0, 0.0)) - 0.5;
         float gy = vnoise2(p.xy * 48.0 + vec2(0.0, p.z * 36.0)) - 0.5;
         float gz = vnoise2(p.yz * 48.0 + vec2(19.1, p.x * 36.0)) - 0.5;
-        nMicro = safeNorm(n + vec3(gx, gy * 0.6, gz) * 0.12);
-        rough = 0.88;
+        nMicro = safeNorm(n + vec3(gx, gy * 0.6, gz) * 0.13);
+        rough = 0.89;
         coatWeight = 0.0;
 
         if (uLightMode != 1) {
-            // Warm radiant heat soak near cone bases and plaque underside crevices
             float heatSoak = (0.35 + 0.65 * hotZone) * (0.28 + 0.35 * (1.0 - ao));
-            emissive = blackbodyGlow(0.34 + 0.22 * hw) * 0.16 * heatSoak;
+            emissive = blackbodyGlow(0.34 + 0.22 * hw) * 0.18 * heatSoak;
         } else {
-            albedo = vec3(0.38 + 0.12 * brightGrog - 0.14 * darkGrog);
+            albedo = vec3(0.32 + 0.14 * brightGrog - 0.12 * darkGrog);
         }
     } else {
-        // Material 3: Toasted dark cordierite kiln shelf with mottled kiln-wash & iron slag spots
-        float wash = fbm2(p.xz * 5.2);
-        float brush = fbm2(vec2(p.x * 22.0, p.z * 4.5));
-        float speck = smoothstep(0.82, 0.95, vnoise2(p.xz * 44.0 + vec2(3.7, 17.2)));
-        float edgeWear = smoothstep(0.052, 0.068, p.y);
+        // Material 3: Kiln-toasted dark cordierite shelf with patchy brushed alumina kiln-wash & glaze drip scars!
+        float wash = fbm2(p.xz * 4.8);
+        float brush = fbm2(vec2(p.x * 20.0, p.z * 4.2));
+        float speck = smoothstep(0.80, 0.94, vnoise2(p.xz * 46.0 + vec2(3.7, 17.2)));
+        float slagScar = smoothstep(0.84, 0.94, fbm2(p.xz * 8.5 + vec2(4.2, 9.1)));
+        float edgeWear = smoothstep(0.054, 0.068, p.y);
 
-        vec3 cordierite = mix(vec3(0.22, 0.18, 0.15), vec3(0.16, 0.13, 0.11), wash);
-        vec3 kilnWash = mix(vec3(0.42, 0.38, 0.33), vec3(0.32, 0.28, 0.24), brush * 0.7);
-        kilnWash = mix(kilnWash, vec3(0.14, 0.10, 0.08), speck * 0.75);
-        albedo = mix(cordierite, kilnWash, edgeWear * smoothstep(0.22, 0.55, wash + 0.2));
+        vec3 cordierite = mix(vec3(0.14, 0.11, 0.095), vec3(0.10, 0.08, 0.068), wash);
+        vec3 kilnWash = mix(vec3(0.28, 0.24, 0.20), vec3(0.20, 0.17, 0.14), brush * 0.72);
+        kilnWash = mix(kilnWash, vec3(0.09, 0.065, 0.05), speck * 0.78);
+        // Glossy scorched dark-iron glaze scar flecks from previous firings
+        kilnWash = mix(kilnWash, vec3(0.12, 0.09, 0.07), slagScar * 0.75);
+        albedo = mix(cordierite, kilnWash, edgeWear * smoothstep(0.18, 0.56, wash + 0.22));
 
         float gx = vnoise2(p.xz * 52.0) - 0.5;
         float gz = vnoise2(p.xz * 52.0 + vec2(9.2, 4.1)) - 0.5;
-        nMicro = safeNorm(n + vec3(gx, 0.0, gz) * 0.09);
-        rough = 0.86;
-        coatWeight = 0.0;
+        nMicro = safeNorm(n + vec3(gx, 0.0, gz) * 0.10);
+        rough = mix(0.88, 0.35, slagScar * edgeWear);
+        coatWeight = slagScar * edgeWear * 0.35;
+        coatRough = 0.14;
 
         if (uLightMode != 1) {
-            float edgeGlow = smoothstep(0.65, 1.45, length(p.xz)) * 0.16;
-            emissive = blackbodyGlow(0.32 + 0.20 * hw) * edgeGlow;
+            float backEdgeHeat = smoothstep(0.15, 0.90, -p.z) * smoothstep(1.5, 0.3, abs(p.x));
+            emissive = blackbodyGlow(0.38 + 0.22 * hw) * (0.14 * smoothstep(0.65, 1.45, length(p.xz)) + 0.22 * backEdgeHeat);
         } else {
-            albedo = vec3(mix(0.22, 0.38, edgeWear) - 0.10 * speck);
+            albedo = vec3(mix(0.18, 0.30, edgeWear) - 0.08 * speck);
+            coatWeight = 0.0;
         }
     }
 
