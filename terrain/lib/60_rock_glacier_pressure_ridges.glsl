@@ -164,13 +164,16 @@ FlowCoord evalFlowCoord(vec2 p) {
   float nDist = dot(p - vec2(xc, z), norm);
 
   float s = z + 24.0;
-  float halfW = 39.0 + 8.5 * band(20.0, 190.0, s) + 3.4 * sin(s * 0.030 + 0.5);
+  // Debris supply broadens the lobe on the outer bend and narrows it at the outlet.
+  float halfW = 42.0 + 13.0 * band(20.0, 190.0, s) + 7.0 * sin(0.035 * s + 0.5)
+              + 4.0 * sin(0.073 * s + 0.8);
   float nNorm = nDist / halfW;
   float an = abs(nNorm);
 
   // Lobate multi-shoulder snout planform
   float subLobe = -6.2 * exp(-sq((nNorm - 0.42) / 0.34)) - 3.0 * exp(-sq((nNorm + 0.50) / 0.30));
-  float snoutCurve = 17.0 * sq(min(an, 1.35)) + subLobe + 3.2 * (fbm3(p * 0.055) - 0.5);
+  float snoutCurve = 23.0 * sq(min(an, 1.35)) + 1.85 * subLobe
+                   + 6.0 * (fbm3(p * 0.041) - 0.5);
   float sFront = s - snoutCurve;
 
   // Parabolic creep advection: faster centerline -> downstream-convex arcuate ridges
@@ -186,7 +189,8 @@ FlowCoord evalFlowCoord(vec2 p) {
   float shearMask = exp(-sq((an - 0.89) / 0.11)) * band(10.0, 32.0, sFront) * rootFade;
 
   // Nested asymmetric transverse compression ridges tightening toward the snout
-  float compPhase = uArc * 0.31 + 3.6 * exp(-max(0.0, sFront) / 56.0);
+  float compPhase = uArc * 0.245 + 3.6 * exp(-max(0.0, sFront) / 56.0)
+                  + 1.9 * sin(s * 0.035 + nNorm) + 1.25 * sin(nNorm * 4.1 - s * 0.046);
   float w1 = sin(compPhase) + 0.38 * sin(2.0 * compPhase - 0.62);
   float w2 = 0.24 * sin(compPhase * 1.92 + 1.1 + 1.8 * fbm3(p * 0.042));
   float plugEnv = (1.0 - band(0.68, 0.88, an)) * band(11.0, 24.0, sFront) * (1.0 - band(220.0, 295.0, s));
@@ -259,21 +263,29 @@ TerrainSample evalTerrainFull(vec2 p) {
   float rootTalus = band(165.0, 275.0, fc.s) * exp(-sq(max(0.0, abs(fc.n) - fc.halfW * 0.75) / 68.0))
                   * (10.0 + 14.0 * fbm3(p * 0.022));
 
-  float valleyH = floorSlope + moraineBench + wallRise + headRise + wallCouloir + rootTalus;
+  // Low outwash bars and incised braids continue around the depositional toe.
+  float apron = exp(-sq((fc.s + 8.0) / 95.0));
+  float braidX = fc.n + 20.0 * sin(0.021 * fc.s + 0.4) + 8.0 * sin(0.052 * fc.s);
+  float braid = exp(-sq((braidX - 53.0) / 6.0)) + 0.75 * exp(-sq((braidX + 49.0) / 7.0));
+  float valleyH = floorSlope + moraineBench + wallRise + headRise + wallCouloir + rootTalus
+                + apron * (2.1 * fbm3(p * 0.037) - 2.5 * braid);
 
   // --- Bare Rock Glacier Tongue ---
-  // Angle-of-repose (~36-38 deg) lobate snout & gentler talus-apron lateral skirts (zero smooth vertical hull!)
-  float frontProf = pow(sat(fc.sFront / 19.5), 0.72);
-  float latTalusWarp = 0.08 * (fbm3(p * 0.055) - 0.5);
-  float latProf = pow(sat((1.18 - an + latTalusWarp) / 0.34), 0.85);
-  float baseThickness = (21.5 + 4.5 * band(20.0, 150.0, fc.s)) * frontProf * latProf * (1.0 - band(240.0, 330.0, fc.s));
+  // Several coalescing debris lobes share a low flank skirt. Differential runout
+  // leaves local shoulders and aprons instead of a constant-height lateral wall.
+  float side = fc.nNorm;
+  float runout = 1.0 + 0.22 * sin(fc.s * 0.053 + side * 2.6)
+                     + 0.13 * sin(fc.s * 0.087 - side * 1.7);
+  float flankNoise = fbm3(p * 0.040) - 0.5;
+  float flank = max(0.0, 1.0 - pow(clamp(an / (1.30 + 0.13 * flankNoise), 0.0, 1.0), 1.7));
+  float front = band(-12.0 * runout, 28.0, fc.sFront + 6.0 * flankNoise);
+  float upper = 1.0 - band(215.0, 325.0, fc.s);
+  float baseThickness = (12.0 + 7.0 * band(12.0, 150.0, fc.s)) * front * flank * upper;
+  float spur = exp(-sq((side - 0.65 * sin(fc.s * 0.031)) / 0.51));
+  float crestGain = (3.3 + 2.5 * spur) * (0.78 + 0.22 * sin(fc.s * 0.064));
+  float heapBreak = 2.8 * (fbm3(p * 0.065) - 0.5) * fc.bodyMask;
+  float ridgesH = fc.ridgeWave * crestGain + heapBreak;
 
-  // Bold, proud downstream-curving transverse compression ridges (6.4-8.2m amplitude) rising cleanly above margins!
-  float ridgeAmp = (6.4 + 1.9 * band(10.0, 95.0, fc.sFront)) * (1.0 - 0.25 * band(155.0, 240.0, fc.s));
-  float heapBreak = 1.55 * (fbm3(p * 0.078) - 0.5) * fc.bodyMask;
-  float ridgesH = fc.ridgeWave * ridgeAmp + heapBreak;
-
-  // Lateral shear margin: natural heaped boulder levee (+2.1m) & crisp inner shear furrow (-2.6m)
   float shearLevee = 2.1 * fc.shearMask;
   float shearFurrow = exp(-sq((an - 0.76) / 0.078)) * band(15.0, 40.0, fc.sFront) * (1.0 - band(225.0, 300.0, fc.s));
   float furrowCut = -2.65 * shearFurrow;
@@ -281,7 +293,7 @@ TerrainSample evalTerrainFull(vec2 p) {
   // Natural irregular raveled scree chutes on the steep lobate snout
   float chuteWarp = 1.4 * (fbm3(p * 0.055) - 0.5);
   float snoutChutes = fc.snoutFace * (1.0 - ridge(vec2(fc.n * 0.14 + chuteWarp, fc.sFront * 0.045)));
-  float chuteRelief = -0.82 * snoutChutes;
+  float chuteRelief = -1.55 * snoutChutes;
 
   // Angular multi-scale talus roughness baked into heightfield
   float microScale = mix(0.26, 0.88, sat(fc.blockDiam / 2.2));
@@ -293,7 +305,7 @@ TerrainSample evalTerrainFull(vec2 p) {
   float furrowSnow = band(-0.18, -0.74, fc.ridgeWave) * band(14.0, 42.0, fc.sFront) * (0.52 + 0.48 * fbm3(p * 0.075));
   float shearSnow  = shearFurrow * band(0.38, 0.76, fbm3(p * 0.065 + 3.1)) * 0.66;
   float cirqueSnow = band(128.0, 235.0, valleyH + 38.0 * (fbm3(p * 0.009) - 0.5)) * band(0.48, 0.82, fbm3(p * 0.016 + 5.2));
-  float snowMask = sat(max(max(furrowSnow * 0.92, shearSnow), cirqueSnow * 0.88));
+  float snowMask = sat(max(max(furrowSnow * (0.34 + 0.63 * band(0.39, 0.67, fbm3(p * 0.055))), shearSnow), cirqueSnow * 0.88));
 
   TerrainSample ts;
   ts.h = valleyH + tongueH;
@@ -768,8 +780,8 @@ void main() {
     float toeDamp = (1.0 - band(0.5, 6.2, fc.sFront)) * fc.snoutFace;
     snoutFresh *= 1.0 - 0.28 * toeDamp;
 
-    vec3 albedo = mix(bedrock, carapace, band(0.08, 0.45, fc.bodyMask));
-    albedo = mix(albedo, snoutFresh, band(0.12, 0.55, fc.snoutFace) * 0.92);
+    vec3 albedo = mix(bedrock, carapace, band(0.01, 0.78, fc.bodyMask + 0.16 * (nMed - 0.5)));
+    albedo = mix(albedo, snoutFresh, band(0.05, 0.85, fc.snoutFace) * (0.52 + 0.32 * nMed));
 
     // Size-sorted multi-scale angular Voronoi clast mosaic & faceted normal tilt!
     vec4 cl1 = angularClasts(q, fc.blockDiam, footprint);
