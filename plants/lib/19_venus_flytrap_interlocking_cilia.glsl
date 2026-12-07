@@ -257,15 +257,16 @@ float sdTrapHalf(
     float dNdU = -buckle * 0.130 * (PI / max(wMax, 0.15)) * cos(PI * un) * archZ;
     float nNormFactor = inversesqrt(1.0 + dNdU * dNdU);
 
-    // Rolled nectar rim & subtle radial venation ridges on the outer surface
+    // Rolled nectar rim, scalloped cilia sockets, & radial venation ridges
     float uEdgeFade = smoothstep(0.02, 0.13, u);
     float rimBand = exp(-pow((dOuter + 0.015) / 0.019, 2.0)) * uEdgeFade;
-    float halfThick = 0.012 + 0.010 * rimBand;
 
     float phiApprox = atan(z / LOBE_LZ, max(u, 0.02) / LOBE_W0);
     float phaseOffset = (side < 0.0) ? 0.5 : 0.0;
     float veinWave = 0.5 + 0.5 * cos((phiApprox - phaseOffset * CILIA_DPHI) * (TAU / CILIA_DPHI));
-    float outerVein = 0.0036 * veinWave * smoothstep(0.06, 0.28, u) * smoothstep(0.04, -0.04, dOuter);
+    float socketSwell = 0.0038 * pow(veinWave, 2.0) * rimBand * step(abs(phiApprox), CILIA_SPAN + 0.08);
+    float halfThick = 0.012 + 0.010 * rimBand + socketSwell;
+    float outerVein = 0.0038 * veinWave * smoothstep(0.06, 0.28, u) * smoothstep(0.04, -0.04, dOuter);
 
     float nRel = (n - nSurf) * nNormFactor;
     float dShellVert = abs(nRel + 0.5 * outerVein) - (halfThick + 0.5 * outerVein);
@@ -274,7 +275,7 @@ float sdTrapHalf(
     float dLobe = length(rimVec) + min(max(dOuter, dShellVert), 0.0) - 0.002;
     dLobe = max(dLobe, -u - 0.004);
 
-    // --- Interlocking Marginal Cilia (half-pitch phase offset) ---
+    // --- Interlocking Marginal Cilia (half-pitch phase offset, 3-segment flared roots) ---
     float fIdx = (phiApprox / CILIA_DPHI) - phaseOffset;
     int iCenter = int(clamp(round(fIdx), float(-CILIA_HALF), float(CILIA_HALF)));
 
@@ -299,24 +300,39 @@ float sdTrapHalf(
 
         float lenScale = 1.0 - 0.42 * pow(abs(phi) / CILIA_SPAN, 2.0);
         float jitter = (hash11(float(idx) * 19.3 + side * 7.1) - 0.5);
-        float cLen = (0.355 + 0.018 * jitter) * lenScale;
+        float cLen = (0.360 + 0.018 * jitter) * lenScale;
 
-        // 2-segment curved tapered cilium arcing cleanly inward
-        vec3 pMid = basePos + fwd * (0.48 * cLen) + bendDir * (0.032 * lenScale);
-        vec3 pTip = basePos + fwd * (0.90 * cLen) + bendDir * (0.105 * lenScale);
+        // 3-segment flared-root cilium: broad conical buttress tapering into slender arcing spine
+        vec3 pRoot     = basePos - fwd * 0.014;
+        vec3 pShoulder = basePos + fwd * (0.18 * cLen) + bendDir * (0.006 * lenScale);
+        vec3 pMid      = basePos + fwd * (0.54 * cLen) + bendDir * (0.038 * lenScale);
+        vec3 pTip      = basePos + fwd * (0.94 * cLen) + bendDir * (0.110 * lenScale);
 
-        float h1, h2;
-        float dSeg1 = sdTaperedCapsule(vec3(u, n, z), basePos, pMid, 0.0155, 0.0102, h1);
-        float dSeg2 = sdTaperedCapsule(vec3(u, n, z), pMid, pTip, 0.0102, 0.0020, h2);
-        float dOne = min(dSeg1, dSeg2);
+        float rRoot = mix(0.025, 0.031, lenScale);
+        float rShoulder = 0.0138;
+        float rMid = 0.0085;
+        float rTip = 0.0018;
+
+        float h1, h2, h3;
+        float dSeg1 = sdTaperedCapsule(vec3(u, n, z), pRoot,     pShoulder, rRoot,     rShoulder, h1);
+        float dSeg2 = sdTaperedCapsule(vec3(u, n, z), pShoulder, pMid,      rShoulder, rMid,      h2);
+        float dSeg3 = sdTaperedCapsule(vec3(u, n, z), pMid,      pTip,      rMid,      rTip,      h3);
+
+        float dOne = min(dSeg1, min(dSeg2, dSeg3));
         if (dOne < dCilia) {
             dCilia = dOne;
-            bestCiliaT = (dSeg1 < dSeg2) ? (0.5 * h1) : (0.5 + 0.5 * h2);
+            if (dSeg1 <= dSeg2 && dSeg1 <= dSeg3) {
+                bestCiliaT = 0.18 * h1;
+            } else if (dSeg2 <= dSeg3) {
+                bestCiliaT = 0.18 + 0.36 * h2;
+            } else {
+                bestCiliaT = 0.54 + 0.46 * h3;
+            }
         }
     }
 
-    // Socket cilia cleanly into the rolled nectar rim without webbing adjacent teeth
-    float dLobeCilia = smin(dLobe, dCilia, 0.011);
+    // Smooth organic fillet blending the flared root into the scalloped nectar rim
+    float dLobeCilia = smin(dLobe, dCilia, 0.018);
 
     // --- 3 Mechanosensory Trigger Hairs on Inner Crimson Face ---
     float dHairs = 1e5;
@@ -367,9 +383,10 @@ float sdPetioleAndMidrib(vec3 p, vec3 tp) {
     float zn = clamp(tp.z / LOBE_LZ, -1.0, 1.0);
     float midSag = -0.050 * (1.0 - zn * zn);
     vec3 mp = vec3(tp.x, tp.y - midSag, tp.z);
-    float rMid = 0.036 * (1.0 - 0.28 * zn * zn) * mix(1.06, 0.68, 0.5 + 0.5 * zn);
-    // Smooth rounded midrib keel enveloping the lobe hinge without seam artifacts
-    float dMidrib = sdCapsule(mp, vec3(0.0, -0.003, -LOBE_LZ * 0.96), vec3(0.0, -0.002, LOBE_LZ * 0.94), rMid);
+    float rMid = 0.036 * (1.0 - 0.24 * zn * zn) * mix(1.06, 0.62, 0.5 + 0.5 * zn);
+    // Smooth tapered midrib extending cleanly past the apex join so no dimple forms at +LOBE_LZ
+    float hMid;
+    float dMidrib = sdTaperedCapsule(mp, vec3(0.0, -0.003, -LOBE_LZ * 0.98), vec3(0.0, -0.001, LOBE_LZ * 0.98), rMid * 1.05, rMid * 0.72, hMid);
 
     // Trap attachment point in world space
     vec3 trapBaseLocal = vec3(0.0, -0.006, -LOBE_LZ);
@@ -629,8 +646,8 @@ void main() {
     vec2 uv = (gl_FragCoord.xy - 0.5 * uResolution) / min(uResolution.x, uResolution.y);
 
     // Camera setup:
-    // 0 = Hero 3/4 framing full trap, all interlocking cilia tips, and winged petiole with ~15% margins
-    // 1 = ~2.5x Macro straight onto weaving interlocking cilia, rolled rim, and trigger hairs inside cavity
+    // 0 = Hero 3/4 framing full trap, both lobes, all cilia tips, and winged petiole with ~15-20% margins
+    // 1 = Macro tight framing onto weaving interlocking cilia, tapered bases on rolled rim, & trigger hairs
     vec3 ro, ta;
     float fl;
     if (uCamMode == 1) {
@@ -638,9 +655,9 @@ void main() {
         ta = vec3(-0.01, 0.68, 0.02);
         fl = 2.02;
     } else {
-        ro = vec3(1.50, 1.18, 1.92);
-        ta = vec3(-0.02, 0.39, -0.18);
-        fl = 1.88;
+        ro = vec3(1.96, 1.44, 2.50);
+        ta = vec3(-0.03, 0.42, -0.18);
+        fl = 1.94;
     }
 
     vec3 cw = normalize(ta - ro);
@@ -749,16 +766,22 @@ void main() {
             vec3 outerCol   = mix(outerGreen, nectarRim, rimMask * 0.88);
             outerCol = mix(outerCol, vec3(0.125, 0.270, 0.048), (1.0 - smoothstep(0.0, 0.18, uNorm)) * 0.45);
 
-            // Inner deep ruby-carmine anthocyanin digestive zone with gland stippling
-            float glandCell = cellBumps(vec2(uNorm, zNorm) * 64.0);
+            // Inner deep ruby-carmine anthocyanin digestive zone with radiating veins & gland stippling
+            float glandCell = cellBumps(vec2(uNorm, zNorm) * 72.0);
             float blotch = fbm3(p * 12.0);
-            vec3 deepRuby      = vec3(0.078, 0.003, 0.008);
-            vec3 brightCarmine = vec3(0.195, 0.011, 0.018);
-            vec3 innerCol = mix(deepRuby, brightCarmine, 0.32 + 0.52 * blotch);
-            // Sharp dark crimson digestive-gland stippling
-            innerCol = mix(innerCol, vec3(0.036, 0.001, 0.004), smoothstep(0.58, 0.90, glandCell) * 0.72);
-            // Smooth chartreuse allurement band just inside the rolled rim
-            innerCol = mix(innerCol, nectarRim, smoothstep(-0.082, -0.024, dRim) * smoothstep(0.04, 0.16, uNorm));
+            float innerVein = 0.5 + 0.5 * cos(atan(zNorm, max(uNorm, 0.04)) * 28.0);
+            vec3 deepClaret    = vec3(0.062, 0.002, 0.006);
+            vec3 brightCarmine = vec3(0.205, 0.011, 0.018);
+            // Deeper anthocyanin near midrib/center, rich carmine across trigger zone
+            float radialGlow = smoothstep(0.08, 0.58, uNorm) * (1.0 - 0.35 * smoothstep(0.65, 0.95, uNorm));
+            vec3 innerCol = mix(deepClaret, brightCarmine, 0.25 + 0.45 * radialGlow + 0.30 * blotch);
+            // Subtle dark-carmine radiating venation on the inner lamina
+            innerCol *= mix(0.84, 1.08, innerVein);
+            // Crisp dark crimson digestive-gland stippling
+            innerCol = mix(innerCol, vec3(0.032, 0.001, 0.003), smoothstep(0.56, 0.90, glandCell) * 0.74);
+            // Golden-olive transition into chartreuse allurement band just inside rolled rim
+            float rimBlend = smoothstep(-0.086, -0.022, dRim) * smoothstep(0.04, 0.16, uNorm);
+            innerCol = mix(innerCol, nectarRim, rimBlend);
 
             albedo = mix(outerCol, innerCol, innerFaceMask);
             float outerRough = mix(0.36, 0.28, rimMask) + 0.07 * microTex;

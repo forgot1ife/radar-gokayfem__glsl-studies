@@ -208,10 +208,12 @@ struct HitInfo {
     int   matId;     // 0=ground, 1=leaf, 2=tooth, 3=apical spine
     float rankU;     // normalized rank [0..1]
     float sCoord;    // normalized along leaf [0..1]
+    float uLat;      // normalized lateral coordinate [0..1]
     float edgeMask;  // proximity to leaf lateral margin
     float keelMask;  // proximity to abaxial keel ridge
-    float armId;     // [0..4]
+    float leafHash;  // per-leaf organic variation seed [0..1]
     float toothMask; // blend factor to cartilaginous tooth
+    float toothTone; // pale ivory vs warm horn-amber tooth tint [0..1]
     float spineMask; // blend factor to dark apical spine
 };
 
@@ -249,19 +251,19 @@ void getRankParams(
     float uPow082 = pow(max(u, 1e-6), 0.82);
     float uPow078 = pow(max(u, 1e-6), 0.78);
 
-    // Base attachment expands along logarithmic spiral
-    r0 = 0.026 + (0.285 + 0.095 * openAmt) * uPow125;
-    y0 = 0.170 - 0.135 * pow(max(u, 1e-6), 0.88) - 0.022 * openAmt * u;
+    // Base attachment expands along logarithmic spiral (slightly tighter outer reach at uOpen=1.0)
+    r0 = 0.026 + (0.285 + 0.070 * openAmt) * uPow125;
+    y0 = 0.170 - 0.135 * pow(max(u, 1e-6), 0.88) - 0.020 * openAmt * u;
 
     // Stocky, fleshy deltoid-lanceolate Aloe polyphylla blade proportions
     L = 0.21 + 0.62 * pow(max(u, 1e-6), 0.86);
 
     // Smooth pitch progression from steep central meristem to spreading outer whorl
-    // Inner/mid ranks splay more under uOpen so ranks never collide at the perimeter
+    // Inner/mid ranks splay more under uOpen so ranks never collide and outer tips stay framed
     float breathFlex = breath * (0.020 + 0.048 * uPow082);
-    float openSplay  = openAmt * mix(0.28, 0.11, uPow078);
+    float openSplay  = openAmt * mix(0.26, 0.085, uPow078);
     pitch = mix(1.36, 0.35, uPow078) - openSplay - breathFlex;
-    pitch = max(pitch, 0.20);
+    pitch = max(pitch, 0.215);
 
     // Chiral yaw & blade roll aligned WITH the counter-clockwise 5-arm spiral
     yawOff = 0.16 + 0.08 * u + 0.025 * breath * u;
@@ -282,10 +284,14 @@ float sdLeafSingle(
     float r0, float y0, float L,
     float pitch, float yawOff, float roll,
     float wMax, float keelMax, float archAmt, float chiralBend,
-    out float outS, out float outEdge, out float outKeel,
-    out float outTooth, out float outSpine
+    out float outS, out float outULat, out float outEdge, out float outKeel,
+    out float outLeafHash, out float outTooth, out float outToothTone, out float outSpine
 ) {
     float u = float(m) / float(NUM_RANKS - 1);
+    float leafHash = hash12(vec2(float(k) * 3.17 + 1.1, float(m) * 5.43 + 2.7));
+    float leafSeed = float(k) * 17.31 + float(m) * 7.83;
+    outLeafHash = leafHash;
+
     float ct = cos(theta);
     float st = sin(theta);
     vec3 basePos = vec3(ct * r0, y0, st * r0);
@@ -320,11 +326,25 @@ float sdLeafSingle(
     float ly = lp.y - L * archAmt * s * s;
     float lx = lp.x - L * chiralBend * s * s;
 
+    // Per-leaf & per-side tooth spacing + phase for organic margin scalloping
+    float sideSign = (lx < 0.0) ? -1.0 : 1.0;
+    float sideSeed = (lx < 0.0) ? 11.4 : 27.9;
+    float toothPitch = mix(0.030, 0.052, u) * (0.88 + 0.24 * leafHash);
+    float zPhase = (hash12(vec2(leafSeed, sideSeed)) - 0.5) * 0.65 * toothPitch;
+    float zBase = lz + zPhase;
+    float toothRegion = smoothstep(0.14, 0.24, s) * (1.0 - smoothstep(0.83, 0.92, s));
+
     // Broad fleshy succulent blade tapering smoothly to a needle-sharp apical spine
     float baseFlare = mix(0.88, 1.05, smoothstep(0.0, 0.24, s));
     float taper = pow(max(1.0 - smoothstep(0.20, 0.945, s), 0.0), 0.72);
     float tipCore = 0.0020 * (1.0 - 0.68 * smoothstep(0.94, 1.0, s));
-    float w = wMax * baseFlare * taper + tipCore;
+
+    // Gentle organic margin scalloping: fleshy collar around each tooth base, subtle inward bay between
+    float collarWave = cos(TAU * (zBase / toothPitch));
+    float longWave = sin(s * 11.5 + leafSeed);
+    float marginScallop = (0.0022 * collarWave + 0.0020 * longWave) * toothRegion * mix(0.35, 1.0, u);
+
+    float w = max(wMax * baseFlare * taper + tipCore + marginScallop, 0.0012);
     float keel = keelMax * mix(0.84, 1.04, smoothstep(0.0, 0.22, s)) * pow(max(1.0 - smoothstep(0.22, 0.955, s), 0.0), 0.80) + tipCore;
 
     // Plump succulent edge rounding & channeled adaxial trough
@@ -332,6 +352,7 @@ float sdLeafSingle(
     float cup = mix(0.006, 0.019, u) * smoothstep(0.05, 0.25, s) * (1.0 - smoothstep(0.74, 0.94, s));
 
     float uLat = clamp(abs(lx) / max(w, 0.006), 0.0, 1.0);
+    outULat = uLat;
     float adaxW = smoothstep(-0.45 * keel, 0.35 * rRound, ly);
     vec2 cp2 = vec2(lx, ly + cup * (1.0 - uLat * uLat) * adaxW);
 
@@ -343,36 +364,100 @@ float sdLeafSingle(
     float dLong = max(-lz - 0.015, lz - L);
     float dBlade = length(max(vec2(dCross, dLong), 0.0)) + min(max(dCross, dLong), 0.0);
 
-    // Antrorse cartilaginous marginal teeth along lateral edges
+    // Varied antrorse cartilaginous marginal teeth (evaluated across 2 nearest cells for C0 continuity)
     outTooth = 0.0;
+    outToothTone = u * 0.45;
     float dLeaf = dBlade;
-    if (dBlade < 0.036 && s > 0.14 && s < 0.925 && abs(ly) < 0.032) {
-        float toothMask = smoothstep(0.15, 0.24, s) * (1.0 - smoothstep(0.84, 0.92, s));
-        float toothPitch = mix(0.032, 0.050, u);
-        float stagger = (lx < 0.0) ? 0.5 * toothPitch : 0.0;
-        float zShift = lz - stagger;
-        float zCell = zShift - toothPitch * floor(zShift / toothPitch + 0.5);
-
+    if (dBlade < 0.038 && s > 0.13 && s < 0.925 && abs(ly) < 0.034) {
         float marginX = w + rRound * 0.65;
         float xEdge = abs(lx) - marginX;
-        float tLen = mix(0.009, 0.017, u) * toothMask;
-        float tRad = mix(0.0044, 0.0068, u) * toothMask;
 
-        float dTooth = sdRoundCone(
-            vec3(xEdge, ly, zCell),
-            vec3(-0.0025, 0.0, -0.001),
-            vec3(tLen, 0.0014, 0.55 * tLen),
-            tRad,
-            0.0007
-        );
-        dLeaf = smin(dBlade, dTooth, 0.0022);
-        outTooth = smoothstep(0.0032, -0.0008, dTooth - dBlade);
+        float zIdx0 = floor(zBase / toothPitch + 0.5);
+        float zRem0 = zBase - zIdx0 * toothPitch;
+        float nOff = (zRem0 < 0.0) ? -1.0 : 1.0;
+
+        float dTeeth = 1e5;
+        float bestTone = u * 0.45;
+        for (int tc = 0; tc < 2; tc++) {
+            float zIdx = zIdx0 + (tc == 0 ? 0.0 : nOff);
+            float hPos = hash12(vec2(zIdx + leafSeed * 1.37, sideSeed + float(m)));
+            float hSz  = hash12(vec2(zIdx * 2.71 + 4.3, leafSeed + sideSeed));
+            float hClr = hash12(vec2(zIdx * 1.93 + 8.1, sideSeed * 0.5 + float(k)));
+
+            // Occasional smaller intermediate denticles (~18% small, ~8% vestigial nubs)
+            float sizeMod = (hSz < 0.09) ? 0.38 : ((hSz < 0.27) ? 0.66 : mix(0.86, 1.24, hSz));
+            float zJitter = (hPos - 0.5) * 0.24 * toothPitch;
+            float zCell = (zBase - zIdx * toothPitch) - zJitter;
+
+            // Stronger hooked spines on mature outer leaves, softer finer teeth on inner juvenile blades
+            float tLen = mix(0.0075, 0.0185, pow(max(u, 1e-6), 0.78)) * toothRegion * sizeMod;
+            float tRad = mix(0.0038, 0.0070, u) * toothRegion * mix(0.65, 1.08, sizeMod);
+            float hook = mix(0.45, 0.68, u);
+
+            float dT = sdRoundCone(
+                vec3(xEdge, ly, zCell),
+                vec3(-0.0025, 0.0, -0.001),
+                vec3(tLen, 0.0018 * (0.5 + u), hook * tLen),
+                tRad,
+                0.00065
+            );
+            if (dT < dTeeth) {
+                dTeeth = dT;
+                bestTone = mix(0.15, 0.85, hClr) * mix(0.35, 1.0, u);
+            }
+        }
+        dLeaf = smin(dBlade, dTeeth, 0.0022);
+        outTooth = smoothstep(0.0032, -0.0008, dTeeth - dBlade);
+        outToothTone = bestTone;
     }
 
-    // Narrow crisp cartilaginous margin rim & sharp terminal dark spine
-    outEdge  = smoothstep(0.86, 0.988, uLat) * (1.0 - smoothstep(0.90, 0.97, s));
+    // 2-4 subtle dorsal keel spines along the upper abaxial V-keel near apex on outer/mid leaves
+    if (u > 0.24 && dBlade < 0.032 && s > 0.54 && s < 0.90 && ly < -0.25 * keel) {
+        float keelRegion = smoothstep(0.55, 0.64, s) * (1.0 - smoothstep(0.82, 0.89, s)) * smoothstep(0.24, 0.45, u);
+        float kPitch = mix(0.052, 0.078, leafHash);
+        float kzBase = lz - (0.56 + 0.08 * leafHash) * L;
+        float kIdx0 = floor(kzBase / kPitch + 0.5);
+        float kzRem = kzBase - kIdx0 * kPitch;
+        float kOff = (kzRem < 0.0) ? -1.0 : 1.0;
+
+        float dKeelSpines = 1e5;
+        for (int kc = 0; kc < 2; kc++) {
+            float kIdx = kIdx0 + (kc == 0 ? 0.0 : kOff);
+            float hK = hash12(vec2(kIdx * 4.13 + 1.9, leafSeed));
+            if (hK > 0.16) {
+                float kzCell = kzBase - kIdx * kPitch - (hK - 0.5) * 0.18 * kPitch;
+                float kLen = mix(0.008, 0.014, u) * keelRegion * mix(0.75, 1.15, hK);
+                float kRad = mix(0.0036, 0.0054, u) * keelRegion;
+                float yKeelEdge = -(ly + keel + rRound * 0.68);
+                float dKS = sdRoundCone(
+                    vec3(lx - keelSkew, yKeelEdge, kzCell),
+                    vec3(0.0, -0.0022, -0.001),
+                    vec3(0.0, kLen, 0.52 * kLen),
+                    kRad,
+                    0.0007
+                );
+                dKeelSpines = min(dKeelSpines, dKS);
+            }
+        }
+        if (dKeelSpines < 1e4) {
+            dLeaf = smin(dLeaf, dKeelSpines, 0.0020);
+            float kMask = smoothstep(0.0030, -0.0008, dKeelSpines - dBlade);
+            if (kMask > outTooth) {
+                outTooth = kMask;
+                outToothTone = mix(0.55, 0.95, u);
+            }
+        }
+    }
+
+    // Varied cartilaginous rim: thicker collar around tooth bases, thinner/blended between teeth
+    float toothCollar = pow(max(0.5 + 0.5 * collarWave, 0.0), 1.6) * toothRegion;
+    float edgeStart = mix(0.925, 0.855, toothCollar) + 0.015 * sin(s * 17.0 + leafSeed);
+    outEdge  = smoothstep(edgeStart, 0.988, uLat) * (1.0 - smoothstep(0.90, 0.97, s));
     outKeel  = (1.0 - smoothstep(0.0, 0.34, abs(lx - keelSkew) / max(w, 0.01))) * smoothstep(0.04, -0.32 * keel, ly);
-    outSpine = smoothstep(0.918, 0.964, s);
+
+    // Subtle per-leaf variation in apical dark-mahogany spine extent
+    float spineStart = 0.910 + 0.024 * (leafHash - 0.5);
+    outSpine = smoothstep(spineStart, spineStart + 0.046, s);
 
     return dLeaf;
 }
@@ -385,10 +470,12 @@ float mapScene(vec3 p, float openAmt, float breath, float baseSwirl, out HitInfo
     info.matId = 0;
     info.rankU = 0.0;
     info.sCoord = 0.0;
+    info.uLat = 0.0;
     info.edgeMask = 0.0;
     info.keelMask = 0.0;
-    info.armId = 0.0;
+    info.leafHash = 0.0;
     info.toothMask = 0.0;
+    info.toothTone = 0.0;
     info.spineMask = 0.0;
 
     float dGround = sdBasaltGround(p);
@@ -396,7 +483,7 @@ float mapScene(vec3 p, float openAmt, float breath, float baseSwirl, out HitInfo
 
     // Tight outer bounding cylinder skip for the 5-arm rosette
     float rXZ = length(p.xz);
-    float dRosetteBound = max(rXZ - (1.28 + 0.16 * openAmt), max(p.y - 0.85, -0.08 - p.y));
+    float dRosetteBound = max(rXZ - (1.28 + 0.14 * openAmt), max(p.y - 0.85, -0.08 - p.y));
     if (dRosetteBound >= dMin) {
         info.isGround = true;
         return dMin;
@@ -405,8 +492,9 @@ float mapScene(vec3 p, float openAmt, float breath, float baseSwirl, out HitInfo
     // Compact fleshy central stem / meristem heart preventing empty center gaps when splayed
     float dCore = sdRoundCone(p, vec3(0.0, -0.02, 0.0), vec3(0.0, 0.175, 0.0), 0.125, 0.042);
     bool hitPlant = false;
-    float bestS = 0.0, bestEdge = 0.0, bestKeel = 0.0, bestTooth = 0.0, bestSpine = 0.0;
-    float bestU = 0.0, bestArm = 0.0;
+    float bestS = 0.0, bestULat = 0.0, bestEdge = 0.0, bestKeel = 0.0;
+    float bestTooth = 0.0, bestTone = 0.0, bestSpine = 0.0;
+    float bestU = 0.0, bestHash = 0.0;
 
     if (dCore < dMin) {
         dMin = dCore;
@@ -448,22 +536,24 @@ float mapScene(vec3 p, float openAmt, float breath, float baseSwirl, out HitInfo
             float dArmSphere = length(p - cMid) - armBoundR;
             if (dArmSphere >= dMin) continue;
 
-            float sLoc, edgeLoc, keelLoc, toothLoc, spineLoc;
+            float sLoc, uLatLoc, edgeLoc, keelLoc, hashLoc, toothLoc, toneLoc, spineLoc;
             float dLeaf = sdLeafSingle(
                 p, k, m, theta,
                 r0, y0, L, pitch, yawOff, roll, wMax, keelMax, archAmt, chiralBend,
-                sLoc, edgeLoc, keelLoc, toothLoc, spineLoc
+                sLoc, uLatLoc, edgeLoc, keelLoc, hashLoc, toothLoc, toneLoc, spineLoc
             );
 
             if (dLeaf < dMin) {
                 dMin = dLeaf;
                 hitPlant = true;
                 bestU = float(m) / float(NUM_RANKS - 1);
-                bestArm = float(k);
+                bestHash = hashLoc;
                 bestS = sLoc;
+                bestULat = uLatLoc;
                 bestEdge = edgeLoc;
                 bestKeel = keelLoc;
                 bestTooth = toothLoc;
+                bestTone = toneLoc;
                 bestSpine = spineLoc;
             }
         }
@@ -472,11 +562,13 @@ float mapScene(vec3 p, float openAmt, float breath, float baseSwirl, out HitInfo
     if (hitPlant) {
         info.isGround = false;
         info.rankU = bestU;
-        info.armId = bestArm;
+        info.leafHash = bestHash;
         info.sCoord = bestS;
+        info.uLat = bestULat;
         info.edgeMask = bestEdge;
         info.keelMask = bestKeel;
         info.toothMask = bestTooth;
+        info.toothTone = bestTone;
         info.spineMask = bestSpine;
         if (bestSpine > 0.55) {
             info.matId = 3;
@@ -695,41 +787,46 @@ vec3 shadeScene(
         // Botanical Aloe polyphylla succulent surface
         float u = info.rankU;
         float s = info.sCoord;
+        float lh = info.leafHash;
 
-        float waxNoise = fbm2(p.xz * 16.0 + vec2(info.armId * 3.7, s * 6.0));
-        float fineEpidermis = noise3(p * 46.0);
-        float waxRub = smoothstep(0.26, 0.78, waxNoise) * (1.0 - 0.55 * info.keelMask) * (1.0 - info.spineMask);
+        float waxNoise = fbm2(p.xz * 15.0 + vec2(lh * 19.7, s * 6.5));
+        float fineEpidermis = noise3(p * 48.0);
+        // Subtle longitudinal succulent vascular striae along each blade
+        float striae = 0.5 + 0.5 * sin(info.uLat * 22.0 + fbm2(vec2(s * 7.0, lh * 13.0)) * 3.2);
+        float waxRub = smoothstep(0.24, 0.80, waxNoise + 0.14 * (lh - 0.5))
+                     * (1.0 - 0.55 * info.keelMask) * (1.0 - info.spineMask);
 
-        // Richer emerald/glaucous-sage gradient contrasting with luminous chartreuse vortex
+        // Richer emerald/glaucous-sage gradient with subtle per-leaf organic hue variation
         vec3 meristemChartreuse = vec3(0.28, 0.48, 0.11);
-        vec3 glaucousEmerald    = vec3(0.095, 0.26, 0.145);
-        vec3 glaucousSageBlue   = vec3(0.125, 0.29, 0.245);
+        vec3 glaucousEmerald    = vec3(0.095, 0.26, 0.145) * mix(0.92, 1.08, lh);
+        vec3 glaucousSageBlue   = vec3(0.125, 0.29, 0.245) * mix(0.94, 1.08, 1.0 - lh);
         vec3 basalSheath        = vec3(0.52, 0.60, 0.32);
 
         vec3 bladeBase = mix(meristemChartreuse, glaucousEmerald, smoothstep(0.06, 0.44, u));
         bladeBase = mix(bladeBase, glaucousSageBlue, smoothstep(0.24, 0.82, s) * smoothstep(0.18, 0.72, u));
+        bladeBase *= mix(0.95, 1.05, striae);
 
         // Pale fleshy basal sheath revealed when uOpen splays the rosette
         float sheathZone = (1.0 - smoothstep(0.03, 0.22, s)) * (0.45 + 0.55 * openAmt);
         bladeBase = mix(bladeBase, basalSheath, sheathZone * 0.78);
 
         // Powdery epicuticular wax bloom mottling + subtle russet-bronze tip blush
-        bladeBase = mix(bladeBase, vec3(0.22, 0.38, 0.35), waxRub * 0.42);
-        float tipBlush = smoothstep(0.82, 0.94, s) * (1.0 - info.spineMask);
+        bladeBase = mix(bladeBase, vec3(0.22, 0.38, 0.35), waxRub * 0.44);
+        float tipBlush = smoothstep(0.81 + 0.03 * (lh - 0.5), 0.94, s) * (1.0 - info.spineMask);
         bladeBase = mix(bladeBase, vec3(0.24, 0.14, 0.08), tipBlush * 0.62);
 
-        // Pale ivory-cartilaginous lateral margin line & antrorse teeth
-        vec3 marginCartilage = vec3(0.62, 0.63, 0.46);
-        vec3 toothIvory      = vec3(0.78, 0.74, 0.56);
-        bladeBase = mix(bladeBase, marginCartilage, info.edgeMask * 0.68);
+        // Varied cartilaginous rim & ivory-to-horn-amber marginal/keel teeth
+        vec3 marginCartilage = mix(vec3(0.54, 0.58, 0.42), vec3(0.66, 0.64, 0.46), info.toothTone);
+        vec3 toothIvory      = mix(vec3(0.80, 0.77, 0.60), vec3(0.64, 0.48, 0.26), info.toothTone);
+        bladeBase = mix(bladeBase, marginCartilage, info.edgeMask * 0.62);
         bladeBase = mix(bladeBase, toothIvory, info.toothMask);
 
         // Glossy dark mahogany-obsidian apical spine
         vec3 spineDark = vec3(0.048, 0.022, 0.014);
         albedo = mix(bladeBase, spineDark, info.spineMask);
 
-        rough = mix(0.45, 0.56, waxRub) - 0.08 * info.keelMask + 0.04 * fineEpidermis;
-        rough = mix(rough, 0.34, info.toothMask);
+        rough = mix(0.45, 0.57, waxRub) - 0.08 * info.keelMask + 0.04 * fineEpidermis + 0.02 * (striae - 0.5);
+        rough = mix(rough, 0.32, info.toothMask);
         rough = mix(rough, 0.19, info.spineMask);
         rough = clamp(rough, 0.16, 0.72);
 

@@ -8,10 +8,11 @@
 // 18 · fern_crozier_unfurling — Circinate vernation of a rising fern fiddlehead
 // =============================================================================
 // Analytical logarithmic spiral + C1-continuous arched stipe with adaxial
-// vascular groove, bilateral paired pinnae transitioning from nestled inner
-// sub-coils into arching serrated pinnatifid leaflets, overlapping papery
-// copper-sienna ramenta chaff scales, silvery trichome fuzz, and Beer-Lambert
-// botanical subsurface scattering.
+// vascular groove, bilateral paired pinnae transitioning smoothly from nestled
+// inner sub-coils through half-unrolling intermediate scrolls into finely
+// divided pinnatifid leaflets with slender costa and secondary costule veins,
+// graded copper-umber to golden-cinnamon ramenta chaff scales + wispy outer
+// fibrillae + silvery trichome fuzz, and Beer-Lambert botanical SSS.
 //
 // Standard Uniforms:
 //   uResolution : viewport dimensions in pixels
@@ -165,8 +166,6 @@ struct CrozierState {
 CrozierState buildCrozierState(float time, float openAmt) {
     CrozierState st;
     float phase = fract(time / 6.0);
-    // Seamless 6.0s periodic loop: trough near t=1.2 (phase=0.20) for tight iconic crozier,
-    // clearly unfurling by t=2.2 (phase=0.367), while uOpen=1.0 extends much further.
     float curlWave = 0.5 - 0.5 * cos(TAU * (phase - 0.18));
     st.uncurl = clamp(0.45 * curlWave + 0.72 * sat(openAmt), 0.0, 1.0);
     st.sway = sin(TAU * (phase - 0.20)) * 0.038;
@@ -180,11 +179,9 @@ CrozierState buildCrozierState(float time, float openAmt) {
     st.lSpInf = st.r0 * sec / st.bSpiral;
     st.lSpMax = st.lSpInf * (1.0 - exp(-st.bSpiral * st.thetaMax));
 
-    // Total frond length elongates naturally as the fiddlehead rises
     st.lTotal = mix(3.14, 3.82, st.uncurl);
     st.lStipe = max(st.lTotal - st.lSpMax, 0.55);
 
-    // Spiral center rises and gracefully arches forward as stipe elongates
     st.spiralC = vec2(mix(-0.15, -0.02, st.uncurl), mix(0.84, 1.72, st.uncurl));
     st.pBase = vec2(0.11, -0.06);
 
@@ -352,39 +349,87 @@ SpineHit closestOnSpine(vec2 q, CrozierState st) {
 }
 
 // -----------------------------------------------------------------------------
-// Broad Overlapping Papery Ramenta Chaff Bracts (Aspect-Matched Shingles)
+// Natural Graded Ramenta Chaff Bracts & Wispy Outer Spiral Fibrillae
 // -----------------------------------------------------------------------------
 
-float evalScaleLayer(vec2 uv, out float edgeOut, out float idHash) {
-    vec2 rowShift = vec2(0.5 * mod(floor(uv.y), 2.0), 0.0);
-    vec2 p = uv + rowShift;
-    vec2 cell = floor(p);
-    vec2 f = fract(p);
+// Irregular 2x2-neighborhood scale shingle layer: breaks chevron grid regularity
+// with per-cell attachment jitter, length/width variation, angular splay, and tattered margins.
+float evalScaleLayer(
+    vec2 uv, float periodX, float narrow, float tattered, float densityThresh,
+    out float edgeOut, out float idHash
+) {
+    vec2 baseCell = floor(uv);
+    vec2 f = fract(uv);
 
-    vec2 rnd = hash22(cell);
-    idHash = rnd.x;
+    float bestLift = 0.0;
+    float bestEdge = 0.0;
+    float bestHash = 0.0;
 
-    // Broad ovate-triangular papery bract tapering cleanly to an acuminate tip
-    float cx = 0.5 + (rnd.x - 0.5) * 0.26;
-    float fy = f.y;
-    float halfW = mix(0.68, 0.06, pow(sat(fy), 0.85)) * (0.82 + 0.34 * rnd.y);
-    float xDist = abs(f.x - cx) / max(halfW, 0.05);
+    for (int iy = -1; iy <= 0; iy++) {
+        for (int ix = -1; ix <= 1; ix++) {
+            vec2 cell = baseCell + vec2(float(ix), float(iy));
+            vec2 hCell = vec2(mod(cell.x, periodX), cell.y);
+            vec2 rndA = hash22(hCell);
+            vec2 rndB = hash22(hCell + vec2(37.3, 19.1));
 
-    float inTip = 1.0 - smoothstep(0.75, 1.02, fy);
-    float inSide = 1.0 - smoothstep(0.65, 1.02, xDist);
-    float inScale = inTip * inSide;
+            // Natural stochastic dropout so upper scales disperse into scattered wisps
+            if (rndA.x < densityThresh) continue;
 
-    // Gentle outward shingle flare toward tip
-    float lift = pow(sat(fy), 1.18) * inScale;
-    edgeOut = sat(smoothstep(0.52, 0.96, xDist) + smoothstep(0.60, 0.96, fy)) * inScale;
-    return lift;
+            vec2 anchor = vec2(0.22 + 0.56 * rndA.y, 0.14 + 0.62 * rndB.x);
+            vec2 d = (f - vec2(float(ix), float(iy))) - anchor;
+
+            // Per-scale angular splay breaks rigid parallel alignment
+            float tilt = (rndB.y - 0.5) * 0.52;
+            d = rot2(tilt) * d;
+
+            float lenS = mix(0.75, 1.38, rndA.y);
+            float widS = mix(0.32, 0.58, rndB.x) * narrow;
+            float ty = d.y / lenS;
+
+            if (ty < -0.05 || ty > 1.05) continue;
+
+            // Tattered lanceolate/acuminate papery margin
+            float serrate = 1.0 + 0.22 * tattered * sin(ty * 24.0 + rndB.y * 12.0);
+            float wAtY = widS * mix(1.0, 0.06, pow(sat(ty), 0.72)) * serrate;
+            float xDist = abs(d.x) / max(wAtY, 0.025);
+
+            float inY = smoothstep(-0.04, 0.06, ty) * (1.0 - smoothstep(0.80, 1.02, ty));
+            float inX = 1.0 - smoothstep(0.62, 1.02, xDist);
+            float inScale = inY * inX;
+            if (inScale <= 0.001) continue;
+
+            // Outward papery curl/lift toward tip
+            float lift = pow(sat(ty), 1.22) * inScale * (0.72 + 0.48 * rndB.y);
+            float edge = sat(smoothstep(0.48, 0.96, xDist) + smoothstep(0.58, 0.96, ty)) * inScale;
+
+            if (lift > bestLift) {
+                bestLift = lift;
+                bestEdge = edge;
+                bestHash = rndA.x;
+            }
+        }
+    }
+
+    edgeOut = bestEdge;
+    idHash = bestHash;
+    return bestLift;
 }
 
-float ramentaPattern(float sTip, float ang, CrozierState st, out float scaleEdge, out float scaleColorMix) {
-    float spiralFade = smoothstep(0.22, 0.95, sTip);
-    float abaxialMask = smoothstep(-0.32, 0.45, -cos(ang));
-    float stipeZone = smoothstep(st.lSpMax - 0.25, st.lSpMax + 0.45, sTip);
-    float coverage = spiralFade * mix(abaxialMask * 0.90, 1.0, stipeZone);
+float ramentaPattern(
+    float sTip, float ang, float axilProx, CrozierState st,
+    out float scaleEdge, out float scaleColorMix, out float scaleStage
+) {
+    // Smooth botanical grading along sTip:
+    //   0.0 = inner chartreuse heart -> 0.45 = wispy golden-ochre outer spiral ->
+    //   0.75 = mid-rachis golden-cinnamon scales -> 1.0 = basal dark copper-umber chaff bracts
+    float spiralFade = smoothstep(0.24, 0.92, sTip);
+    float abaxialMask = smoothstep(-0.30, 0.55, -cos(ang));
+    float stipeZone = smoothstep(st.lSpMax - 0.30, st.lSpMax + 0.58, sTip);
+    scaleStage = sat((sTip - 0.25) / max(st.lTotal - 0.45, 1.4));
+
+    // Delicate chaff wisps extend slightly around pinna axils along the lateral flanks
+    float axilBoost = axilProx * smoothstep(0.25, 1.0, spiralFade) * 0.65;
+    float coverage = spiralFade * sat(mix(abaxialMask * 0.82, 1.0, stipeZone) + axilBoost);
 
     if (coverage < 0.01) {
         scaleEdge = 0.0;
@@ -392,47 +437,65 @@ float ramentaPattern(float sTip, float ang, CrozierState st, out float scaleEdge
         return 0.0;
     }
 
-    // Aspect-matched broad shingles (~1.5:1 height:width, ~8 bracts around circumference)
-    float warp = fbm2(vec2(ang * 1.2, sTip * 3.0)) - 0.5;
-    vec2 uvA = vec2(ang * (7.5 / TAU) + warp * 0.35, -sTip * 20.0 + warp * 0.45);
-    vec2 uvB = vec2(ang * (7.5 / TAU) + 0.50 + warp * 0.35, -sTip * 20.0 + 0.48);
+    // Multi-scale periodic domain warp (seamless across ang = +/-PI on abaxial spine)
+    vec2 angDir = vec2(cos(ang), sin(ang));
+    vec2 warp = vec2(
+        fbm2(vec2(angDir.x * 1.4 + angDir.y * 0.9, sTip * 2.8)) - 0.5,
+        fbm2(vec2(angDir.y * 1.5 - angDir.x * 0.8 + 9.2, sTip * 3.2 + 4.7)) - 0.5
+    );
 
-    float eA, eB, hA, hB;
-    float lA = evalScaleLayer(uvA, eA, hA);
-    float lB = evalScaleLayer(uvB, eB, hB);
+    // Coarse basal chaff bract layer + finer mid-rachis / wispy outer fibrilla layer
+    float coarseW = smoothstep(st.lSpMax - 0.50, st.lSpMax + 0.35, sTip);
+    float narrowCoarse = mix(0.82, 1.32, coarseW);
+    float narrowFine   = mix(0.46, 0.86, smoothstep(0.28, st.lSpMax + 0.25, sTip));
 
-    float useB = smoothstep(lA - 0.08, lA + 0.08, lB);
-    float lift = max(lA, lB);
-    scaleEdge = mix(eA, eB, useB) * coverage;
+    // Progressive dropout: dense papery chaff sheath at base -> dispersed scales -> wispy outer fibrillae
+    float dropCoarse = mix(0.30, 0.0, coarseW);
+    float dropFine   = mix(0.34, 0.04, smoothstep(0.32, st.lSpMax + 0.15, sTip));
 
-    // Chaff bract presence: dense overlapping mantle at base, scattered papery flakes higher up
-    float bractRand = mix(hA, hB, useB);
-    float bractPop = smoothstep(0.18, 0.55, bractRand + 0.48 * stipeZone);
-    scaleColorMix = coverage * smoothstep(0.03, 0.24, lift) * mix(bractPop, 1.0, 0.35);
+    // Wrap angle cleanly around cylinder circumference (integer cycles per 2*PI)
+    vec2 uvCoarse = vec2(ang * (7.0 / TAU) + warp.x * 0.32, -sTip * 14.0 + warp.y * 0.36);
+    vec2 uvFine   = vec2(ang * (10.0 / TAU) + warp.x * 0.40 + 0.37, -sTip * 22.0 + warp.y * 0.42);
 
-    float striae = 0.14 * sin(uvA.x * 12.0 + hA * 6.28) * smoothstep(0.1, 0.5, lift);
-    return coverage * (lift * 0.86 + striae * 0.14);
+    float eC, hC, eF, hF;
+    float lCoarse = (coarseW > 0.02) ? evalScaleLayer(uvCoarse, 7.0, narrowCoarse, 0.85, dropCoarse, eC, hC) * coarseW : 0.0;
+    float lFine   = evalScaleLayer(uvFine, 10.0, narrowFine, 0.55, dropFine, eF, hF);
+
+    float useCoarse = smoothstep(lFine - 0.06, lFine + 0.06, lCoarse * 1.15);
+    float lift = max(lCoarse, lFine * mix(0.95, 0.72, coarseW));
+    scaleEdge = mix(eF, eC, useCoarse) * coverage;
+
+    float hPick = mix(hF, hC, useCoarse);
+    float wispFade = mix(0.76, 1.0, smoothstep(0.18, 0.65, scaleStage));
+    scaleColorMix = coverage * smoothstep(0.015, 0.12, lift) * wispFade * (0.88 + 0.12 * hPick);
+
+    float striae = 0.14 * sin(uvFine.x * 16.0 + hPick * 6.28) * smoothstep(0.08, 0.45, lift);
+    float ampScale = mix(0.68, 1.0, coarseW);
+    return coverage * ampScale * (lift * 0.86 + striae * 0.14);
 }
 
 // -----------------------------------------------------------------------------
-// Bilateral Paired Pinna Geometry (Coiled Sub-Whorls -> Arching Serrated Leaflets)
+// Bilateral Paired Pinnae (Coiled Sub-Whorls -> Finely Divided Pinnatifid Leaflets)
 // -----------------------------------------------------------------------------
 
-const int NUM_PINNA = 24;
-const float PINNA_S_MIN = 0.16;
-const float PINNA_S_MAX = 2.76;
+const int NUM_PINNA = 26;
+const float PINNA_S_MIN = 0.14;
+const float PINNA_S_MAX = 2.82;
 
 float pinnaSTip(int j) {
     float u = float(j) / float(NUM_PINNA - 1);
-    return mix(PINNA_S_MIN, PINNA_S_MAX, pow(u, 1.12));
+    return mix(PINNA_S_MIN, PINNA_S_MAX, pow(u, 1.10));
 }
 
 float pinnaIndexEst(float sTip) {
     float norm = clamp((sTip - PINNA_S_MIN) / (PINNA_S_MAX - PINNA_S_MIN), 0.0, 1.0);
-    return pow(norm, 1.0 / 1.12) * float(NUM_PINNA - 1);
+    return pow(norm, 1.0 / 1.10) * float(NUM_PINNA - 1);
 }
 
-float evalSinglePinnaSDF(vec3 p, int j, float sideSign, CrozierState st, out float pinnaUnf, out float marginMask) {
+float evalSinglePinnaSDF(
+    vec3 p, int j, float sideSign, CrozierState st,
+    out float pinnaUnf, out float marginMask, out float costaMask, out float veinMask, out float axilWeight
+) {
     float sJ = pinnaSTip(j);
     float sEff = sJ + 0.015 * sideSign;
     vec2 pos2, T2, Nin2;
@@ -440,11 +503,13 @@ float evalSinglePinnaSDF(vec3 p, int j, float sideSign, CrozierState st, out flo
     evalSpineAtSTip(sEff, st, pos2, T2, Nin2, onSp);
 
     float fracFromTip = float(j) / float(NUM_PINNA - 1);
-    float sizeScale = mix(0.24, 1.16, pow(fracFromTip, 0.58)) * (1.0 - 0.20 * pow(max(fracFromTip - 0.74, 0.0) / 0.26, 2.0));
+    float sizeScale = mix(0.24, 1.16, pow(fracFromTip, 0.56)) * (1.0 - 0.18 * pow(max(fracFromTip - 0.76, 0.0) / 0.24, 2.0));
 
-    pinnaUnf = smoothstep(st.lSpMax - 0.20, st.lSpMax + 0.30, sEff);
+    // Wide, smooth developmental transition along sTip:
+    //   inner spiral buds -> half-unrolled proximal lobes + terminal scroll -> fully divided lower pinnae
+    pinnaUnf = smoothstep(st.lSpMax - 0.56, st.lSpMax + 0.62, sEff);
 
-    float rRachis = mix(0.010, 0.038, sat(sEff / 2.8));
+    float rRachis = mix(0.010, 0.038, sat(sEff / 2.85));
     vec3 attach = vec3(pos2 + Nin2 * (0.44 * rRachis), sideSign * 0.54 * rRachis);
     vec3 rel = p - attach;
 
@@ -452,23 +517,28 @@ float evalSinglePinnaSDF(vec3 p, int j, float sideSign, CrozierState st, out flo
     float yIn  = dot(rel.xy, Nin2);
     float zTan = dot(rel.xy, T2);
 
-    float lMax = 0.56 * sizeScale;
-    float lOpen = lMax * smoothstep(0.03, 0.94, pinnaUnf);
+    axilWeight = exp(-max(xRaw, 0.0) * 28.0) * smoothstep(-0.04, 0.02, xRaw);
+
+    float lMax = 0.58 * sizeScale;
+    float lOpen = lMax * smoothstep(0.03, 0.95, pinnaUnf);
 
     float dOpen = 1e5;
     marginMask = 0.0;
+    costaMask = 0.0;
+    veinMask = 0.0;
 
     if (lOpen > 0.012) {
         float uClamp = clamp(xRaw, 0.0, lOpen);
         float uRatio = uClamp / max(lMax, 0.1);
-        float archTan = 0.20 * uClamp + 0.14 * uClamp * uRatio;
-        float archIn  = 0.14 * (1.0 - pinnaUnf) * uClamp - 0.10 * uClamp * uRatio;
+        float archTan = 0.18 * uClamp + 0.13 * uClamp * uRatio;
+        float archIn  = 0.16 * (1.0 - pinnaUnf) * uClamp - 0.11 * uClamp * uRatio;
 
         float u = xRaw;
         float v = zTan - archTan;
         float w = yIn  - archIn;
 
-        float bladeTilt = 0.34 + 0.18 * (1.0 - pinnaUnf) - 0.15 * uRatio;
+        // Intermediate pinnae gradually relax from steep bud tilt into light-catching open poise
+        float bladeTilt = mix(0.62, 0.26, smoothstep(0.08, 0.88, pinnaUnf)) - 0.14 * uRatio;
         vec2 vw = rot2(bladeTilt) * vec2(v, w);
         v = vw.x;
         w = vw.y;
@@ -476,62 +546,71 @@ float evalSinglePinnaSDF(vec3 p, int j, float sideSign, CrozierState st, out flo
         float uProj = clamp(u, 0.0, lOpen);
         float uNorm = sat(uProj / max(lMax, 0.05));
 
-        // Smooth C1-continuous scalloped pinnule wave (zero sharp cusp for clean normals)
-        float wEnv = 0.108 * sizeScale * pow(max(uNorm, 1e-4), 0.38) * (1.0 - 0.88 * pow(uNorm, 2.0));
-        wEnv *= smoothstep(0.0, 0.045, lOpen);
-        float lobeFreq = 28.0 / max(sizeScale, 0.38);
-        float lobePhase = uProj * lobeFreq - abs(v) * 15.0;
-        float smoothWave = sqrt(sin(lobePhase) * sin(lobePhase) + 0.035);
-        // Taper lobing smoothly near the acute tip so the apex ends cleanly
-        float tipTaper = 1.0 - smoothstep(0.75, 0.98, uNorm);
-        float lobe = mix(0.88, 0.56 + 0.44 * pow(smoothWave, 0.65), tipTaper);
-        float halfW = max(wEnv * lobe, 0.004);
+        // Width scales gently during early emergence so half-unrolled pinnae are tender & slender
+        float unfWidth = mix(0.44, 1.0, smoothstep(0.04, 0.78, pinnaUnf));
+        float wEnv = 0.112 * sizeScale * unfWidth * pow(max(uNorm, 1e-4), 0.36) * (1.0 - 0.88 * pow(uNorm, 2.0));
+        wEnv *= smoothstep(0.0, 0.040, lOpen);
 
-        // Raised costa midrib & slightly thicker lamina for artifact-free tetrahedral normals
-        float costa = 0.0062 * sizeScale * exp(-abs(v) * 58.0) * (1.0 - uNorm * 0.72);
-        float halfT = 0.0052 * sizeScale * (1.0 - 0.38 * uNorm) + costa;
+        // Finer, deeper pinnatifid division with oblique sweep along pinna axis
+        float lobeFreq = 46.0 / max(sizeScale, 0.36);
+        float lobePhase = uProj * lobeFreq - abs(v) * 24.0;
+        float smoothWave = sqrt(sin(lobePhase) * sin(lobePhase) + 0.025);
+        float tipTaper = 1.0 - smoothstep(0.78, 0.98, uNorm);
+        float lobe = mix(0.86, 0.26 + 0.74 * pow(smoothWave, 0.58), tipTaper);
 
-        float wCup = w - 0.15 * abs(v);
+        // Slender central rachilla/costa bridge keeps deep pinnule incisions cleanly connected
+        float minBridge = 0.011 * sizeScale * (1.0 - 0.55 * uNorm) + 0.0028;
+        float halfW = max(wEnv * lobe, minBridge);
+
+        // Slender raised costa midrib + delicate pinnule blade camber & costule furrow
+        float costa = 0.0056 * sizeScale * exp(-abs(v) * 78.0) * (1.0 - uNorm * 0.75);
+        float pinnuleCamber = 0.0016 * sizeScale * smoothstep(0.012, 0.040, abs(v)) * (1.0 - cos(lobePhase * 2.0)) * tipTaper;
+        float halfT = 0.0044 * sizeScale * (1.0 - 0.38 * uNorm) + costa + pinnuleCamber * 0.45;
+
+        float wCup = w - 0.14 * abs(v) - pinnuleCamber;
         vec3 dBox = vec3(abs(u - uProj), abs(v) - halfW, abs(wCup) - halfT);
-        dOpen = length(max(dBox, 0.0)) + min(max(dBox.x, max(dBox.y, dBox.z)), 0.0) - 0.0018;
-        dOpen *= 0.85;
+        dOpen = length(max(dBox, 0.0)) + min(max(dBox.x, max(dBox.y, dBox.z)), 0.0) - 0.0015;
+        dOpen *= 0.82;
 
         marginMask = smoothstep(0.28 * halfW, 0.94 * halfW, abs(v));
+        costaMask  = exp(-abs(v) * 90.0) * (1.0 - 0.4 * uNorm);
+        // Secondary costule vein running along the spine of each individual pinnule lobe
+        veinMask   = smoothstep(0.74, 0.98, abs(sin(lobePhase))) * smoothstep(0.010, 0.032, abs(v)) * (1.0 - marginMask * 0.55) * tipTaper;
     }
 
-    // Smooth plump coiled sub-whorl bud nestled inside the main spiral
-    float budScale = sizeScale * mix(1.0, 0.14, smoothstep(0.35, 1.0, pinnaUnf));
+    // Coiled sub-whorl bud at the unrolling tip (gradually unfurls into the acute leaflet apex)
+    float budScale = sizeScale * mix(1.0, 0.08, smoothstep(0.28, 0.92, pinnaUnf));
     float dBud = 1e5;
-    if (budScale > 0.06) {
+    if (budScale > 0.055) {
         float lRatio = lOpen / max(lMax, 0.1);
-        float tipTan = 0.20 * lOpen + 0.14 * lOpen * lRatio;
-        float tipIn  = 0.14 * (1.0 - pinnaUnf) * lOpen - 0.10 * lOpen * lRatio;
-        float budR0 = 0.032 * budScale;
+        float tipTan = 0.18 * lOpen + 0.13 * lOpen * lRatio;
+        float tipIn  = 0.16 * (1.0 - pinnaUnf) * lOpen - 0.11 * lOpen * lRatio;
+        float budR0 = 0.031 * budScale;
 
-        vec3 budCenter = vec3(lOpen + 0.006 * budScale, tipIn + budR0 * 0.88, tipTan + 0.004 * budScale);
+        vec3 budCenter = vec3(lOpen + 0.005 * budScale, tipIn + budR0 * 0.86, tipTan + 0.004 * budScale);
         vec3 qb = vec3(xRaw, yIn, zTan) - budCenter;
 
-        vec2 bp = rot2(0.38 * (1.0 - pinnaUnf)) * vec2(qb.y, qb.z);
+        vec2 bp = rot2(0.40 * (1.0 - pinnaUnf)) * vec2(qb.y, qb.z);
         float rSub = max(length(bp), 1e-5);
         float aSub = mod(atan(bp.y, bp.x) + 0.5, TAU);
 
         float dRing = 1e5;
         for (int k = 0; k < 2; k++) {
             float thS = aSub + float(k) * TAU;
-            if (thS > 1.48 * TAU) continue;
+            if (thS > 1.50 * TAU) continue;
             float rTarget = budR0 * exp(-0.22 * thS);
-            float tubeR = mix(0.0135, 0.0055, sat(thS / (1.48 * TAU))) * budScale;
-            float rib = 0.0009 * budScale * cos(qb.x * 150.0);
+            float tubeR = mix(0.0128, 0.0050, sat(thS / (1.50 * TAU))) * budScale;
+            float rib = 0.0008 * budScale * cos(qb.x * 165.0);
             float dT = length(vec2(rSub - rTarget, qb.x * 0.92)) - (tubeR + rib);
             dRing = min(dRing, dT);
         }
-        float dCore = length(vec3(bp, qb.x * 0.92)) - 0.013 * budScale;
-        dBud = smin(dRing, dCore, 0.006 * budScale);
+        float dCore = length(vec3(bp, qb.x * 0.92)) - 0.012 * budScale;
+        dBud = smin(dRing, dCore, 0.0055 * budScale);
     }
 
     if (lOpen <= 0.012) return dBud;
-    if (budScale <= 0.06) return dOpen;
-    return smin(dOpen, dBud, 0.010 * sizeScale);
+    if (budScale <= 0.055) return dOpen;
+    return smin(dOpen, dBud, 0.009 * sizeScale);
 }
 
 // -----------------------------------------------------------------------------
@@ -575,9 +654,12 @@ struct SceneSample {
     float wallT;
     float sTip;
     float scaleEdge;
-    float marginMask;
-    float pinnaUnf;
+    float scaleStage;
     float ramColorMix;
+    float marginMask;
+    float costaMask;
+    float veinMask;
+    float pinnaUnf;
 };
 
 SceneSample mapScene(vec3 p, CrozierState st, bool fullDetail) {
@@ -586,14 +668,16 @@ SceneSample mapScene(vec3 p, CrozierState st, bool fullDetail) {
     res.wallT = 0.12;
     res.sTip = 0.0;
     res.scaleEdge = 0.0;
-    res.marginMask = 0.0;
-    res.pinnaUnf = 0.0;
+    res.scaleStage = 0.0;
     res.ramColorMix = 0.0;
+    res.marginMask = 0.0;
+    res.costaMask = 0.0;
+    res.veinMask = 0.0;
+    res.pinnaUnf = 0.0;
 
     float dG = groundSDF(p);
     res.d = dG;
 
-    // Generous bounding sphere skip around crozier + extended pinnae
     vec3 bCenter = vec3(-0.04, mix(0.64, 1.02, st.uncurl), 0.0);
     float bRadius = mix(1.02, 1.56, st.uncurl);
     float dBound = length(p - bCenter) - bRadius;
@@ -620,48 +704,60 @@ SceneSample mapScene(vec3 p, CrozierState st, bool fullDetail) {
     float dRachis = rCross - (rRachis + vRib);
     dRachis = smax(dRachis, -dGrooveCyl, 0.008);
 
-    float ramDisp = 0.0;
-    float ramEdge = 0.0;
-    float ramColor = 0.0;
-    if (fullDetail && dRachis < 0.075) {
-        float bandFade = 1.0 - smoothstep(0.020, 0.075, dRachis);
-        ramDisp = ramentaPattern(sh.sTip, ang, st, ramEdge, ramColor) * 0.015 * bandFade;
-        dRachis -= ramDisp;
-    }
-
     float dCrozier = dRachis;
-    int crozMat = (ramColor > 0.22) ? 2 : ((sh.sTip < st.lSpMax) ? 4 : 1);
-    float crozWallT = rRachis * 1.50;
-    float crozMargin = 0.0;
-    float crozUnf = 0.0;
+    float bestPinna = 1e5;
+    float bestUnf = 0.0;
+    float bestMargin = 0.0;
+    float bestCosta = 0.0;
+    float bestVein = 0.0;
+    float bestAxil = 0.0;
 
-    // Generous reach check (0.82 > max pinna length) so no pinna tips ever clip!
-    if (dRachis < 0.82) {
+    if (dRachis < 0.84) {
         float sideSign = (pc.z >= 0.0) ? 1.0 : -1.0;
         float sQuery = sh.sTip + 0.015 * tanh(pc.z * 28.0);
         int jCenter = clamp(int(floor(pinnaIndexEst(sQuery) + 0.5)), 0, NUM_PINNA - 1);
 
-        float bestPinna = 1e5;
-        float bestUnf = 0.0;
-        float bestMargin = 0.0;
-
         for (int dj = -2; dj <= 2; dj++) {
             int j = jCenter + dj;
             if (j < 0 || j >= NUM_PINNA) continue;
-            float uOut, mOut;
-            float dp = evalSinglePinnaSDF(pc, j, sideSign, st, uOut, mOut);
+            float uOut, mOut, cOut, vOut, aOut;
+            float dp = evalSinglePinnaSDF(pc, j, sideSign, st, uOut, mOut, cOut, vOut, aOut);
             if (dp < bestPinna) {
                 bestPinna = dp;
                 bestUnf = uOut;
                 bestMargin = mOut;
+                bestCosta = cOut;
+                bestVein = vOut;
             }
+            bestAxil = max(bestAxil, aOut);
         }
+    }
 
-        float blend = smin(dRachis, bestPinna, 0.013);
-        if (bestPinna < dRachis + 0.006) {
-            crozMat = (bestUnf < 0.10 && sh.sTip < st.lSpMax) ? 4 : 3;
-            crozWallT = mix(0.022, 0.007, bestUnf) * mix(0.65, 1.0, 1.0 - bestMargin * 0.60);
+    float ramDisp = 0.0;
+    float ramEdge = 0.0;
+    float ramColor = 0.0;
+    float ramStage = 0.0;
+    if (fullDetail && dRachis < 0.075) {
+        float bandFade = 1.0 - smoothstep(0.020, 0.075, dRachis);
+        ramDisp = ramentaPattern(sh.sTip, ang, bestAxil, st, ramEdge, ramColor, ramStage) * 0.015 * bandFade;
+        dRachis -= ramDisp;
+    }
+
+    int crozMat = (ramColor > 0.18) ? 2 : ((sh.sTip < st.lSpMax) ? 4 : 1);
+    float crozWallT = rRachis * 1.50;
+    float crozMargin = 0.0;
+    float crozCosta = 0.0;
+    float crozVein = 0.0;
+    float crozUnf = 0.0;
+
+    if (bestPinna < 1e4) {
+        float blend = smin(dRachis, bestPinna, 0.012);
+        if (bestPinna < dRachis + 0.005) {
+            crozMat = (bestUnf < 0.08 && sh.sTip < st.lSpMax) ? 4 : 3;
+            crozWallT = mix(0.022, 0.0065, bestUnf) * mix(0.60, 1.0, 1.0 - bestMargin * 0.62);
             crozMargin = bestMargin;
+            crozCosta = bestCosta;
+            crozVein = bestVein;
             crozUnf = bestUnf;
         }
         dCrozier = blend;
@@ -673,9 +769,12 @@ SceneSample mapScene(vec3 p, CrozierState st, bool fullDetail) {
         res.wallT = crozWallT;
         res.sTip = sh.sTip;
         res.scaleEdge = ramEdge;
-        res.marginMask = crozMargin;
-        res.pinnaUnf = crozUnf;
+        res.scaleStage = ramStage;
         res.ramColorMix = ramColor;
+        res.marginMask = crozMargin;
+        res.costaMask = crozCosta;
+        res.veinMask = crozVein;
+        res.pinnaUnf = crozUnf;
     } else {
         res.d = dG;
         res.mat = 0;
@@ -689,7 +788,7 @@ float mapDist(vec3 p, CrozierState st) {
 
 // Unit-sign tetrahedral SDF normals (Inigo Quilez) with zero-length guard
 vec3 calcNormal(vec3 p, CrozierState st) {
-    const float e = 0.0015;
+    const float e = 0.0014;
     const vec2 k = vec2(1.0, -1.0);
     vec3 g = k.xyy * mapDist(p + k.xyy * e, st) +
              k.yyx * mapDist(p + k.yyx * e, st) +
@@ -724,7 +823,6 @@ RayHit marchScene(vec3 ro, vec3 rd, CrozierState st) {
         SceneSample s = mapScene(p, st, true);
         float hitThresh = baseHitThresh * (1.0 + 0.35 * t);
         if (s.d < 0.0) {
-            // Exact interval [prevT, t] 5-step binary bisection on overshoot
             float tLo = prevT;
             float tHi = t;
             for (int b = 0; b < 5; b++) {
@@ -861,6 +959,7 @@ vec3 shadeScene(vec3 p, vec3 N, vec3 V, SceneSample s, CrozierState st) {
     float f0 = 0.04;
     float sssStrength = 0.0;
     float velvetStrength = 0.0;
+    bool isUpperTrichome = false;
 
     if (isGround) {
         float mossMask, litterMask;
@@ -882,48 +981,66 @@ vec3 shadeScene(vec3 p, vec3 N, vec3 V, SceneSample s, CrozierState st) {
     } else {
         float fib = fbm3(p * 32.0 + vec3(0.0, p.y * 7.0, 0.0));
         float fine = noise3(p * 74.0);
-        float stipeGrad = sat(s.sTip / 2.75);
-        // Smooth transition from lower olive stipe into tender chartreuse spiral heart
-        float spiralHeartBlend = smoothstep(st.lSpMax + 0.35, st.lSpMax - 0.85, s.sTip);
+        float stipeGrad = sat(s.sTip / 2.85);
+        float spiralHeartBlend = smoothstep(st.lSpMax + 0.38, st.lSpMax - 0.95, s.sTip);
 
-        vec3 oliveStipe = mix(vec3(0.072, 0.155, 0.034), vec3(0.165, 0.320, 0.060), 1.0 - stipeGrad);
-        vec3 heartCol   = mix(vec3(0.175, 0.375, 0.052), vec3(0.295, 0.510, 0.082), fib);
+        vec3 oliveStipe = mix(vec3(0.070, 0.152, 0.032), vec3(0.165, 0.320, 0.060), 1.0 - stipeGrad);
+        vec3 heartCol   = mix(vec3(0.175, 0.380, 0.052), vec3(0.305, 0.525, 0.085), fib);
         vec3 stemCol    = mix(oliveStipe, heartCol, spiralHeartBlend);
 
         if (s.mat == 2) {
-            // Overlapping papery copper-sienna / russet-cinnamon ramenta chaff bracts
-            vec3 baseScale = mix(vec3(0.20, 0.085, 0.032), vec3(0.38, 0.165, 0.062), fib);
-            vec3 paperyTip = vec3(0.58, 0.38, 0.19);
-            vec3 scaleCol  = mix(baseScale, paperyTip, s.scaleEdge * 0.72);
+            // Graded papery chaff palette:
+            //   outer curl -> golden-ochre fibrillae -> mid-rachis golden-cinnamon -> basal dark copper-umber bracts
+            vec3 ochreWisp   = mix(vec3(0.42, 0.28, 0.10), vec3(0.62, 0.44, 0.18), fib);
+            vec3 cinnamonMid = mix(vec3(0.28, 0.13, 0.045), vec3(0.46, 0.23, 0.085), fib);
+            vec3 umberBase   = mix(vec3(0.12, 0.048, 0.018), vec3(0.24, 0.105, 0.038), fib);
+
+            vec3 scaleBase = mix(ochreWisp, cinnamonMid, smoothstep(0.20, 0.62, s.scaleStage));
+            scaleBase = mix(scaleBase, umberBase, smoothstep(0.60, 0.95, s.scaleStage));
+            vec3 paperyTip = mix(vec3(0.64, 0.48, 0.24), vec3(0.44, 0.28, 0.14), smoothstep(0.55, 0.95, s.scaleStage));
+            vec3 scaleCol  = mix(scaleBase, paperyTip, s.scaleEdge * 0.68);
+
             albedo = mix(stemCol, scaleCol, sat(s.ramColorMix * 1.15));
-            rough = mix(0.74, 0.54, s.scaleEdge);
-            sssStrength = 0.24 + 0.45 * s.scaleEdge;
-            velvetStrength = 0.28;
+            rough = mix(0.76, 0.56, s.scaleEdge);
+            sssStrength = 0.22 + 0.46 * s.scaleEdge;
+            velvetStrength = mix(0.52, 0.24, s.scaleStage);
+            isUpperTrichome = (s.scaleStage < 0.45);
         } else if (s.mat == 4) {
-            albedo = mix(stemCol, heartCol, 0.75);
-            rough = mix(0.38, 0.48, fine);
+            // Smoothly blend tender coiled bud & inner spiral tissue using spiralHeartBlend (zero junction seam!)
+            albedo = mix(stemCol, heartCol, 0.45 + 0.35 * spiralHeartBlend);
+            rough = mix(0.44, 0.38, spiralHeartBlend);
             f0 = 0.042;
-            sssStrength = 0.84;
-            velvetStrength = 0.44;
+            sssStrength = mix(0.58, 0.84, spiralHeartBlend);
+            velvetStrength = mix(0.32, 0.58, spiralHeartBlend);
+            isUpperTrichome = (spiralHeartBlend > 0.35);
         } else if (s.mat == 3) {
-            // Deep fern emerald pinnae with pale chartreuse margins & subtle pinnule vein tone
-            vec3 emerald = mix(vec3(0.055, 0.188, 0.030), vec3(0.122, 0.310, 0.050), fib);
-            vec3 marginChart = vec3(0.245, 0.465, 0.082);
-            albedo = mix(emerald, marginChart, s.marginMask * (0.42 + 0.38 * (1.0 - s.pinnaUnf)));
+            // Finely divided fern emerald pinnae with secondary costule venation, slender costa & chartreuse margins
+            vec3 emerald = mix(vec3(0.052, 0.180, 0.028), vec3(0.118, 0.300, 0.048), fib);
+            vec3 veinDark = vec3(0.042, 0.138, 0.022);
+            vec3 costaCol = vec3(0.185, 0.345, 0.068);
+            vec3 marginChart = vec3(0.265, 0.495, 0.088);
+
+            albedo = mix(emerald, veinDark, s.veinMask * 0.42);
+            albedo = mix(albedo, costaCol, s.costaMask * 0.78);
+            albedo = mix(albedo, marginChart, s.marginMask * (0.45 + 0.40 * (1.0 - s.pinnaUnf)));
             rough = mix(0.38, 0.48, fine);
             f0 = 0.040;
-            sssStrength = mix(0.72, 0.98, s.marginMask);
-            velvetStrength = 0.20;
+            sssStrength = mix(0.70, 0.98, sat(s.marginMask + 0.25 * (1.0 - s.pinnaUnf)));
+            velvetStrength = mix(0.40, 0.18, s.pinnaUnf);
+            isUpperTrichome = (s.pinnaUnf < 0.45);
         } else {
-            albedo = mix(stemCol, vec3(0.14, 0.12, 0.045), fine * 0.18);
+            albedo = mix(stemCol, heartCol, 0.45 * spiralHeartBlend);
+            albedo = mix(albedo, vec3(0.14, 0.12, 0.045), fine * 0.15 * (1.0 - spiralHeartBlend));
             rough = mix(0.44, 0.58, stipeGrad);
             f0 = 0.038;
-            sssStrength = mix(0.60, 0.20, stipeGrad);
-            velvetStrength = 0.30 * (1.0 - stipeGrad * 0.6);
+            sssStrength = mix(0.58, 0.84, spiralHeartBlend) * (1.0 - 0.55 * stipeGrad);
+            velvetStrength = mix(0.56, 0.18, stipeGrad);
+            isUpperTrichome = (stipeGrad < 0.55);
         }
 
-        vec3 nJit = vec3(noise3(p * 68.0) - 0.5, noise3(p * 68.0 + 7.1) - 0.5, noise3(p * 68.0 + 13.7) - 0.5);
-        N = normalize(N + nJit * ((s.mat == 2) ? 0.14 : 0.06));
+        vec3 nJit = vec3(noise3(p * 70.0) - 0.5, noise3(p * 70.0 + 7.1) - 0.5, noise3(p * 70.0 + 13.7) - 0.5);
+        float veinBump = (s.mat == 3) ? (s.veinMask * 0.14 - s.costaMask * 0.08) : 0.0;
+        N = normalize(N + nJit * ((s.mat == 2) ? 0.16 : 0.06) + vec3(0.0, 0.0, veinBump));
     }
 
     if (uLightMode == 1) {
@@ -1010,10 +1127,14 @@ vec3 shadeScene(vec3 p, vec3 N, vec3 V, SceneSample s, CrozierState st) {
         Lo += albedo * sssTint * rimCol * rimTrans * trans * sssStrength * ((uLightMode == 3) ? 0.65 : 0.36);
     }
 
+    // Silvery botanical trichome rim fuzz on young coils & mossy velvet sheen
     if (velvetStrength > 0.001) {
-        float grazing = pow(max(1.0 - max(dot(N, V), 0.0), 0.0), 2.8);
-        vec3 fuzzCol = isGround ? vec3(0.18, 0.28, 0.10) : ((s.mat == 2) ? vec3(0.56, 0.38, 0.22) : vec3(0.58, 0.70, 0.48));
-        Lo += fuzzCol * grazing * velvetStrength * ao * 0.44;
+        float grazing = pow(max(1.0 - max(dot(N, V), 0.0), 0.0), 2.7);
+        vec3 silverFuzz = vec3(0.76, 0.82, 0.70);
+        vec3 fuzzCol = isGround ? vec3(0.18, 0.28, 0.10) :
+                       (isUpperTrichome ? silverFuzz :
+                       ((s.mat == 2) ? vec3(0.56, 0.38, 0.22) : vec3(0.58, 0.70, 0.48)));
+        Lo += fuzzCol * grazing * velvetStrength * ao * 0.48;
     }
 
     if (isGround) {

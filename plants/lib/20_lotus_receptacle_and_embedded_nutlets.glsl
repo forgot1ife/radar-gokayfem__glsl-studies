@@ -168,14 +168,14 @@ vec2 peduncleCenterXZ(float y, float phase) {
 }
 
 // Transform world point p into receptacle local coordinates q (y=0 base, y=H_REC top)
-// Tilted ~21 deg toward +Z so both the fluted inverted bell-cone AND 19-socket top face read clearly
+// Tilted ~24 deg toward +Z so cratered top plane, rim & fluted cone all read prominently
 vec3 toReceptacleLocal(vec3 p, float phase) {
     vec2 baseXZ = peduncleCenterXZ(0.62, phase);
     vec3 pivot = vec3(baseXZ.x, 0.62, baseXZ.y);
     vec3 q = p - pivot;
     float swayTilt = 0.028 * sin(TAU * phase);
     q.xy = rot2(0.07 + 0.018 * cos(TAU * phase)) * q.xy;
-    q.zy = rot2(-(0.36 + swayTilt)) * q.zy;
+    q.zy = rot2(-(0.42 + swayTilt)) * q.zy;
     return q;
 }
 
@@ -199,40 +199,50 @@ vec2 getPitCenter(int idx) {
 }
 
 float getPitRadius(int idx) {
-    if (idx == 0) return 0.095;
+    if (idx == 0) return 0.098;
     float k = float(idx);
-    return 0.091 + 0.004 * sin(k * 2.13 + 0.4);
+    return 0.094 + 0.004 * sin(k * 2.13 + 0.4);
 }
 
 float recTopHeight(float r2d) {
     float rn = min(r2d / R_REC_TOP, 1.25);
-    return H_REC + 0.042 * (1.0 - rn * rn);
+    float dome = 0.038 * (1.0 - rn * rn);
+    // Subtle raised perimeter torus lip framing the cratered top plate
+    float rimDr = r2d - 0.835;
+    float rimRidge = 0.022 * exp(-(rimDr * rimDr) * 240.0);
+    return H_REC + dome + rimRidge;
 }
 
-// Classic Nelumbo inverted bell-cone profile radius R(y)
+// Classic Nelumbo inverted bell-cone profile with distinct 12-scalloped outer rim lip & undercut crease
 float recProfileRadius(float y, float ang, out float ribCrest) {
     float t = sat(y / H_REC);
     // Graceful conical taper with subtle concave lower neck & convex upper shoulder
     float bell = 0.36 * t + 0.64 * smoothstep(0.0, 1.0, t);
-    float rBase = 0.112 + 0.748 * bell;
+    float rBase = 0.112 + 0.728 * bell;
 
-    // Subtle 12-lobe organic bulge around outer ring of sockets
-    float outerLobe = 0.016 * smoothstep(0.45, 0.94, t) * cos(12.0 * ang + 0.12 * sin(t * 4.0));
+    // Subtle undercut shadow crease below the outer rim lip
+    float dtCrease = t - 0.845;
+    float underCrease = -0.024 * exp(-(dtCrease * dtCrease) * 185.0);
 
-    // 20 pronounced longitudinal fibrous vascular ribs from stem junction to top rim
+    // Thickened, gently 12-scalloped outer perimeter torus collar
+    float dtLip = (t - 0.948) / 0.052;
+    float rimLip = 0.056 * exp(-(dtLip * dtLip) * 1.80);
+    float outerLobe = (0.018 + 0.018 * smoothstep(0.84, 0.98, t)) * smoothstep(0.42, 0.94, t) * cos(12.0 * ang + 0.12 * sin(t * 4.0));
+
+    // 20 pronounced longitudinal fibrous vascular ribs from stem junction to undercut crease
     float ribPhase = 20.0 * ang + 0.26 * sin(ang * 3.0 + t * 2.2);
     float ribWave = 0.5 + 0.5 * cos(ribPhase);
     float ribSharp = pow(max(ribWave, 1e-6), 1.65);
-    float ribEnv = smoothstep(0.03, 0.32, t) * (1.0 - smoothstep(0.92, 1.0, t));
+    float ribEnv = smoothstep(0.03, 0.32, t) * (1.0 - smoothstep(0.84, 0.95, t));
     ribCrest = ribSharp * ribEnv;
 
-    return rBase + outerLobe + 0.025 * ribCrest;
+    return rBase + underCrease + rimLip + outerLobe + 0.028 * ribCrest;
 }
 
 // Single nutlet SDF (ovoid body + pointed apical stylar beak)
 float sdNutlet(vec3 nq, float scale) {
-    float rx = 0.068 * scale;
-    float ry = 0.105 * scale;
+    float rx = 0.072 * scale;
+    float ry = 0.112 * scale;
     float u = clamp(nq.y / ry, -1.0, 1.0);
     float taper = 1.0 - 0.10 * u;
     vec3 eRad = vec3(rx * taper, ry, rx * taper);
@@ -240,9 +250,9 @@ float sdNutlet(vec3 nq, float scale) {
 
     // Pointed apical stylar beak (mucro)
     float bStart = ry * 0.82;
-    float bEnd = ry + 0.036 * scale;
+    float bEnd = ry + 0.038 * scale;
     float bh = clamp((nq.y - bStart) / max(bEnd - bStart, 1e-4), 0.0, 1.0);
-    float bRad = mix(0.018 * scale, 0.0020, bh);
+    float bRad = mix(0.019 * scale, 0.0020, bh);
     vec3 bClosest = vec3(0.0, clamp(nq.y, bStart, bEnd), 0.0);
     float dBeak = (length(nq - bClosest) - bRad) * 0.72;
 
@@ -286,14 +296,10 @@ float peduncleSDF(vec3 p, float phase, float zCut, float openAmt) {
     }
 
     float dRadial = (r - (rStalk + tubercle)) * 0.76;
-    float dCaps = max(-p.y, p.y - 0.68);
+    float dCaps = max(-p.y, p.y - 0.70);
     float dStalk = smax(dRadial, dCaps, 0.018);
 
-    if (openAmt > 0.001 && p.y > 0.24) {
-        vec3 q = toReceptacleLocal(p, phase);
-        float cutBlend = smoothstep(0.24, 0.42, p.y);
-        dStalk = mix(dStalk, smax(dStalk, q.z - zCut, 0.008), cutBlend);
-    }
+    // Keep supporting stalk intact below the receptacle cutaway base so the halved torus stays anchored
     return dStalk;
 }
 
@@ -336,7 +342,7 @@ SDFEval specimenSDF(vec3 p, float openAmt, float phase) {
     float collarLift = 0.0;
     vec3 nearNutLocal = vec3(0.0);
 
-    bool inSocketZone = (q.y > 0.50 && q.y < 1.38 && r2d < 0.86);
+    bool inSocketZone = (q.y > 0.50 && q.y < 1.38 && r2d < 0.88);
     if (inSocketZone) {
         for (int i = 0; i < 19; i++) {
             vec2 c = getPitCenter(i);
@@ -351,7 +357,7 @@ SDFEval specimenSDF(vec3 p, float openAmt, float phase) {
                 collarLift += 0.024 * exp(-(ringD * ringD) * 1450.0);
 
                 // Radiating pit axis converging inward toward stem base
-                float pitDepth = 0.40;
+                float pitDepth = 0.41;
                 float yBot = ySurf - pitDepth;
                 float s = sat((q.y - yBot) / pitDepth);
                 vec2 cShifted = c * mix(0.80, 1.0, s);
@@ -373,9 +379,9 @@ SDFEval specimenSDF(vec3 p, float openAmt, float phase) {
                     float scale = 0.95 + 0.07 * sin(fi * 1.73 + 0.5);
                     float rattle = 0.5 + 0.5 * sin(TAU * phase * 2.0 + fi * 1.37);
                     float lift = 0.016 * rattle;
-                    float ry = 0.105 * scale;
-                    // Domed crown sits cleanly inside collar rim with beak reaching rim crest
-                    float yNutCenter = ySurf - 0.006 - ry + lift;
+                    float ry = 0.112 * scale;
+                    // Upper ~35-40% of domed nutlet crown & pointed beak clearly visible inside crisp dark annular gap
+                    float yNutCenter = ySurf + 0.018 - ry + lift;
                     vec2 cNut = c * mix(0.80, 1.0, sat((yNutCenter - yBot) / pitDepth));
                     vec3 nq = q - vec3(cNut.x, yNutCenter, cNut.y);
 
@@ -406,7 +412,7 @@ SDFEval specimenSDF(vec3 p, float openAmt, float phase) {
     float dTop = q.y - yTopCollar;
     float dBot = -0.025 - q.y;
 
-    float dRec = smax(dSide, dTop, 0.048);
+    float dRec = smax(dSide, dTop, 0.034);
     dRec = smax(dRec, dBot, 0.030);
 
     // Subtract 19 teardrop alveolar cavities smoothly to form spongy socket lips
@@ -486,7 +492,7 @@ HitInfo marchScene(vec3 ro, vec3 rd, float openAmt, float phase) {
             const float hitEps = 0.00075;
             const float minStep = 0.00032; // < 0.5 * hitThreshold
 
-            for (int i = 0; i < 128; i++) {
+            for (int i = 0; i < 200; i++) {
                 vec3 p = ro + rd * t;
                 float d = mapSDF(p, openAmt, phase);
 
@@ -511,7 +517,7 @@ HitInfo marchScene(vec3 ro, vec3 rd, float openAmt, float phase) {
                 }
 
                 tPrev = t;
-                float stepK = (d < 0.16) ? 0.44 : 0.65;
+                float stepK = (d < 0.08) ? 0.46 : 0.74;
                 t += max(d * stepK, minStep);
                 if (t > tFar) break;
             }
@@ -693,27 +699,27 @@ vec3 shadeScene(vec3 p, vec3 N, vec3 V, bool isBench, float openAmt, float phase
             float fineCoat = fbm3(nLocal * 30.0 + vec3(pitIdF * 3.1));
             float striation = 0.5 + 0.5 * cos(atan(nLocal.z, nLocal.x + 1e-6) * 28.0 + fineCoat * 2.2);
 
-            vec3 espressoOlive   = vec3(0.085, 0.062, 0.036);
-            vec3 roastedChestnut = vec3(0.215, 0.115, 0.048);
-            vec3 oliveMahogany   = vec3(0.145, 0.102, 0.046);
+            vec3 espressoOlive   = vec3(0.062, 0.044, 0.024);
+            vec3 roastedChestnut = vec3(0.185, 0.088, 0.032);
+            vec3 oliveMahogany   = vec3(0.125, 0.082, 0.034);
 
             albedo = mix(espressoOlive, roastedChestnut, smoothstep(0.20, 0.85, coatVar * 0.65 + fineCoat * 0.35));
             albedo = mix(albedo, oliveMahogany, 0.30 * (1.0 - smoothstep(-0.07, 0.06, nLocal.y)));
             albedo *= (0.88 + 0.10 * striation + 0.14 * fineCoat);
 
             // Subtle pale buff stylar collar near beak base & dark burnished mucro tip
-            float beakZone = smoothstep(0.078, 0.100, nLocal.y) * (1.0 - smoothstep(0.105, 0.124, nLocal.y));
-            albedo = mix(albedo, vec3(0.40, 0.32, 0.19), beakZone * 0.32);
-            float beakTip = smoothstep(0.112, 0.136, nLocal.y);
-            albedo = mix(albedo, vec3(0.065, 0.044, 0.028), beakTip * 0.72);
+            float beakZone = smoothstep(0.082, 0.104, nLocal.y) * (1.0 - smoothstep(0.110, 0.130, nLocal.y));
+            albedo = mix(albedo, vec3(0.36, 0.27, 0.15), beakZone * 0.34);
+            float beakTip = smoothstep(0.118, 0.142, nLocal.y);
+            albedo = mix(albedo, vec3(0.055, 0.036, 0.022), beakTip * 0.75);
 
             // Micro-normal polish striation
             vec3 upRef = (abs(N.y) < 0.9) ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
             vec3 tDir = normalize(cross(N, upRef));
             N = normalize(N + tDir * (striation - 0.5) * 0.042);
 
-            rough = mix(0.20, 0.30, fineCoat);
-            f0 = 0.056;
+            rough = mix(0.18, 0.27, fineCoat);
+            f0 = 0.060;
             sssStrength = 0.03;
         } else {
             // --- Spongy Nelumbo Receptacle & Tubercle-Studded Peduncle ---
@@ -735,46 +741,56 @@ vec3 shadeScene(vec3 p, vec3 N, vec3 V, bool isBench, float openAmt, float phase
             // 3D spongy micro-pores inside pit walls (zero vertical stretching)
             float pitWallPore = smoothstep(0.28, 0.74, fbm3(q * 54.0));
 
-            // Clean anatomical zone masks (topMask strictly on upper rim & top septa)
-            float topZone = smoothstep(H_REC - 0.085, H_REC - 0.015, q.y) * smoothstep(-0.04, 0.02, N.y * 0.6 + 0.4 * (q.y - H_REC + 0.08));
+            // Clean anatomical zone masks (topMask strictly inside cratered top disk & rim ridge)
+            float topZone = smoothstep(H_REC - 0.055, H_REC - 0.005, q.y) * smoothstep(-0.02, 0.12, N.y * 0.72 + 0.28 * (q.y - H_REC + 0.05));
             float topMask = topZone * (1.0 - ev.stalkMask);
             float pitMask = (1.0 - smoothstep(0.0, 0.030, ev.dPit)) * (1.0 - ev.stalkMask);
             float cutMask = (openAmt > 0.001) ? (1.0 - smoothstep(0.0, 0.014, abs(ev.dCut))) : 0.0;
             float stalkMask = ev.stalkMask;
+            // Distinct weathered dark-olive/russet perimeter rim-edge band & undercut shadow crease
+            float rimLipMask = smoothstep(0.83, 0.93, hRec) * smoothstep(0.68, 0.84, r2d) * (1.0 - topMask * 0.65);
+            float underCreaseMask = exp(-((hRec - 0.845) * (hRec - 0.845)) * 185.0) * (1.0 - topMask);
 
-            // 1. Fluted exterior conical wall: weathered sage-olive & warm ochre-tan
-            vec3 valleyUmber = vec3(0.145, 0.148, 0.085);
-            vec3 sageOlive   = vec3(0.305, 0.335, 0.175);
-            vec3 ochreTan    = vec3(0.515, 0.425, 0.245);
-            vec3 extCol = mix(valleyUmber, sageOlive, smoothstep(0.10, 0.85, ev.ribMask * 0.65 + weather * 0.35));
-            extCol = mix(extCol, ochreTan, smoothstep(0.38, 0.94, hRec * 0.58 + ev.ribMask * 0.32 + fibers * 0.22));
-            extCol *= (0.78 + 0.24 * fibers + 0.16 * fineFibers + 0.08 * fineTex);
+            // 1. Fluted exterior conical wall: rich olive-green / sage-umber with deep valley contrast
+            vec3 valleyUmber = vec3(0.085, 0.095, 0.048);
+            vec3 sageOlive   = vec3(0.220, 0.258, 0.118);
+            vec3 ochreTan    = vec3(0.395, 0.312, 0.155);
+            vec3 extCol = mix(valleyUmber, sageOlive, smoothstep(0.10, 0.85, ev.ribMask * 0.68 + weather * 0.32));
+            extCol = mix(extCol, ochreTan, smoothstep(0.42, 0.94, hRec * 0.56 + ev.ribMask * 0.34 + fibers * 0.20));
+            extCol *= (0.72 + 0.26 * ev.ribMask + 0.18 * fibers + 0.14 * fineFibers + 0.06 * fineTex);
+            // Weathered dark-olive / russet rim-edge band and undercut shadow crease
+            vec3 rimPatina = mix(vec3(0.24, 0.19, 0.095), vec3(0.36, 0.25, 0.12), weather);
+            extCol = mix(extCol, rimPatina, rimLipMask * 0.72);
+            extCol *= (1.0 - 0.34 * underCreaseMask);
 
-            // 2. Peduncle: olive-sage stalk with darker dry prickly tubercles
-            vec3 stalkCol = mix(vec3(0.18, 0.21, 0.115), vec3(0.34, 0.33, 0.18), smoothstep(0.2, 0.8, weather * 0.5 + fibers * 0.5));
+            // 2. Peduncle: deeper aquatic olive-sage stalk with dark umber tubercles
+            vec3 stalkCol = mix(vec3(0.12, 0.155, 0.072), vec3(0.26, 0.265, 0.125), smoothstep(0.2, 0.8, weather * 0.5 + fibers * 0.5));
             float tubSpot = smoothstep(0.68, 0.88, noise3D(p * 26.0));
-            stalkCol = mix(stalkCol, vec3(0.13, 0.105, 0.065), tubSpot * 0.42);
+            stalkCol = mix(stalkCol, vec3(0.085, 0.068, 0.038), tubSpot * 0.48);
 
-            // 3. Gently domed spongy top septa & raised collars: dusty parchment-ochre
-            vec3 septaDark  = vec3(0.39, 0.31, 0.17);
-            vec3 septaLight = vec3(0.58, 0.48, 0.29);
-            vec3 topCol = mix(septaDark, septaLight, smoothstep(0.20, 0.82, topPore * 0.42 + weather * 0.58));
+            // 3. Gently domed spongy top septa & raised collars: warm toasted cork-tan / ochre-brown
+            vec3 septaDark  = vec3(0.245, 0.185, 0.092);
+            vec3 septaLight = vec3(0.445, 0.345, 0.185);
+            vec3 topCol = mix(septaDark, septaLight, smoothstep(0.18, 0.84, topPore * 0.45 + weather * 0.55));
             float collarRing = smoothstep(0.044, 0.010, abs(ev.dPit - 0.016));
-            topCol = mix(topCol, vec3(0.67, 0.57, 0.37), collarRing * 0.45);
-            topCol *= (0.86 + 0.16 * topPore);
+            topCol = mix(topCol, vec3(0.54, 0.42, 0.23), collarRing * 0.48);
+            // Distinct darker russet-cork outer perimeter rim ridge framing the top disk
+            float rimTopEdge = smoothstep(0.74, 0.88, r2d);
+            topCol = mix(topCol, vec3(0.34, 0.24, 0.125), rimTopEdge * 0.55);
+            topCol *= (0.76 + 0.28 * topPore);
 
-            // 4. Deep umber alveolar pit throats with fine 3D porous lining
-            vec3 throatDeep = vec3(0.11, 0.075, 0.048);
-            vec3 throatWall = vec3(0.26, 0.190, 0.115);
-            vec3 pitCol = mix(throatDeep, throatWall, smoothstep(0.0, 0.72, pitWallPore * 0.55 + sat((q.y - 0.72) * 2.5) * 0.45));
-            pitCol *= (0.82 + 0.24 * pitWallPore);
+            // 4. Deep dark espresso-umber alveolar pit throats with fine 3D porous lining
+            vec3 throatDeep = vec3(0.055, 0.036, 0.022);
+            vec3 throatWall = vec3(0.165, 0.115, 0.062);
+            vec3 pitCol = mix(throatDeep, throatWall, smoothstep(0.0, 0.72, pitWallPore * 0.55 + sat((q.y - 0.74) * 2.5) * 0.45));
+            pitCol *= (0.78 + 0.28 * pitWallPore);
 
-            // 5. Cutaway cross-section face: spongy cellular aerenchyma honeycomb + vertical air canals
+            // 5. Cutaway cross-section face: warm toasted cork aerenchyma honeycomb + vertical air canals
             float canalWave = 0.5 + 0.5 * sin(q.x * 46.0 + fibers * 4.5);
             float dummyRib;
             float rindMask = smoothstep(-0.025, 0.010, abs(ev.dPit) - 0.014) * (1.0 - smoothstep(0.82, 0.91, r2d / max(recProfileRadius(q.y, ang, dummyRib), 0.1)));
-            vec3 aerenCream = vec3(0.62, 0.52, 0.33);
-            vec3 aerenPore  = vec3(0.29, 0.21, 0.12);
+            vec3 aerenCream = vec3(0.50, 0.39, 0.21);
+            vec3 aerenPore  = vec3(0.20, 0.14, 0.075);
             vec3 cutCol = mix(aerenPore, aerenCream, smoothstep(0.18, 0.72, cutPore * 0.68 + canalWave * 0.32));
             cutCol = mix(extCol * 0.85, cutCol, rindMask);
 
@@ -918,17 +934,17 @@ void main() {
     // Seamless 6.0s sculptural inspection rotation (t=1.2 lands at exact hero azimuth)
     float sway = sin(TAU * (phase - 0.2)) * 0.22;
 
-    vec3 target = vec3(0.0, 1.02, 0.12);
-    float camDist = 4.60;
-    float camElev = 1.90;
-    float focal   = 2.05;
+    vec3 target = vec3(0.0, 1.05, 0.14);
+    float camDist = 4.45;
+    float camElev = 2.66;
+    float focal   = 2.10;
     float baseAz  = 0.32 + sway;
 
     if (uCamMode == 1) {
         // ~2.5x Macro oblique close-up across 4-6 neighboring sockets & empty cavity throat
-        target  = vec3(0.22, 1.56, 0.30);
-        camDist = 1.50;
-        camElev = 2.28;
+        target  = vec3(0.20, 1.54, 0.42);
+        camDist = 1.48;
+        camElev = 2.42;
         focal   = 2.25;
         baseAz  = 0.36 + sway * 0.30;
     }

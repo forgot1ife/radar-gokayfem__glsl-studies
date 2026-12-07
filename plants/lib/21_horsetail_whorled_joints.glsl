@@ -46,11 +46,27 @@ const float PI  = 3.14159265359;
 const float TAU = 6.28318530718;
 
 const float LOOP_PERIOD  = 6.0;
-const float NODE_BASE_Y  = 0.24;
-const float NODE_SPACING = 0.28;
 const float N_RIBS       = 14.0;
-const float SPLIT_Y      = 0.82;
+const float SPLIT_Y      = 0.79;
 const float OPEN_LIFT    = 0.115;
+
+// Non-uniform acropetal node heights: short basal internode, longest mid-culm
+// internode, progressively compressed upper nodes toward the apex bud.
+float getNodeY(int idx, bool isPrimary) {
+    if (isPrimary) {
+        if (idx == 0) return 0.15;
+        if (idx == 1) return 0.42;
+        if (idx == 2) return 0.76;
+        if (idx == 3) return 1.07;
+        if (idx == 4) return 1.31;
+        return 1.47;
+    } else {
+        if (idx == 0) return 0.13;
+        if (idx == 1) return 0.36;
+        if (idx == 2) return 0.64;
+        return 0.85;
+    }
+}
 
 // Material IDs
 const float MAT_GROUND    = 0.0;
@@ -190,46 +206,64 @@ vec2 compSpineXZ(float y, float windAng) {
 }
 
 // -----------------------------------------------------------------------------
-// Ground: Damp Streamside Silt & Smooth River Pebbles
+// Ground: Mossy Streamside Mud Hummock & Partially-Buried River Stones
 // -----------------------------------------------------------------------------
 float groundHeight(vec2 xz) {
-    float bank = 0.028 * sin(xz.x * 0.85 + 0.3) * cos(xz.y * 0.72 - 0.2)
-               - 0.018 * smoothstep(0.35, 2.2, length(xz));
-    float ripple = 0.008 * (fbm2(xz * 2.8) - 0.5);
-    float grain  = 0.0028 * (noise2(xz * 26.0) - 0.5);
-    // Subtle collar mound right around primary and companion shoots
-    float m1 = 0.014 * exp(-dot(xz, xz) * 18.0);
-    float m2 = 0.010 * exp(-dot(xz - vec2(-0.33, -0.20), xz - vec2(-0.33, -0.20)) * 22.0);
-    return bank + ripple + grain + m1 + m2;
+    vec2 cMain = vec2(0.0, 0.0);
+    vec2 cComp = vec2(-0.33, -0.20);
+    float d2Main = dot(xz - cMain, xz - cMain);
+    float d2Comp = dot(xz - cComp, xz - cComp);
+
+    // Uneven mossy mud/silt hummock rising around the clump + gentle bank slope
+    float bank = 0.032 * sin(xz.x * 0.90 + 0.25) * cos(xz.y * 0.75 - 0.15)
+               - 0.022 * smoothstep(0.40, 2.3, length(xz));
+    float hummock = 0.044 * exp(-dot(xz - vec2(-0.12, -0.07), xz - vec2(-0.12, -0.07)) * 3.8);
+    // Localized root-crown mud mounds around each culm emergence
+    float collar1 = 0.024 * exp(-d2Main * 34.0);
+    float collar2 = 0.018 * exp(-d2Comp * 40.0);
+
+    float ripple = 0.012 * (fbm2(xz * 2.6 + vec2(1.4, -0.8)) - 0.5);
+    float clods  = 0.0045 * (noise2(xz * 18.0) - 0.5);
+    float grit   = 0.0022 * (noise2(xz * 52.0) - 0.5);
+    return bank + hummock + collar1 + collar2 + ripple + clods + grit;
 }
 
-float evalPebbles(vec3 p, out vec3 pebbleSeed) {
+float evalPebbles(vec3 p, out vec3 pebbleSeed, out float stoneProx) {
     float dMin = 1e5;
     pebbleSeed = vec3(0.0);
+    stoneProx = 1e5;
 
-    // 7 smooth river pebbles nestled around the culm bases
-    const int NUM_PEB = 7;
-    vec4 pebs[7];
-    pebs[0] = vec4( 0.16,  0.09, 0.058, 0.45);
-    pebs[1] = vec4(-0.15,  0.14, 0.046, 1.25);
-    pebs[2] = vec4( 0.24, -0.13, 0.068, 2.10);
-    pebs[3] = vec4(-0.22, -0.04, 0.042, 0.85);
-    pebs[4] = vec4( 0.04,  0.22, 0.039, 2.75);
-    pebs[5] = vec4(-0.43,  0.03, 0.052, 1.70);
-    pebs[6] = vec4(-0.14, -0.32, 0.049, 2.40);
+    // 8 partially-buried angular/water-worn dark river cobbles & pebbles
+    const int NUM_PEB = 8;
+    vec4 pebs[8];
+    pebs[0] = vec4( 0.15,  0.08, 0.064, 0.45);
+    pebs[1] = vec4(-0.14,  0.13, 0.050, 1.25);
+    pebs[2] = vec4( 0.25, -0.14, 0.074, 2.10);
+    pebs[3] = vec4(-0.21, -0.03, 0.046, 0.85);
+    pebs[4] = vec4( 0.04,  0.21, 0.042, 2.75);
+    pebs[5] = vec4(-0.44,  0.02, 0.058, 1.70);
+    pebs[6] = vec4(-0.13, -0.31, 0.054, 2.40);
+    pebs[7] = vec4(-0.37, -0.34, 0.045, 0.95);
 
     for (int i = 0; i < NUM_PEB; i++) {
         vec4 pb = pebs[i];
         float gy = groundHeight(pb.xy);
-        vec3 c = vec3(pb.x, gy + pb.z * 0.26, pb.y);
+        // Sunk noticeably into the wet mud bank (not sitting on top)
+        float sink = (mod(float(i), 2.0) < 0.5) ? 0.06 : -0.04;
+        vec3 c = vec3(pb.x, gy + pb.z * sink, pb.y);
         vec3 q = p - c;
         float ca = cos(pb.w), sa = sin(pb.w);
         q.xz = mat2(ca, -sa, sa, ca) * q.xz;
-        // Slightly oblate smooth river stone
-        vec3 sc = vec3(1.18, 0.54, 0.92);
+
+        // Asymmetric water-worn slate/basalt cobble shape
+        float asym = 1.0 + 0.14 * sin(q.x * 26.0 + float(i) * 2.1) * cos(q.z * 22.0);
+        vec3 sc = vec3(1.24 * asym, 0.48, 0.88);
         vec3 qs = q / sc;
-        float bump = 0.0022 * (noise3(q * 36.0 + float(i) * 3.1) - 0.5);
-        float d = (length(qs) - pb.z) * 0.54 + bump;
+        // Subtle bevelled cleavage facets + river wear
+        float facet = 0.0038 * (noise3(q * 24.0 + float(i) * 5.7) - 0.5)
+                    + 0.0018 * abs(q.x - q.z * 0.6);
+        float d = (length(qs) - pb.z) * 0.48 + facet;
+        stoneProx = min(stoneProx, max(length(p.xz - pb.xy) - pb.z * 1.15, 0.0));
         if (d < dMin) {
             dMin = d;
             pebbleSeed = vec3(float(i), pb.z, length(q));
@@ -239,18 +273,21 @@ float evalPebbles(vec3 p, out vec3 pebbleSeed) {
 }
 
 float sdGroundAndPebbles(vec3 p, out float matId, out vec3 pebbleInfo) {
-    float dG = (p.y - groundHeight(p.xz)) * 0.90;
+    float dG = (p.y - groundHeight(p.xz)) * 0.86;
     matId = MAT_GROUND;
     pebbleInfo = vec3(0.0);
 
-    // Bounding check for pebble cluster
-    if (length(p.xz + vec2(0.06, 0.02)) < 0.72 && p.y < 0.16 && p.y > -0.10) {
-        float dP = evalPebbles(p, pebbleInfo);
-        if (dP < dG) {
+    // Bounding check for river-stone cluster
+    if (length(p.xz + vec2(0.08, 0.05)) < 0.78 && p.y < 0.18 && p.y > -0.10) {
+        float stoneProx;
+        float dP = evalPebbles(p, pebbleInfo, stoneProx);
+        // Subtle wet mud meniscus fillet where stones sink into silt
+        float dBlend = smin(dG, dP, 0.0065);
+        if (dP < dG + 0.001) {
             matId = MAT_PEBBLE;
-            return dP;
+            return dBlend;
         }
-        return dG;
+        return dBlend;
     }
     return dG;
 }
@@ -333,11 +370,13 @@ struct PlantInfo {
     float d;
     float matId;
     float ribVal;
-    float toothEdge;   // 1.0 on papery ivory tooth margin
+    float toothEdge;   // 1.0 on delicate papery buff tooth margin
     float silicaBand;  // transverse silica micro-tubercle relief
     float sNode;       // normalized internode coordinate
+    float nodeIdx;     // nearest node index for per-tier shading
     float branchS;     // normalized branchlet coordinate
     float cutWallMask; // cutaway cross-section mask
+    float basalMud;    // wet mud / withered basal scale blend near soil exit
 };
 
 PlantInfo evalCulm(vec3 p, vec2 spineXZ, float windAng, float baseR, float topR,
@@ -350,18 +389,21 @@ PlantInfo evalCulm(vec3 p, vec2 spineXZ, float windAng, float baseR, float topR,
     info.toothEdge = 0.0;
     info.silicaBand = 0.0;
     info.sNode = 0.0;
+    info.nodeIdx = 0.0;
     info.branchS = 0.0;
     info.cutWallMask = 0.0;
+    info.basalMud = 0.0;
 
     // Local bent coordinate relative to spine
     vec3 q = vec3(p.x - spineXZ.x, p.y, p.z - spineXZ.y);
     float rXZ = length(q.xz);
 
     // Continuous conservative bounding volume skip for this shoot (zero AO discontinuity)
-    float maxBranchReach = 0.50 * brScale + 0.02;
+    float maxBranchReach = 0.52 * brScale + 0.02;
     float yTopBound = maxH + OPEN_LIFT * uOpen + 0.02;
-    float dStemHull = max(rXZ - (baseR + 0.006), max(-0.04 - q.y, q.y - yTopBound));
-    float dWhorlHull = max(rXZ - maxBranchReach, max((NODE_BASE_Y + 0.12) - q.y, q.y - (yTopBound - 0.03)));
+    float firstWhorlY = getNodeY(1, isPrimary) - 0.10;
+    float dStemHull = max(rXZ - (baseR + 0.018), max(-0.04 - q.y, q.y - yTopBound));
+    float dWhorlHull = max(rXZ - maxBranchReach, max(firstWhorlY - q.y, q.y - (yTopBound - 0.02)));
     float dBound = min(dStemHull, dWhorlHull);
     if (dBound > 0.06) {
         info.d = dBound;
@@ -370,38 +412,51 @@ PlantInfo evalCulm(vec3 p, vec2 spineXZ, float windAng, float baseR, float topR,
 
     // Telescoping joint offset at SPLIT_Y for primary shoot when uOpen > 0
     float lift = (allowCutaway) ? (OPEN_LIFT * uOpen) : 0.0;
-    float yCulm = q.y;
-    if (allowCutaway && uOpen > 0.005) {
-        if (q.y > SPLIT_Y + lift) {
-            yCulm = q.y - lift;
-        } else if (q.y > SPLIT_Y) {
-            // Expose smooth pale intercalary meristem tube inside the pulled joint
-            yCulm = SPLIT_Y;
-        }
-    }
+    bool inOpenGap = allowCutaway && (uOpen > 0.005) && (q.y > SPLIT_Y) && (q.y <= SPLIT_Y + lift);
+    float yCulm = (allowCutaway && uOpen > 0.005 && q.y > SPLIT_Y + lift) ? (q.y - lift) : q.y;
 
-    // Tapered culm outer radius & pointed bud tip
+    // Tapered culm outer radius, subtle basal root-crown flare & pointed bud tip
     float hNorm = clamp(yCulm / maxH, 0.0, 1.0);
     float rCulm = mix(baseR, topR, pow(max(hNorm, 1e-6), 0.88));
     float tipFade = smoothstep(maxH - 0.14, maxH, yCulm);
     rCulm *= (1.0 - 0.88 * tipFade * tipFade);
 
+    float gyBase = groundHeight(spineXZ);
+    float yAboveSoil = q.y - gyBase;
+    float basalFlare = 0.014 * exp(-max(yAboveSoil, 0.0) * 34.0);
+    rCulm += basalFlare;
+
     float theta = atan(q.z, q.x);
     float sector = TAU / N_RIBS;
 
-    // Find nearest node index & signed distance dy to that node
-    float fNode = (yCulm - NODE_BASE_Y) / NODE_SPACING;
-    float idxN  = clamp(floor(fNode + 0.5), 0.0, float(numNodes - 1));
-    float yNode = NODE_BASE_Y + idxN * NODE_SPACING;
-    float dy    = yCulm - yNode;
+    // Find nearest non-uniform acropetal node index & signed distance dy
+    int nearestIdx = 0;
+    float bestAbsDy = 1e5;
+    float yNode = getNodeY(0, isPrimary);
+    for (int ni = 0; ni < 6; ni++) {
+        if (ni >= numNodes) break;
+        float yn = getNodeY(ni, isPrimary);
+        float ad = abs(yCulm - yn);
+        if (ad < bestAbsDy) {
+            bestAbsDy = ad;
+            nearestIdx = ni;
+            yNode = yn;
+        }
+    }
+    float dy = yCulm - yNode;
 
-    // Subtle nodal constriction just below each sheath
-    float constrict = 0.0055 * exp(-pow((dy + 0.014) / 0.015, 2.0));
+    // Local internode normalized position for sheath gradient shading
+    float yPrev = (nearestIdx > 0) ? getNodeY(nearestIdx - 1, isPrimary) : 0.0;
+    float localSpan = max(yNode - yPrev, 0.10);
+    float sNodeLocal = clamp((yCulm - yPrev) / localSpan, 0.0, 1.0);
+
+    // Subtle nodal constriction just below each sheath (stronger on mid nodes)
+    float constrict = (0.0045 + 0.0018 * sin(float(nearestIdx) * 1.7))
+                    * exp(-pow((dy + 0.014) / 0.015, 2.0));
     rCulm -= constrict;
 
     // 14 longitudinal silica-beaded ridges (carinae) and U-shaped vallecular grooves
     float ribCos = cos(N_RIBS * theta);
-    // Sharper crests, wider U-grooves
     float ribShape = pow(0.5 + 0.5 * ribCos, 1.45) * 2.0 - 1.0;
     float transSilica = sin(yCulm * 280.0) * 0.5 + 0.5;
     float ribDepth = 0.0042 * (1.0 - 0.75 * tipFade);
@@ -409,47 +464,72 @@ PlantInfo evalCulm(vec3 p, vec2 spineXZ, float windAng, float baseR, float topR,
 
     float rOuter = rCulm + ribDepth * ribShape + microTubercle;
     float dStemBody = rXZ - rOuter;
+    if (inOpenGap) {
+        // Leave gap clear around the exposed pale meristem socket
+        dStemBody = max(dStemBody, min(q.y - SPLIT_Y, (SPLIT_Y + lift) - q.y) * 0.8 + 0.04);
+    }
     // Cap top and bottom cleanly
     dStemBody = smax(dStemBody, yCulm - maxH, 0.008);
-    dStemBody = smax(dStemBody, -0.04 - q.y, 0.01);
+    dStemBody = smax(dStemBody, -0.05 - q.y, 0.01);
 
-    // Meristem telescoping inner socket (narrower smooth pale cylinder spanning the gap)
+    // Meristem telescoping inner socket spanning the pulled joint
     float dMeristem = 1e5;
-    if (allowCutaway && uOpen > 0.005 && q.y > SPLIT_Y - 0.02 && q.y < SPLIT_Y + lift + 0.025) {
-        float rMer = (baseR * 0.72);
-        dMeristem = max(rXZ - rMer, max(SPLIT_Y - 0.015 - q.y, q.y - (SPLIT_Y + lift + 0.02)));
+    if (allowCutaway && uOpen > 0.005 && q.y > SPLIT_Y - 0.025 && q.y < SPLIT_Y + lift + 0.025) {
+        float rMer = baseR * 0.72;
+        dMeristem = max(rXZ - rMer, max(SPLIT_Y - 0.02 - q.y, q.y - (SPLIT_Y + lift + 0.02)));
     }
 
-    // Nodal Sheath (Ochrea) + 14 Pointed Black Triangular Teeth with Ivory Margins
+    // Differentiated Nodal Sheath (Ochrea) + 14 Teeth per Node & Tooth Seed
     float dSheath = 1e5;
     float sheathToothEdge = 0.0;
     float sheathMat = MAT_SHEATH;
-    if (yCulm > NODE_BASE_Y - 0.03 && yCulm < maxH - 0.03) {
-        // Periodic angular coordinate within tooth sector [-0.5, 0.5]
+    float minNodeStart = getNodeY(0, isPrimary) - 0.04;
+    if (yCulm > minNodeStart && yCulm < maxH - 0.02) {
+        float toothIdx = mod(floor(theta / sector + 0.5) + N_RIBS * 2.0, N_RIBS);
+        float tSeed = toothIdx * 19.3 + float(nearestIdx) * 37.1 + (isPrimary ? 0.0 : 113.0);
+        float tVarLen = hash11(tSeed);
+        float tVarWear = hash11(tSeed + 7.9);
+
+        // Node-dependent sheath morphology:
+        // Basal (0): taller, weathered darker collar, blunted worn teeth
+        // Mid (1..2): crisp classic sheath with varied tooth heights
+        // Upper (3+): tighter, shorter, greener collar hugging the culm
+        float nodeTier = float(nearestIdx) / max(float(numNodes - 1), 1.0);
+        float sheathBot = (nearestIdx == 0) ? -0.018 : mix(-0.012, -0.008, nodeTier);
+        float collarTop = mix(0.046, 0.030, smoothstep(0.0, 0.85, nodeTier));
+        float toothH    = mix(0.026, 0.044, smoothstep(0.0, 0.35, nodeTier))
+                        * mix(1.0, 0.62, smoothstep(0.65, 1.0, nodeTier))
+                        * (0.82 + 0.34 * tVarLen);
+
         float sTooth = fract(theta / sector + 0.5) - 0.5;
         float aTooth = abs(sTooth); // 0 at tooth tip, 0.5 at notch
-        float toothProfile = pow(max(1.0 - 2.0 * aTooth, 0.0), 0.88);
-        float toothTop = 0.040 + 0.042 * toothProfile;
+        // Slightly weathered/blunted tip on basal & random older teeth
+        float tipBlunt = (nearestIdx == 0) ? 0.10 : (0.04 * tVarWear);
+        float toothProfile = pow(max(1.0 - 2.0 * aTooth, 0.0), 0.90);
+        toothProfile = min(toothProfile, 1.0 - tipBlunt);
+        float toothTop = collarTop + toothH * toothProfile;
 
-        // Sheath flares outward gently at collar, teeth hug slightly inward near tips
-        float sheathFlare = 0.0042 * smoothstep(-0.012, 0.038, dy)
-                          - 0.0038 * smoothstep(0.044, 0.082, dy);
-        float sheathRib = 0.0022 * ribCos * (1.0 - smoothstep(0.035, 0.068, dy));
-        float rSheathOut = rCulm + 0.0036 + sheathFlare + sheathRib;
+        // Sheath flare tapers progressively tighter toward upper nodes
+        float flareAmt = mix(0.0046, 0.0024, nodeTier);
+        float sheathFlare = flareAmt * smoothstep(sheathBot, collarTop, dy)
+                          - (flareAmt * 0.95) * smoothstep(collarTop + 0.004, collarTop + toothH, dy);
+        float sheathRib = 0.0020 * ribCos * (1.0 - smoothstep(collarTop - 0.004, collarTop + toothH * 0.7, dy));
+        float rSheathOut = rCulm + 0.0032 + sheathFlare + sheathRib;
         float rSheathIn  = rCulm - 0.0025;
 
         float dShRad = max(rXZ - rSheathOut, rSheathIn - rXZ);
-        float dShBot = (-0.012 - dy);
-        // Divide axial tooth bevel by ~3.5 to preserve Lipschitz-1 bound near sharp teeth
+        float dShBot = (sheathBot - dy);
         float dShTop = (dy - toothTop) / 3.5;
 
         dSheath = smax(dShRad, max(dShBot, dShTop), 0.0018);
 
-        if (dy > 0.035) {
+        if (dy > collarTop - 0.004) {
             sheathMat = MAT_TOOTH;
-            // Papery ivory scarious margin along the sloping sides of each tooth
-            sheathToothEdge = smoothstep(0.18, 0.34, aTooth) * (1.0 - smoothstep(0.45, 0.50, aTooth))
-                            * smoothstep(0.032, 0.046, dy);
+            // Thinner, more naturalistic papery buff margin (muted on worn basal node 0)
+            float edgeBand = smoothstep(0.27, 0.41, aTooth) * (1.0 - smoothstep(0.47, 0.50, aTooth))
+                           * smoothstep(collarTop - 0.006, collarTop + 0.008, dy);
+            float basalFade = (nearestIdx == 0) ? 0.28 : mix(0.95, 0.55, nodeTier);
+            sheathToothEdge = edgeBand * basalFade * (0.72 + 0.28 * tVarWear);
         }
     }
 
@@ -462,43 +542,41 @@ PlantInfo evalCulm(vec3 p, vec2 spineXZ, float windAng, float baseR, float topR,
     }
 
     // Longitudinal Anatomical Cutaway & Hollow Internal Anatomy (uOpen > 0.0)
-    // Distinguishes: green cortex cut face, dark hollow central pith cavity,
-    // pale ivory transverse nodal diaphragm septum, and 14 vallecular canals.
+    // Spans across Node 2 (y=0.76), telescoped meristem (0.79..0.905), and lifted Node 3 (1.185)
     float cutMask = 0.0;
-    if (allowCutaway && uOpen > 0.02 && q.y > 0.52 && q.y < 1.24) {
-        // 1. Hollow central pith cavity
+    if (allowCutaway && uOpen > 0.02 && q.y > 0.52 && q.y < 1.28) {
         float rPith = rCulm * 0.52;
         float dPithCav = rXZ - rPith;
 
-        // 2. Transverse nodal diaphragm septum at the node (y = yNode)
+        // Transverse nodal diaphragm septum at the node (y = yNode)
         float dSeptum = abs(dy) - (0.0065 + 0.0025 * smoothstep(0.0, rPith, rXZ));
         float dWithPith = smax(dCulm, -dPithCav, 0.0010);
         float dDiaphragm = max(rXZ - (rPith + 0.005), dSeptum);
+        // Disable diaphragm inside the open meristem gap itself
+        if (inOpenGap) dDiaphragm = 1e5;
         dCulm = min(dWithPith, dDiaphragm);
 
-        // 3. Ring of 14 peripheral vallecular air canals beneath the vallecular grooves
+        // Ring of 14 peripheral vallecular air canals beneath the vallecular grooves
         float vAngle = (floor((theta - 0.5 * sector) / sector + 0.5) + 0.5) * sector;
         vec2 vCenter = vec2(cos(vAngle), sin(vAngle)) * (rCulm * 0.75);
         float dCanal = length(q.xz - vCenter) - (rCulm * 0.122);
-        float canalActive = smoothstep(0.016, 0.040, abs(dy));
+        float canalActive = inOpenGap ? 0.0 : smoothstep(0.016, 0.040, abs(dy));
         dCanal = mix(1.0, dCanal, canalActive);
         dCulm = smax(dCulm, -dCanal, 0.0007);
 
-        // 4. Cutaway front wedge facing the camera (theta around 1.32 rad, half-width ~0.98 rad)
+        // Cutaway front wedge facing the camera
         float cutCenter = 1.32;
         float dAng = atan(sin(theta - cutCenter), cos(theta - cutCenter));
         float cutHalf = 0.98 * smoothstep(0.05, 0.85, uOpen);
         float dWedgeAng = (cutHalf - abs(dAng)) * max(rXZ, 0.016);
         float yCutTop = 1.12 + lift;
-        float yCutBot = 0.57;
+        float yCutBot = 0.56;
         float dCutBox = min(q.y - yCutBot, yCutTop - q.y);
         float dCut = min(dWedgeAng, dCutBox);
 
         float dBeforeCut = dCulm;
         dCulm = smax(dCulm, dCut, 0.0018);
 
-        // Classify internal anatomy zones cleanly via cutMask:
-        // cutMask = 1.0 -> pale cortex cut wall; 2.0 -> hollow pith lining; 3.0 -> nodal diaphragm
         bool inCutWindow = (dCutBox > -0.002);
         if (inCutWindow && dDiaphragm < 0.0045 && rXZ < rPith + 0.004) {
             culmMat = MAT_PITH;
@@ -512,54 +590,85 @@ PlantInfo evalCulm(vec3 p, vec2 spineXZ, float windAng, float baseR, float topR,
         }
     }
 
-    // Whorled Jointed Lateral Branchlets (evaluated across nearest 2 node levels
-    // and nearest 3 angular sectors so adjacent curved branches never clip!)
+    // Differentiated Tiered Whorls of Lateral Branchlets
+    // Node 0 (basal) is kept unbranched; Nodes 1..numNodes-1 progress from wide
+    // sweeping lower-mid whorls to steep, shorter ascending apical shoots.
     float dBranches = 1e5;
     float brS = 0.0;
     float brNode = 0.0;
     float brRib = 0.0;
 
-    if (q.y > NODE_BASE_Y + 0.14 && q.y < maxH - 0.05 && rXZ > baseR * 0.55) {
-        float brSector = TAU / nBranches;
-        // Evaluate nearest 2 whorl node levels (floor and floor+1)
-        float fW = (yCulm - NODE_BASE_Y) / NODE_SPACING;
-        int n0 = int(clamp(floor(fW), 1.0, float(numNodes - 1)));
+    if (q.y > firstWhorlY && q.y < maxH - 0.01 && rXZ > baseR * 0.55) {
+        // Find nearest 2 whorl node indices above Node 0
+        int n0 = 1;
+        for (int ni = 1; ni < 5; ni++) {
+            if (ni + 1 >= numNodes) break;
+            float midY = 0.5 * (getNodeY(ni, isPrimary) + getNodeY(ni + 1, isPrimary));
+            if (yCulm > midY) n0 = ni + 1;
+        }
+        int nStart = max(1, n0 - 1);
+        int nEnd   = min(numNodes - 1, n0 + 1);
 
-        for (int ni = 0; ni < 2; ni++) {
-            int nIdx = n0 + ni;
-            if (nIdx < 1 || nIdx >= numNodes) continue;
-            // Companion shoot only whorls up to numNodes-1
-            float yN = NODE_BASE_Y + float(nIdx) * NODE_SPACING;
-            // Account for telescoping lift if this node is above the split
+        for (int nIdx = 1; nIdx < 6; nIdx++) {
+            if (nIdx < nStart || nIdx > nEnd) continue;
+            float yN = getNodeY(nIdx, isPrimary);
             float yWorldNode = yN + ((allowCutaway && yN > SPLIT_Y) ? lift : 0.0);
-            if (abs(q.y - yWorldNode) > 0.38 * brScale + 0.06) continue;
+            if (abs(q.y - yWorldNode) > 0.44 * brScale + 0.06) continue;
 
-            // Tiered pagoda profile: longest on lower-mid nodes, shorter toward apex
+            // Tier-specific branchlet count, reach, & launch angle
             float tierFrac = float(nIdx - 1) / max(float(numNodes - 2), 1.0);
-            float tierLen = mix(0.45, 0.23, tierFrac) * brScale;
-            float tierLift = mix(0.24, 0.18, tierFrac) * brScale;
+            float nTierBr = nBranches;
+            float tierLen = 0.42 * brScale;
+            float tierDroop = -0.04;
+            float tierLift  = 0.24 * brScale;
+            float tierRad   = 0.0080;
 
-            // Alternating whorl rotation per node
-            float whorlOff = float(nIdx) * 0.5 * brSector + (isPrimary ? 0.15 : 0.65);
+            if (isPrimary) {
+                if (nIdx == 1) {
+                    nTierBr = 10.0; tierLen = 0.46; tierDroop = -0.09; tierLift = 0.22; tierRad = 0.0086;
+                } else if (nIdx == 2) {
+                    nTierBr = 11.0; tierLen = 0.43; tierDroop = -0.02; tierLift = 0.24; tierRad = 0.0082;
+                } else if (nIdx == 3) {
+                    nTierBr = 10.0; tierLen = 0.33; tierDroop =  0.12; tierLift = 0.25; tierRad = 0.0074;
+                } else if (nIdx == 4) {
+                    nTierBr = 9.0;  tierLen = 0.21; tierDroop =  0.28; tierLift = 0.23; tierRad = 0.0066;
+                } else {
+                    nTierBr = 7.0;  tierLen = 0.105; tierDroop = 0.52; tierLift = 0.16; tierRad = 0.0056;
+                }
+            } else {
+                // Companion shoot tiers
+                if (nIdx == 1) {
+                    nTierBr = 9.0; tierLen = 0.31; tierDroop = -0.03; tierLift = 0.18; tierRad = 0.0066;
+                } else if (nIdx == 2) {
+                    nTierBr = 9.0; tierLen = 0.25; tierDroop =  0.12; tierLift = 0.19; tierRad = 0.0060;
+                } else {
+                    nTierBr = 7.0; tierLen = 0.14; tierDroop =  0.34; tierLift = 0.16; tierRad = 0.0052;
+                }
+            }
+
+            float brSector = TAU / nTierBr;
+            float whorlOff = float(nIdx) * 0.53 * brSector + (isPrimary ? 0.18 : 0.72);
             float thRel = theta - whorlOff;
             float baseSec = floor(thRel / brSector + 0.5);
 
             // Nearest 3 angular sectors: k = -1, 0, +1
             for (int k = -1; k <= 1; k++) {
                 float secRaw = baseSec + float(k);
-                // Canonical positive index in [0, nBranches - 1] for periodic hash consistency
-                float secIdx = mod(secRaw + nBranches * 4.0, nBranches);
+                float secIdx = mod(secRaw + nTierBr * 4.0, nTierBr);
                 float seed = secIdx * 13.7 + float(nIdx) * 41.3 + (isPrimary ? 0.0 : 97.0);
                 float h1 = hash11(seed);
                 float h2 = hash11(seed + 5.1);
                 float h3 = hash11(seed + 9.7);
 
-                float brAngle = whorlOff + secRaw * brSector + (h1 - 0.5) * 0.06;
+                // Occasional naturally sparse/short branchlet gap for organic asymmetry
+                if (h3 > 0.93 && nIdx >= 3) continue;
 
-                // Clear front cutaway sector at open state so anatomical cross-section is unobstructed
+                float brAngle = whorlOff + secRaw * brSector + (h1 - 0.5) * 0.12;
+
+                // Clear front cutaway sector at open state
                 if (allowCutaway && uOpen > 0.15 && nIdx >= 1 && nIdx <= 3) {
                     float dCutAng = abs(atan(sin(brAngle - 1.32), cos(brAngle - 1.32)));
-                    if (dCutAng < 0.92 * smoothstep(0.15, 0.70, uOpen)) continue;
+                    if (dCutAng < 0.94 * smoothstep(0.15, 0.70, uOpen)) continue;
                 }
 
                 float ca = cos(brAngle), sa = sin(brAngle);
@@ -567,15 +676,14 @@ PlantInfo evalCulm(vec3 p, vec2 spineXZ, float windAng, float baseR, float topR,
                 float w = -sa * q.x + ca * q.z;
                 float v = q.y - yWorldNode + 0.006;
 
-                // Per-branchlet elastic wind sway with phase lag along azimuth & height
-                float sw = 0.055 * sin(windAng - 1.8 * yWorldNode - 1.2 * sin(brAngle) + h2 * 0.8);
-                float droop = -0.05 + 0.09 * h2 + sw * 0.7;
-                float liftB = tierLift + 0.05 * (h3 - 0.5) + sw;
-                float lenB  = tierLen * (0.86 + 0.24 * h1);
-                float wCurv = 0.018 * (h3 - 0.5) + 0.012 * cos(windAng + brAngle);
+                float sw = 0.058 * sin(windAng - 1.8 * yWorldNode - 1.2 * sin(brAngle) + h2 * 0.9);
+                float droop = tierDroop + 0.11 * (h2 - 0.5) + sw * 0.7;
+                float liftB = tierLift + 0.07 * (h3 - 0.5) + sw;
+                float lenB  = tierLen * (0.78 + 0.36 * h1);
+                float wCurv = 0.022 * (h3 - 0.5) + 0.012 * cos(windAng + brAngle);
 
                 BranchHit bh = evalSingleBranchlet(
-                    u, v, w, rCulm * 0.86, lenB, droop, liftB, wCurv, 0.0082 * mix(1.0, 0.82, tierFrac)
+                    u, v, w, rCulm * 0.86, lenB, droop, liftB, wCurv, tierRad * (0.90 + 0.16 * h2)
                 );
 
                 if (bh.d < dBranches) {
@@ -592,7 +700,9 @@ PlantInfo evalCulm(vec3 p, vec2 spineXZ, float windAng, float baseR, float topR,
     float dCombined = smin(dCulm, dBranches, 0.0022);
     info.d = dCombined;
     info.silicaBand = transSilica;
-    info.sNode = fract(fNode);
+    info.sNode = sNodeLocal;
+    info.nodeIdx = float(nearestIdx);
+    info.basalMud = (1.0 - smoothstep(0.0, 0.075, yAboveSoil));
 
     if (dBranches < dCulm - 0.0005) {
         info.matId = (brNode > 0.35) ? MAT_BR_NODE : MAT_BRANCH;
@@ -616,13 +726,13 @@ float mapScene(vec3 p, float windAng, out float dg, out float dp, out PlantInfo 
     vec3 pebInfo;
     dg = sdGroundAndPebbles(p, gMat, pebInfo);
 
-    // Primary Equisetum culm (5 nodal tiers, 11 branchlets per whorl)
+    // Primary Equisetum culm (6 graduated acropetal nodes)
     vec2 sp1 = mainSpineXZ(p.y, windAng);
-    PlantInfo pi1 = evalCulm(p, sp1, windAng, 0.054, 0.036, 1.56, 5, 11.0, 1.0, true, true);
+    PlantInfo pi1 = evalCulm(p, sp1, windAng, 0.054, 0.035, 1.56, 6, 11.0, 1.0, true, true);
 
-    // Shorter companion Equisetum shoot for botanical depth & scale
+    // Shorter companion Equisetum shoot (4 graduated nodes, distinct rhythm)
     vec2 sp2 = compSpineXZ(p.y, windAng);
-    PlantInfo pi2 = evalCulm(p, sp2, windAng, 0.040, 0.026, 0.96, 3, 9.0, 0.70, false, false);
+    PlantInfo pi2 = evalCulm(p, sp2, windAng, 0.040, 0.025, 0.98, 4, 9.0, 0.72, false, false);
 
     if (pi1.d <= pi2.d) {
         dp = pi1.d;
@@ -632,6 +742,11 @@ float mapScene(vec3 p, float windAng, out float dg, out float dp, out PlantInfo 
         pInfo = pi2;
     }
 
+    // Smooth basal soil-emergence fillet grounding culms into the wet mud collar
+    float nearBase = step(p.y, 0.14);
+    if (nearBase > 0.5 && gMat < 0.5) {
+        return smin(dg, dp, 0.012);
+    }
     return min(dg, dp);
 }
 
@@ -656,14 +771,14 @@ vec3 calcNormal(vec3 p, float windAng, float eps) {
 // Soft Shadows & Ambient Occlusion (Inigo Quilez clearance-to-travel)
 // -----------------------------------------------------------------------------
 float softShadow(vec3 p, vec3 N, vec3 rd, float windAng, float k) {
-    vec3 ro = p + N * 0.014;
+    vec3 ro = p + N * 0.010;
     float res = 1.0;
-    float t = 0.025;
+    float t = 0.018;
     for (int i = 0; i < 42; i++) {
         float h = mapDist(ro + rd * t, windAng);
-        if (h < 0.0008) return 0.0;
+        if (h < 0.0007) return 0.0;
         res = min(res, k * h / t);
-        t += max(h * 0.72, 0.015);
+        t += max(h * 0.70, 0.014);
         if (t > 4.2) break;
     }
     return clamp(res, 0.0, 1.0);
@@ -779,32 +894,53 @@ vec3 shadeSurface(vec3 p, vec3 V, float windAng, float dg, float dp, PlantInfo p
         float gMat;
         vec3 pebInfo;
         sdGroundAndPebbles(p, gMat, pebInfo);
+        float stoneProx = 1e5;
+        if (length(p.xz + vec2(0.08, 0.05)) < 0.78) {
+            vec3 tmpPeb;
+            evalPebbles(p, tmpPeb, stoneProx);
+        }
+
+        float dMainXZ = length(p.xz);
+        float dCompXZ = length(p.xz - vec2(-0.33, -0.20));
+        float culmRim = max(exp(-dMainXZ * dMainXZ * 95.0), exp(-dCompXZ * dCompXZ * 115.0));
+        float stoneRim = exp(-stoneProx * stoneProx * 380.0);
+        float wetRim = clamp(culmRim * 0.95 + stoneRim * 0.80, 0.0, 1.0);
 
         if (gMat > 0.5) {
-            // Smooth damp dark river pebble
+            // Partially-buried dark water-worn basalt/slate river cobble
             float speck = noise3(p * 42.0 + pebInfo.x * 7.3);
-            float vein  = smoothstep(0.62, 0.78, noise3(p * 14.0 + pebInfo.x * 3.7));
-            vec3 stoneDark = vec3(0.065, 0.072, 0.078);
-            vec3 stoneMid  = vec3(0.145, 0.150, 0.142);
+            float vein  = smoothstep(0.60, 0.78, noise3(p * 14.0 + pebInfo.x * 3.7));
+            vec3 stoneDark = vec3(0.048, 0.054, 0.058);
+            vec3 stoneMid  = vec3(0.128, 0.132, 0.125);
             albedo = mix(stoneDark, stoneMid, speck * 0.72 + vein * 0.28);
-            // Damp waterline sheen near silt contact
-            float damp = smoothstep(0.045, 0.0, p.y - groundHeight(p.xz));
-            roughness = mix(0.42, 0.24, damp);
-            F0 = mix(0.042, 0.058, damp);
+            // Wet-mud meniscus darkening where stone sinks into the streamside silt
+            float sinkZone = smoothstep(0.032, 0.0, p.y - groundHeight(p.xz));
+            albedo = mix(albedo, vec3(0.038, 0.036, 0.032), sinkZone * 0.68);
+            roughness = mix(0.46, 0.18, sinkZone);
+            F0 = mix(0.040, 0.062, sinkZone);
         } else {
             isGroundOnly = true;
-            // Damp streamside silt with subtle moss/mineral flecks
+            // Mossy streamside mud hummock & wet river silt
             float siltFbm = fbm2(p.xz * 7.5);
-            float grit    = noise2(p.xz * 48.0);
-            float moss    = smoothstep(0.56, 0.76, fbm2(p.xz * 3.8 + vec2(4.2, -1.9)))
-                          * smoothstep(0.95, 0.10, length(p.xz));
-            vec3 siltDark = vec3(0.068, 0.066, 0.062);
-            vec3 siltMid  = vec3(0.148, 0.138, 0.122);
-            vec3 mossCol  = vec3(0.095, 0.165, 0.065);
-            albedo = mix(siltDark, siltMid, siltFbm * 0.65 + grit * 0.35);
-            albedo = mix(albedo, mossCol, moss * 0.55);
-            roughness = mix(0.58, 0.34, 1.0 - siltFbm * 0.6);
-            F0 = 0.038;
+            float clod    = noise2(p.xz * 22.0);
+            float grit    = noise2(p.xz * 58.0);
+            float hummockMask = smoothstep(0.90, 0.14, length(p.xz + vec2(0.10, 0.06)));
+            float mossNoise = fbm2(p.xz * 4.4 + vec2(3.1, -2.4));
+            float moss = smoothstep(0.46, 0.72, mossNoise + 0.18 * hummockMask) * hummockMask;
+
+            vec3 mudDark = vec3(0.042, 0.040, 0.035);
+            vec3 siltMid = vec3(0.132, 0.122, 0.104);
+            vec3 mossDeep = vec3(0.052, 0.118, 0.038);
+            vec3 mossTip  = vec3(0.095, 0.175, 0.055);
+            vec3 mossCol  = mix(mossDeep, mossTip, clod);
+
+            albedo = mix(mudDark, siltMid, siltFbm * 0.58 + grit * 0.42);
+            albedo = mix(albedo, mossCol, moss * 0.68 * (1.0 - wetRim * 0.55));
+            // Wet-rim mud darkening around culm crowns & buried stones
+            albedo = mix(albedo, vec3(0.036, 0.034, 0.029), wetRim * 0.72);
+            roughness = mix(0.56, 0.20, clamp(wetRim * 0.85 + (1.0 - siltFbm) * 0.35, 0.0, 1.0));
+            roughness = mix(roughness, 0.74, moss * 0.65);
+            F0 = mix(0.038, 0.060, wetRim);
         }
     } else {
         float micro = noise3(p * 55.0);
@@ -819,33 +955,42 @@ vec3 shadeSurface(vec3 p, vec3 V, float windAng, float dg, float dp, PlantInfo p
             albedo = mix(albedo, silicaCol, pInfo.silicaBand * ribMask * 0.36);
             albedo *= (0.92 + 0.16 * micro);
 
+            // Withered dark-brown basal sheath / mud-stained root crown at soil exit
+            vec3 basalWither = vec3(0.062, 0.048, 0.032);
+            albedo = mix(albedo, basalWither, pInfo.basalMud * 0.88);
+
             // Distinct crisp mineral-silica specular highlights on the fluted ridges
             roughness = mix(0.50, 0.22, ribMask);
+            roughness = mix(roughness, 0.36, pInfo.basalMud);
             F0 = mix(0.030, 0.056, ribMask);
             sssTint = vec3(0.45, 0.82, 0.16);
-            sssGain = mix(0.62, 0.38, ribMask);
+            sssGain = mix(0.62, 0.38, ribMask) * (1.0 - pInfo.basalMud * 0.85);
             thickHint = 0.42;
         } else if (pInfo.matId == MAT_SHEATH) {
-            // Charcoal-sepia nodal sheath collar band
-            vec3 sheathOlive = vec3(0.115, 0.155, 0.065);
-            vec3 sheathSepia = vec3(0.044, 0.036, 0.030);
-            albedo = mix(sheathSepia, sheathOlive, smoothstep(0.65, 0.95, pInfo.sNode) * 0.35);
+            // Differentiated nodal sheath: weathered dark umber at base, fresher olive-sepia higher up
+            float isBasal = 1.0 - smoothstep(0.0, 1.2, pInfo.nodeIdx);
+            float isUpper = smoothstep(2.0, 4.5, pInfo.nodeIdx);
+            vec3 sheathOlive = mix(vec3(0.105, 0.145, 0.058), vec3(0.135, 0.205, 0.072), isUpper);
+            vec3 sheathSepia = mix(vec3(0.046, 0.036, 0.028), vec3(0.036, 0.030, 0.024), isBasal);
+            albedo = mix(sheathSepia, sheathOlive, smoothstep(0.62, 0.96, pInfo.sNode) * (0.28 + 0.25 * isUpper));
+            albedo = mix(albedo, vec3(0.052, 0.042, 0.028), pInfo.basalMud * 0.65);
             albedo *= (0.90 + 0.18 * micro);
-            roughness = 0.44;
+            roughness = mix(0.44, 0.54, isBasal);
             F0 = 0.038;
             sssTint = vec3(0.42, 0.30, 0.12);
             sssGain = 0.14;
             thickHint = 0.72;
         } else if (pInfo.matId == MAT_TOOTH) {
-            // Crisp black triangular scale teeth with ivory papery scarious margins
-            vec3 toothBlack = vec3(0.032, 0.028, 0.025);
-            vec3 toothIvory = vec3(0.640, 0.605, 0.490);
-            albedo = mix(toothBlack, toothIvory, pInfo.toothEdge);
-            roughness = mix(0.46, 0.56, pInfo.toothEdge);
-            F0 = 0.035;
-            sssTint = mix(vec3(0.38, 0.24, 0.10), vec3(0.88, 0.78, 0.52), pInfo.toothEdge);
-            sssGain = mix(0.15, 0.72, pInfo.toothEdge);
-            thickHint = mix(0.65, 0.18, pInfo.toothEdge);
+            // Charcoal-umber triangular scale teeth with delicate buff-parchment papery margins
+            float isBasal = 1.0 - smoothstep(0.0, 1.2, pInfo.nodeIdx);
+            vec3 toothDark = mix(vec3(0.038, 0.032, 0.026), vec3(0.052, 0.042, 0.032), isBasal);
+            vec3 toothBuff = mix(vec3(0.460, 0.430, 0.340), vec3(0.220, 0.195, 0.145), isBasal);
+            albedo = mix(toothDark, toothBuff, pInfo.toothEdge);
+            roughness = mix(0.48, 0.58, pInfo.toothEdge);
+            F0 = 0.034;
+            sssTint = mix(vec3(0.38, 0.24, 0.10), vec3(0.84, 0.74, 0.48), pInfo.toothEdge);
+            sssGain = mix(0.14, 0.66, pInfo.toothEdge);
+            thickHint = mix(0.66, 0.20, pInfo.toothEdge);
         } else if (pInfo.matId == MAT_BRANCH) {
             // Slender 4-ribbed chartreuse-jade lateral branchlets
             vec3 brBase = vec3(0.095, 0.275, 0.058);
@@ -906,8 +1051,10 @@ vec3 shadeSurface(vec3 p, vec3 V, float windAng, float dg, float dp, PlantInfo p
     }
 
     float ao = calcAO(p, Nf, windAng);
-    float dStemBase = length(p.xz);
-    float contactAO = 1.0 - 0.32 * exp(-dStemBase * dStemBase * 24.0) * smoothstep(0.18, 0.0, p.y);
+    float dMainXZ = length(p.xz);
+    float dCompXZ = length(p.xz - vec2(-0.33, -0.20));
+    float baseOccl = max(exp(-dMainXZ * dMainXZ * 38.0), exp(-dCompXZ * dCompXZ * 48.0));
+    float contactAO = 1.0 - 0.52 * baseOccl * smoothstep(0.20, 0.0, p.y);
     float totalAO = ao * (isGroundOrPebble ? contactAO : 1.0);
 
     float wrap = isGroundOrPebble ? 0.08 : 0.20;
@@ -988,13 +1135,13 @@ vec3 shadeSurface(vec3 p, vec3 V, float windAng, float dg, float dp, PlantInfo p
 // -----------------------------------------------------------------------------
 void getCamera(int camMode, float windAng, out vec3 ro, out vec3 ta, out float fov) {
     if (camMode == 1) {
-        // ~2.5x Macro close-up centered on Node 3 (y = 0.80)
-        vec2 sp = mainSpineXZ(0.84, windAng);
-        ta  = vec3(sp.x, 0.84 + 0.5 * OPEN_LIFT * uOpen, sp.y);
+        // ~2.5x Macro close-up centered on primary Node 2 (y = 0.76)
+        vec2 sp = mainSpineXZ(0.79, windAng);
+        ta  = vec3(sp.x, 0.79 + 0.5 * OPEN_LIFT * uOpen, sp.y);
         ro  = ta + vec3(0.18, 0.09, 0.74);
         fov = 1.62;
     } else {
-        // Hero 3/4 framing covering silt, pebbles, companion shoot, and full primary culm
+        // Hero 3/4 framing covering mossy mud bank, buried stones, companion shoot, and full primary culm
         ta  = vec3(-0.08, 0.81, -0.04);
         ro  = vec3(0.32, 0.94, 2.44);
         fov = 1.35;
