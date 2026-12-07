@@ -432,100 +432,128 @@ float calcAO(vec3 p, vec3 n) {
 // -----------------------------------------------------------------------------
 vec3 shadeSnowBed(vec3 p, vec3 N, vec3 rd, vec3 keyDir, vec3 keyCol, vec3 fillCol, float sh, float ao) {
     vec3 V = -rd;
-    // Smooth dark cold slate-indigo snowpit bench with subtle continuous rotated FBM texture (ZERO square cells!)
-    float macroTex = fbm2(p.xz * 3.2 + vec2(2.1, -1.7));
-    float fineTex  = fbm2(p.xz * 15.0 + vec2(-3.4, 5.2));
+    // Authentic cold dark metamorphic sugar-snow snowpit bench (NO starry polka-dots!)
+    float macroTex = fbm2(p.xz * 3.0 + vec2(2.1, -1.7));
+    float grainTex = fbm2(p.xz * 18.0 + vec2(-3.4, 5.2));
+    float microTex = fbm2(p.xz * 48.0 + vec2(6.1, -2.8));
 
-    float eps = 0.010;
-    float h0 = fineTex;
-    float hx = fbm2((p.xz + vec2(eps, 0.0)) * 15.0 + vec2(-3.4, 5.2));
-    float hz = fbm2((p.xz + vec2(0.0, eps)) * 15.0 + vec2(-3.4, 5.2));
-    vec3 grainN = safeNorm(N - vec3(hx - h0, 0.0, hz - h0) * (0.0022 / eps));
+    float eps = 0.008;
+    float h0 = grainTex + 0.35 * microTex;
+    float hx = fbm2((p.xz + vec2(eps, 0.0)) * 18.0 + vec2(-3.4, 5.2)) + 0.35 * fbm2((p.xz + vec2(eps, 0.0)) * 48.0 + vec2(6.1, -2.8));
+    float hz = fbm2((p.xz + vec2(0.0, eps)) * 18.0 + vec2(-3.4, 5.2)) + 0.35 * fbm2((p.xz + vec2(0.0, eps)) * 48.0 + vec2(6.1, -2.8));
+    vec3 grainN = safeNorm(N - vec3(hx - h0, 0.0, hz - h0) * (0.0038 / eps));
 
-    vec3 darkShelf = (uLightMode == 1) ? vec3(0.062) : vec3(0.026, 0.054, 0.102);
-    vec3 paleGrain = (uLightMode == 1) ? vec3(0.145) : vec3(0.078, 0.142, 0.235);
-    vec3 albedo = mix(darkShelf, paleGrain, macroTex * 0.55 + fineTex * 0.35);
+    vec3 darkShelf = (uLightMode == 1) ? vec3(0.055) : vec3(0.022, 0.048, 0.095);
+    vec3 paleGrain = (uLightMode == 1) ? vec3(0.155) : vec3(0.082, 0.155, 0.258);
+    vec3 albedo = mix(darkShelf, paleGrain, macroTex * 0.45 + grainTex * 0.35 + microTex * 0.20);
 
     float ndl = sat(dot(grainN, keyDir));
-    float spec = ggxSpec(grainN, V, keyDir, 0.28);
+    float spec = ggxSpec(grainN, V, keyDir, 0.22);
 
-    // Circular jittered sub-millimeter sugar-snow pinpoint glints (strictly circular Gaussian dots)
-    vec2 gp = rot2(0.35) * p.xz * 44.0;
+    // Subtle physically aligned diamond-dust facet micro-glints ONLY where micro-facet normal aligns with half-vector!
+    vec2 gp = rot2(0.35) * p.xz * 64.0;
     vec2 cid = floor(gp);
     vec2 cf = gp - cid;
-    vec2 jitter = 0.24 + 0.52 * hash22(cid + vec2(3.1, 7.4));
-    float grainDot = exp(-dot(cf - jitter, cf - jitter) * 48.0);
-    float grainRand = hash21(cid + vec2(11.3, 4.9));
+    vec2 jitter = 0.25 + 0.50 * hash22(cid + vec2(3.1, 7.4));
+    float gDot = exp(-dot(cf - jitter, cf - jitter) * 65.0);
+    vec3 facetRand = hash33(vec3(cid, 5.3)) - 0.5;
+    vec3 microN = safeNorm(N + vec3(facetRand.x * 1.1, 0.0, facetRand.z * 1.1));
     float phase = fract(uTime / 3.0);
-    float glint = grainDot * step(0.86, grainRand) * (0.45 + 0.55 * sin(TAU * phase + grainRand * 40.0));
+    vec3 halfV = safeNorm(V + keyDir + vec3(0.03 * sin(TAU * phase), 0.0, 0.03 * cos(TAU * phase)));
+    float glint = safePow(sat(dot(microN, halfV)), 95.0) * gDot * step(0.65, hash21(cid + vec2(9.1, 2.3)));
 
-    vec3 col = albedo * (keyCol * ndl * sh * 0.62 + fillCol * (0.42 + 0.58 * grainN.y) * ao * 0.88);
-    col += keyCol * (spec * 0.24 + glint * 0.75) * sh;
+    vec3 col = albedo * (keyCol * ndl * sh * 0.64 + fillCol * (0.42 + 0.58 * grainN.y) * ao * 0.88);
+    col += keyCol * (spec * 0.28 + glint * 1.45) * sh;
     return max(vec3(0.0), col);
+}
+
+// Measures real optical path thickness along a refracted ray inside the hollow stepped ice crystal!
+float measureIceThickness(vec3 pStart, vec3 rdRefr) {
+    float thick = 0.0;
+    float dt = 0.012;
+    for (int i = 0; i < 10; i++) {
+        float d = mapCupsOnly(pStart + rdRefr * (float(i) + 0.5) * dt);
+        if (d < 0.002) thick += dt;
+    }
+    return thick;
 }
 
 vec3 shadeHoarCup(vec3 p, vec3 N, vec3 rd, float terraceP, float isInt, float crystalId, vec3 keyDir, vec3 keyCol, vec3 fillCol, vec3 rimDir, vec3 rimCol, float sh, float ao) {
     vec3 V = -rd;
 
-    // Crisp concentric hopper terrace ledge highlight vs recessed step riser contrast!
-    float stepEdge = exp(-sq((terraceP - 0.5) / 0.11)) + exp(-sq(min(terraceP, 1.0 - terraceP) / 0.09));
+    // Crisp concentric hopper terrace ledge highlight + fine kinetic growth micro-striae!
+    float stepEdge = exp(-sq((terraceP - 0.5) / 0.10)) + exp(-sq(min(terraceP, 1.0 - terraceP) / 0.08));
     stepEdge = sat(stepEdge);
+    float fineStria = sin(terraceP * TAU * 4.0);
 
-    // Subtle crystalline optical growth micro-striae (keeping planar hexagonal faces glassy sharp!)
-    vec3 nCrystal = safeNorm(N + vec3(vnoise3(p * 95.0) - 0.5, 0.0, vnoise3(p * 95.0 + 4.2) - 0.5) * 0.032);
+    // Subtle crystallographic micro-step normal modulation on flat hexagonal faces
+    vec3 striaDir = safeNorm(cross(N, vec3(0.0, 1.0, 0.01)));
+    vec3 nCrystal = safeNorm(N + striaDir * (0.045 * fineStria) + (hash33(floor(p * 180.0)) - 0.5) * 0.018);
 
-    // Translucent glacial crystal ice palette:
-    // Clear sapphire-ice crystal faces, deeper glacial-indigo recessed hollow cup interior,
-    // crisp frosty silver-white terrace step edges!
-    vec3 clearIce    = (uLightMode == 1) ? vec3(0.36) : vec3(0.24, 0.46, 0.68);
-    vec3 interiorIce = (uLightMode == 1) ? vec3(0.20) : vec3(0.10, 0.26, 0.48);
-    vec3 frostedRim  = (uLightMode == 1) ? vec3(0.76) : vec3(0.72, 0.85, 0.96);
+    // True Snell refraction & measured optical path thickness through the stepped crystal walls!
+    vec3 refrDir = refract(rd, nCrystal, 1.0 / 1.31);
+    if (dot(refrDir, refrDir) < 1e-6) refrDir = rd;
+    refrDir = safeNorm(refrDir);
+
+    float iceThick = measureIceThickness(p - N * 0.006, refrDir);
+    // Beer-Lambert glacial crystal absorption: thin stepped walls transmit bright icy cyan;
+    // thicker hexagonal corners & deep interior steps absorb into jewel-like cobalt-sapphire!
+    vec3 sigma = (uLightMode == 1) ? vec3(5.5) : vec3(8.5, 2.8, 1.15);
+    vec3 beer = exp(-sigma * iceThick);
+    float thinWall = exp(-iceThick * 10.5);
+
+    // Sample refracted environment behind the thin translucent ice wall
+    vec3 refrEnv = snowpitBackdrop(refrDir, keyDir, keyCol) * 1.45;
+    float sunAlign = sat(dot(refrDir, keyDir) * 0.5 + 0.5);
+    vec3 throughLight = refrEnv + keyCol * (0.28 + 0.42 * safePow(sunAlign, 2.4)) * thinWall;
+
+    // Crisp glassy crystal body vs frosty white kinetic-deposition hopper terrace rims
+    vec3 clearIce    = (uLightMode == 1) ? vec3(0.28) : vec3(0.16, 0.38, 0.62);
+    vec3 interiorIce = (uLightMode == 1) ? vec3(0.14) : vec3(0.06, 0.20, 0.44);
+    vec3 frostedRim  = (uLightMode == 1) ? vec3(0.84) : vec3(0.80, 0.91, 0.99);
 
     vec3 baseIce = mix(clearIce, interiorIce, isInt * 0.72);
     float cVar = hash11(crystalId * 11.7);
-    baseIce = mix(baseIce, frostedRim, sat(stepEdge * 0.62 + 0.12 * cVar));
+    baseIce = mix(baseIce, frostedRim, sat(stepEdge * 0.68 + 0.08 * cVar));
 
-    // Exact dielectric Fresnel for clear ice (IOR = 1.31)
+    // Exact dielectric Fresnel for clear crystalline ice (IOR = 1.31)
     float cosI = sat(dot(nCrystal, V));
     float F = 0.025 + 0.975 * safePow(1.0 - cosI, 4.0);
 
     vec3 reflDir = reflect(rd, nCrystal);
     vec3 envRefl = snowpitBackdrop(reflDir, keyDir, keyCol);
 
-    // Internal glacial optical refraction & backlit translucent stepped-wall transmission
-    vec3 refrDir = refract(rd, nCrystal, 1.0 / 1.31);
-    float refrDepth = sat(dot(refrDir, -keyDir) * 0.5 + 0.5);
-    vec3 internalGlow = (uLightMode == 1)
-        ? vec3(0.34)
-        : mix(vec3(0.08, 0.30, 0.58), vec3(0.54, 0.82, 0.98), refrDepth);
-
-    vec3 backH = safeNorm(-keyDir + nCrystal * 0.34);
-    float sssForward = safePow(sat(dot(V, backH)), 3.2);
-    float sssRim = safePow(sat(dot(V, safeNorm(-rimDir + nCrystal * 0.28))), 2.8);
-    float backBoost = (uLightMode == 3) ? 2.25 : ((uLightMode == 2) ? 1.35 : 1.0);
+    // Dramatic translucent backlit stepped-wall transmission
+    vec3 backH = safeNorm(-keyDir + nCrystal * 0.32);
+    float sssForward = safePow(sat(dot(V, backH)), 3.0);
+    float sssRim = safePow(sat(dot(V, safeNorm(-rimDir + nCrystal * 0.28))), 2.6);
+    float backBoost = (uLightMode == 3) ? 2.15 : ((uLightMode == 2) ? 1.35 : 1.0);
 
     float ndl = sat(dot(nCrystal, keyDir));
     float ndr = sat(dot(nCrystal, rimDir));
-    float specSharp = ggxSpec(nCrystal, V, keyDir, mix(0.055, 0.17, stepEdge));
-    float specRim   = ggxSpec(nCrystal, V, rimDir, 0.10);
+    // Mirror-sharp crystal cleavage specular + frosted rim sheen
+    float specSharp = ggxSpec(nCrystal, V, keyDir, mix(0.042, 0.16, stepEdge));
+    float specRim   = ggxSpec(nCrystal, V, rimDir, 0.085);
 
-    // Crisp diamond-like specular catchlight running right along the hexagonal terrace step edges!
-    float stepSparkle = stepEdge * safePow(sat(dot(reflect(-keyDir, nCrystal), V)), 20.0);
+    // Crisp diamond-like specular catchlight flashing along the concentric hexagonal terrace edges!
+    float stepSparkle = stepEdge * safePow(sat(dot(reflect(-keyDir, nCrystal), V)), 26.0);
 
     vec3 col = vec3(0.0);
-    // Crisp high-contrast facet lighting + recessed hollow cup AO
-    col += baseIce * keyCol * (0.58 * ndl + 0.14 * (1.0 - isInt * 0.5)) * (0.28 + 0.72 * sh) * (0.40 + 0.60 * ao) * 0.58;
-    col += baseIce * fillCol * (0.35 + 0.65 * nCrystal.y) * (0.30 + 0.70 * ao) * 0.92;
+    // Refracted translucent crystal transmission (weighted by 1 - F and Beer-Lambert!)
+    col += throughLight * beer * (1.0 - F) * (0.42 + 0.58 * ao) * mix(0.68, 0.44, isInt);
+    // Crisp high-contrast planar facet lighting & recessed hollow cup step shadows
+    col += baseIce * keyCol * (0.58 * ndl + 0.10 * (1.0 - isInt * 0.5)) * (0.24 + 0.76 * sh) * (0.34 + 0.66 * ao) * 0.54;
+    col += baseIce * fillCol * (0.32 + 0.68 * nCrystal.y) * (0.28 + 0.72 * ao) * 0.86;
     col += baseIce * rimCol * ndr * 0.30 * ao;
-    // Translucent ice internal body glow & dramatic backlit terraced wall transmission
-    col += internalGlow * (0.16 + 0.24 * (1.0 - F)) * (0.35 + 0.65 * ao) * mix(1.0, 0.65, isInt);
-    col += internalGlow * keyCol * sssForward * (0.42 + 0.58 * stepEdge) * backBoost * 0.68;
-    col += internalGlow * rimCol * sssRim * 0.36 * backBoost;
-    // Mirror-sharp crystal face reflections & grazing edge glints
-    col += envRefl * F * 0.92;
-    col += keyCol * specSharp * 1.10 * (0.35 + 0.65 * sh);
-    col += rimCol * specRim * 0.55;
-    col += keyCol * stepSparkle * 0.90 * (0.4 + 0.6 * sh);
+    // Luminous backlit ice-lantern transmission through thin stepped walls
+    vec3 sssTint = (uLightMode == 1) ? vec3(0.54) : vec3(0.32, 0.72, 0.98);
+    col += sssTint * keyCol * sssForward * (0.35 + 0.65 * thinWall) * backBoost * 0.68;
+    col += sssTint * rimCol * sssRim * (0.4 + 0.6 * thinWall) * 0.38 * backBoost;
+    // Mirror-sharp flat crystal facet Fresnel reflections + prismatic edge catchlights
+    col += envRefl * F * 1.15;
+    col += keyCol * specSharp * 1.35 * (0.35 + 0.65 * sh);
+    col += rimCol * specRim * 0.68;
+    col += keyCol * stepSparkle * 1.15 * (0.4 + 0.6 * sh);
 
     return max(vec3(0.0), col);
 }

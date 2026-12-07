@@ -318,39 +318,41 @@ float fractureDistEst(vec3 p) {
     return min(abs(c1), abs(c2));
 }
 
-// Returns glowing TIR silver-cyan crack contribution along an internal march step
+// Returns razor-sharp TIR silver-cyan internal thermal cleavage crack contribution
 float evalFracturePlane(vec3 p, vec3 rd, out vec3 fracNormal) {
-    // Primary curved thermal pressure crack slicing diagonally through the lake ice
+    // Primary curved thermal contraction crack slicing cleanly through the black lake ice
     float c1 = (p.x * 0.72 + p.z * 0.69 - 0.14)
              + 0.14 * sin(p.z * 2.1 - 0.4)
              + 0.055 * p.y * 1.4
-             + 0.018 * (vnoise3(p * 3.2) - 0.5);
+             + 0.012 * (vnoise3(p * 3.8) - 0.5);
     // Secondary branching stress fracture meeting the primary crack
     float c2 = (p.x * -0.58 + p.z * 0.81 - 0.22)
              + 0.10 * sin(p.x * 2.8 + 1.1)
              - 0.06 * p.y
-             + 0.014 * (vnoise3(p * 3.6 + 5.1) - 0.5);
+             + 0.010 * (vnoise3(p * 4.2 + 5.1) - 0.5);
 
     float d1 = abs(c1);
     float d2 = abs(c2);
-    // Cracks penetrate from near the top down to ~0.78 m depth
-    float depthFade1 = smoothstep(-0.92, -0.45, p.y) * smoothstep(0.0, -0.015, p.y);
-    float depthFade2 = smoothstep(-0.62, -0.25, p.y) * smoothstep(0.0, -0.020, p.y) * smoothstep(-0.2, 0.3, p.x);
+    float depthFade1 = smoothstep(-0.96, -0.42, p.y) * smoothstep(0.0, -0.012, p.y);
+    float depthFade2 = smoothstep(-0.68, -0.22, p.y) * smoothstep(0.0, -0.015, p.y) * smoothstep(-0.22, 0.30, p.x);
 
-    float w1 = exp(-sq(d1 / 0.0095)) * depthFade1;
-    float w2 = exp(-sq(d2 / 0.0085)) * depthFade2 * 0.78;
+    // Razor-sharp core cleavage edge + subtle wider conchoidal sheen halo
+    float core1 = exp(-sq(d1 / 0.0036)) * 1.25 + exp(-sq(d1 / 0.0105)) * 0.28;
+    float core2 = exp(-sq(d2 / 0.0032)) * 1.05 + exp(-sq(d2 / 0.0090)) * 0.22;
+    float w1 = core1 * depthFade1;
+    float w2 = core2 * depthFade2;
 
-    // Smooth conchoidal cleavage shimmer along the fracture ribbon
-    float stria = 0.68 + 0.32 * vnoise3(p * vec3(4.5, 11.0, 4.5));
-    float mask = max(w1, w2) * stria;
+    // Crisp conchoidal ice-cleavage micro-facets along the fracture surface
+    float conchoidal = 0.52 + 0.48 * vnoise3(p * vec3(7.5, 16.0, 7.5));
+    float glintBand  = smoothstep(0.62, 0.94, vnoise3(p * vec3(14.0, 26.0, 14.0)));
+    float mask = max(w1, w2) * (conchoidal + 0.55 * glintBand);
 
     fracNormal = (w1 >= w2)
         ? safeNorm(vec3(0.72, 0.08, 0.69))
         : safeNorm(vec3(-0.58, -0.06, 0.81));
 
-    // Total internal reflection sheen peaks when viewing the internal crack at oblique angles
     float oblique = 1.0 - abs(dot(rd, fracNormal));
-    return mask * (0.35 + 0.95 * safePow(oblique, 2.2));
+    return mask * (0.38 + 1.15 * safePow(oblique, 2.0));
 }
 
 // -----------------------------------------------------------------------------
@@ -435,10 +437,9 @@ float ggxSpec(vec3 N, vec3 V, vec3 L, float rough) {
     return (D * G) / max(4.0 * ndv * ndl + 1e-4, 1e-4) * ndl;
 }
 
-// Beer-Lambert absorption of clear glacial black lake ice
+// Beer-Lambert absorption of clear glacial black lake ice (crisp snow-white shallow -> emerald-sapphire deep!)
 vec3 iceAbsorption(float pathLen) {
-    // Authentic glacial ice absorbs red strongly, transmitting crisp cyan-emerald depths
-    vec3 sigma = (uLightMode == 1) ? vec3(0.88) : vec3(1.52, 0.56, 0.42);
+    vec3 sigma = (uLightMode == 1) ? vec3(0.84) : vec3(1.36, 0.44, 0.32);
     return exp(-sigma * max(pathLen, 0.0));
 }
 
@@ -499,20 +500,20 @@ vec3 traceIceInterior(vec3 pEntry, vec3 rdRefr, vec3 keyDir, vec3 keyCol, vec3 f
         }
 
         float stepLen = clamp(d * 0.58, 0.0012, 0.052);
-        // Adaptive local stepping near internal thermal cleavage cracks (prompt.md G.4: zero contour slicing!)
-        if (p.y > -0.95) {
+        // Adaptive local stepping near internal thermal cleavage cracks (zero contour slicing!)
+        if (p.y > -0.98) {
             float df = fractureDistEst(p);
-            if (df < 0.045) {
-                stepLen = min(stepLen, max(df * 0.35, 0.0038));
+            if (df < 0.042) {
+                stepLen = min(stepLen, max(df * 0.30, 0.0024));
             }
             vec3 pMid = p + rdRefr * (0.5 * stepLen);
             vec3 fn;
             float fMask = evalFracturePlane(pMid, rdRefr, fn);
             if (fMask > 0.003) {
-                float fSpec = safePow(sat(abs(dot(reflect(rdRefr, fn), lightDir))), 12.0);
-                vec3 crackTint = (uLightMode == 1) ? vec3(0.84) : vec3(0.68, 0.94, 1.04);
-                float backBoost = (uLightMode == 3) ? 1.45 : 1.0;
-                fractureAccum += iceAbsorption(t) * crackTint * fMask * (0.28 + 0.72 * fSpec) * backBoost * stepLen * 11.5;
+                float fSpec = safePow(sat(abs(dot(reflect(rdRefr, fn), lightDir))), 18.0);
+                vec3 crackTint = (uLightMode == 1) ? vec3(0.88) : vec3(0.76, 0.96, 1.06);
+                float backBoost = (uLightMode == 3) ? 1.50 : 1.0;
+                fractureAccum += iceAbsorption(t) * crackTint * fMask * (0.30 + 0.85 * fSpec) * backBoost * stepLen * 15.0;
             }
         }
 
@@ -524,55 +525,68 @@ vec3 traceIceInterior(vec3 pEntry, vec3 rdRefr, vec3 keyDir, vec3 keyCol, vec3 f
 
     if (hitBubble) {
         vec3 hp = pEntry + rdRefr * t;
-        vec3 N = calcBubbleNormal(hp, 0.0014);
+        vec3 N = calcBubbleNormal(hp, 0.0012);
         vec3 V = -rdRefr;
 
-        // Subtle frosty crystalline micro-texture inside the methane gas cavity ceiling
-        float frostTex = vnoise3(hp * 48.0) * 0.6 + vnoise3(hp * 115.0) * 0.4;
-        vec3 nBubble = safeNorm(N + vec3(vnoise3(hp * 55.0) - 0.5, 0.0, vnoise3(hp * 55.0 + 7.3) - 0.5) * 0.16);
+        // Authentic frozen methane gas-cavity microstructure:
+        // 1. Fine radial freeze-front ice crystal striations + micro-frosted ceiling texture
+        float bAng = safeAtan(N.z, N.x);
+        float radialSpokes = 0.5 + 0.5 * sin(bAng * 18.0 + vnoise3(hp * 22.0) * 5.0);
+        float frostFine = vnoise3(hp * 72.0) * 0.55 + vnoise3(hp * 155.0) * 0.45;
+        float ceilingTex = sat(0.55 * frostFine + 0.45 * radialSpokes);
 
-        // Inter-tier self-shadowing from upper methane discs stacked right above this disc
+        // Micro-frosted crystal normal perturbation on the domed gas-ice interface
+        float epsB = 0.0018;
+        float fn0 = vnoise3(hp * 85.0);
+        float fnx = vnoise3(hp * 85.0 + vec3(epsB * 85.0, 0.0, 0.0));
+        float fnz = vnoise3(hp * 85.0 + vec3(0.0, 0.0, epsB * 85.0));
+        vec3 nBubble = safeNorm(N + vec3(fnx - fn0, 0.0, fnz - fn0) * 0.24);
+
+        // Inter-tier self-shadowing from upper methane discs stacked directly above this disc
         float shStack = bubbleStackShadow(hp + N * 0.012, lightDir);
 
-        // Ice-to-gas interface (n1 = 1.31 -> n2 = 1.00): produces bright silver TIR rims at grazing angles!
+        // Exact ice-to-gas interface (n1 = 1.31 -> n2 = 1.00):
+        // Grazing angles along the flattened disc equator undergo TOTAL INTERNAL REFLECTION (bright silver-white rim!)
+        // while the steeper center transmits subtly into the darker pressurized gas cavity beneath!
         float cosI = sat(dot(nBubble, V));
         float fTIR = fresnelDielectric(cosI, IOR_ICE);
+        float equatorRim = smoothstep(0.75, 0.15, abs(N.y)); // brightest right around the flattened disc rim!
+        float centerDome = smoothstep(0.35, 0.92, N.y);
 
-        // Chalky snow-white / pearlescent methane bubble face + cool glacial underside
-        vec3 topAlbedo = (uLightMode == 1) ? vec3(0.92) : vec3(0.93, 0.97, 1.00);
-        vec3 rimAlbedo = (uLightMode == 1) ? vec3(0.68) : vec3(0.64, 0.86, 0.96);
-        vec3 bAlbedo = mix(rimAlbedo, topAlbedo, smoothstep(-0.15, 0.65, nBubble.y));
-        bAlbedo *= (0.90 + 0.14 * frostTex);
+        // Crisp chalky-white frost ceiling rim + delicate pale translucent cavity center
+        vec3 rimWhite   = (uLightMode == 1) ? vec3(0.96) : vec3(0.96, 0.99, 1.00);
+        vec3 domeFrost  = (uLightMode == 1) ? vec3(0.82) : vec3(0.84, 0.93, 0.98);
+        vec3 cavityCore = (uLightMode == 1) ? vec3(0.52) : vec3(0.46, 0.72, 0.84);
+        vec3 bAlbedo = mix(cavityCore, domeFrost, 0.35 + 0.65 * ceilingTex);
+        bAlbedo = mix(bAlbedo, rimWhite, sat(equatorRim * 0.68 + (1.0 - centerDome) * 0.25));
 
         float ndl = sat(dot(nBubble, lightDir));
-        float wrap = sat((dot(nBubble, lightDir) + 0.42) / 1.42);
-        float spec = ggxSpec(nBubble, V, lightDir, 0.18);
+        float wrap = sat((dot(nBubble, lightDir) + 0.38) / 1.38);
+        float spec = ggxSpec(nBubble, V, lightDir, 0.13);
 
-        // Subsurface back-glow through thin bubble domes in Backlit mode
-        float backGlow = (uLightMode == 3) ? (0.48 * safePow(sat(dot(V, -lightDir)), 2.2) + 0.24) : 0.08;
+        // Subtle dark gas-pocket internal shadow right beneath the bright frosted ceiling rim
+        float rimContrast = mix(0.72, 1.08, sat(equatorRim * 0.75 + 0.35 * ceilingTex));
+        float backGlow = (uLightMode == 3) ? (0.52 * safePow(sat(dot(V, -lightDir)), 2.2) + 0.26) : 0.08;
 
-        // Soft top-down ambient light transmitted through the clear black lake ice
-        vec3 skyInIce = (uLightMode == 1) ? vec3(0.46) : vec3(0.28, 0.56, 0.72);
-        vec3 bubbleLit = bAlbedo * (
-            keyCol * (0.44 * ndl + 0.34 * wrap) * (0.34 + 0.66 * shStack) * 0.78 +
-            skyInIce * (0.42 + 0.58 * sat(nBubble.y)) * (0.55 + 0.45 * shStack)
+        vec3 skyInIce = (uLightMode == 1) ? vec3(0.44) : vec3(0.28, 0.56, 0.74);
+        vec3 bubbleLit = bAlbedo * rimContrast * (
+            keyCol * (0.46 * ndl + 0.32 * wrap) * (0.30 + 0.70 * shStack) * 0.78 +
+            skyInIce * (0.38 + 0.62 * sat(nBubble.y)) * (0.50 + 0.50 * shStack)
         );
-        // Bright silver-cyan Total Internal Reflection meniscus rim around every flattened bubble!
-        vec3 tirTint = (uLightMode == 1) ? vec3(0.90) : vec3(0.84, 0.96, 1.05);
-        bubbleLit += tirTint * fTIR * (0.36 + 0.40 * shStack) * (0.55 + 0.45 * sat(keyDir.y + 0.4));
-        bubbleLit += keyCol * spec * 0.65 * shStack;
+        // Razor-crisp silver-white TIR meniscus halo around every flattened methane pancake!
+        vec3 tirTint = (uLightMode == 1) ? vec3(0.96) : vec3(0.92, 0.98, 1.04);
+        bubbleLit += tirTint * fTIR * (0.42 + 0.48 * equatorRim) * (0.40 + 0.60 * shStack) * (0.58 + 0.42 * sat(keyDir.y + 0.4));
+        bubbleLit += keyCol * spec * 0.78 * shStack;
         bubbleLit += bAlbedo * keyCol * backGlow * 0.55;
 
-        // Apply Beer-Lambert absorption along BOTH the camera ray path AND the downward sunlight path!
+        // Apply Beer-Lambert absorption along BOTH camera ray & downward sunlight path
         float depthDown = max(0.0, -hp.y);
         float sunPath = depthDown / max(lightDir.y, 0.25);
-        // uOpen gently clears deep water turbidity slightly to reveal lower tiers even more vividly
         float clarity = mix(1.0, 0.76, sat(uOpen));
-        vec3 atten = iceAbsorption((t + sunPath * 0.48) * clarity);
+        vec3 atten = iceAbsorption((t + sunPath * 0.44) * clarity);
 
-        // Subtle glacial cyan in-scattering along the ice volume in front of deep bubbles
-        vec3 deepScatter = (uLightMode == 1) ? vec3(0.016) : vec3(0.004, 0.022, 0.034);
-        float scatterAmt = 1.0 - exp(-t * 0.36);
+        vec3 deepScatter = (uLightMode == 1) ? vec3(0.015) : vec3(0.004, 0.020, 0.032);
+        float scatterAmt = 1.0 - exp(-t * 0.34);
         outCol = bubbleLit * atten + deepScatter * scatterAmt * (0.60 + 0.40 * keyCol.g);
     } else {
         // Ray missed all bubbles and plunges into the dark abyssal lake water beneath the clear ice
@@ -614,12 +628,12 @@ vec3 shadeIceSurface(vec3 p, vec3 rd, float distT, vec3 keyDir, vec3 keyCol, vec
     float bumpAmp = 0.00055 * (1.0 - smoothstep(3.5, 11.0, distT));
     vec3 N = safeNorm(vec3(-(hx - h0) * (bumpAmp / eps), 1.0, -(hz - h0) * (bumpAmp / eps)));
 
-    // Sparse delicate windblown snow-dust ribbons clinging to surface micro-hollows
-    // (swept back when uOpen -> 1.0 to expose pure mirror-clear black ice)
-    float driftRaw = fbm2(rot2(0.32) * p.xz * vec2(0.85, 2.3) + vec2(3.7, -1.2));
-    // Keep hero center clear so the bubble stacks read unobstructed!
-    float centerClear = smoothstep(0.35, 1.35, length(p.xz - vec2(0.0, 0.10)));
-    float snowMask = smoothstep(0.56, 0.78, driftRaw) * centerClear * (1.0 - 0.85 * sat(uOpen));
+    // Crisp wind-sculpted powdery sastrugi frost wisps on the distant perimeter (swept away when uOpen -> 1.0)
+    vec2 sastrugiUV = rot2(0.28) * p.xz;
+    float driftRaw = fbm2(sastrugiUV * vec2(1.05, 3.2) + vec2(3.7, -1.2))
+                   + 0.24 * (vnoise2(sastrugiUV * vec2(5.5, 14.0)) - 0.5);
+    float centerClear = smoothstep(0.45, 1.45, length(p.xz - vec2(0.0, 0.10)));
+    float snowMask = smoothstep(0.58, 0.74, driftRaw) * centerClear * (1.0 - 0.85 * sat(uOpen));
 
     // 1. Snell refraction into the clear black ice slab (methane bubble stacks + fractures)
     vec3 refrDir = refract(rd, N, 1.0 / IOR_ICE);

@@ -181,20 +181,21 @@ float woodBranchSDF(vec3 pWorld, out float isBark) {
     float peelLip = exp(-sq((bMask - 0.46) / 0.20)) * 0.009;
     float rSurf = rWood + bMask * (0.014 + barkCrag) + peelLip;
 
-    // Ragged broken branch ends (smoothly capped, zero artifacts)
+    // Ragged broken branch ends + realistic jagged splintered bark-stub off the back-left
     float dCyl = rad - rSurf;
-    float endDist = abs(pb.x) - 1.38 + 0.035 * (vnoise2(vec2(theta * 2.5, pb.x)) - 0.5);
+    float endDist = abs(pb.x) - 1.38 + 0.038 * (vnoise2(vec2(theta * 3.2, pb.x)) - 0.5);
     vec2 qCap = vec2(dCyl, endDist);
     float dBranch = length(max(qCap, 0.0)) + min(max(qCap.x, qCap.y), 0.0);
 
-    // Small broken side twig off the back-left
-    vec3 stubOrg = branchCenterLocal(-0.76) + vec3(0.0, 0.04, 0.07);
+    // Gnarly crooked dead wooden snag branching obliquely off back-left (rough splintered bark, never a smooth cone!)
+    vec3 stubOrg = branchCenterLocal(-0.82) + vec3(0.0, 0.02, 0.07);
     vec3 sp = pb - stubOrg;
-    vec3 stubDir = safeNorm(vec3(-0.36, 0.66, 0.66));
-    float proj = clamp(dot(sp, stubDir), 0.0, 0.32);
-    float dStub = length(sp - stubDir * proj) - mix(0.062, 0.032, proj / 0.32) + 0.004 * vnoise3(pb * 22.0);
+    vec3 stubDir = safeNorm(vec3(-0.52, 0.44, 0.73));
+    float proj = clamp(dot(sp, stubDir), 0.0, 0.24);
+    float gnarl = 0.009 * (fbm2(vec2(proj * 18.0, safeAtan(sp.z, sp.y) * 3.0)) - 0.5);
+    float dStub = length(sp - stubDir * proj) - mix(0.056, 0.028, proj / 0.24) + gnarl;
 
-    dBranch = smin(dBranch, dStub, 0.022);
+    dBranch = smin(dBranch, dStub, 0.020);
     isBark = bMask;
     return dBranch * 0.82;
 }
@@ -485,31 +486,39 @@ float calcAO(vec3 p, vec3 n) {
 // -----------------------------------------------------------------------------
 vec3 shadeForestFloor(vec3 p, vec3 N, vec3 rd, vec3 keyDir, vec3 keyCol, vec3 fillCol, float sh, float ao) {
     vec3 V = -rd;
-    float mossNoise = fbm2(p.xz * 2.5 + vec2(-1.3, 2.7));
-    float leafNoise = fbm2(p.xz * 6.4 + vec2(4.2, -3.1));
-    float mossMask = smoothstep(0.40, 0.72, mossNoise);
+    // Tactile woodland floor: rich dark wet humus, velvety moss cushions & organic crinkled leaf-litter patches
+    float mossNoise = fbm2(p.xz * 2.6 + vec2(-1.3, 2.7));
+    float mossDetail = fbm2(p.xz * 26.0 + vec2(3.1, -4.2));
+    float mossMask = smoothstep(0.42, 0.74, mossNoise);
 
-    vec3 humusCol = (uLightMode == 1) ? vec3(0.08) : vec3(0.062, 0.044, 0.032);
-    vec3 leafCol  = (uLightMode == 1) ? vec3(0.14) : vec3(0.145, 0.082, 0.046);
-    vec3 mossCol  = (uLightMode == 1) ? vec3(0.13) : vec3(0.058, 0.122, 0.048);
+    // Organic crinkled fallen leaf litter (domain-warped irregular russet patches, zero geometric ovals!)
+    vec2 lw = p.xz + 0.14 * vec2(fbm2(p.xz * 5.0), fbm2(p.xz * 5.0 + 7.1));
+    float litterRaw = fbm2(lw * 5.2 + vec2(4.2, -3.1)) * 0.65 + vnoise2(lw * 16.0) * 0.35;
+    float leafMask = smoothstep(0.56, 0.78, litterRaw) * (1.0 - mossMask * 0.75);
+    float leafVein = vnoise2(lw * 34.0);
 
-    vec3 albedo = mix(humusCol, leafCol, smoothstep(0.44, 0.78, leafNoise) * 0.58);
-    albedo = mix(albedo, mossCol, mossMask * 0.76);
+    vec3 humusCol = (uLightMode == 1) ? vec3(0.068) : vec3(0.052, 0.036, 0.024);
+    vec3 leafCol  = (uLightMode == 1) ? vec3(0.145) : mix(vec3(0.148, 0.082, 0.042), vec3(0.105, 0.062, 0.034), leafVein);
+    vec3 mossCol  = (uLightMode == 1) ? vec3(0.13)  : mix(vec3(0.044, 0.102, 0.038), vec3(0.086, 0.165, 0.062), mossDetail);
 
-    float frostTip = smoothstep(0.64, 0.88, fbm2(p.xz * 18.0)) * mossMask;
-    albedo = mix(albedo, (uLightMode == 1) ? vec3(0.38) : vec3(0.36, 0.42, 0.46), frostTip * 0.30);
+    vec3 albedo = mix(humusCol, mossCol, mossMask * 0.80);
+    albedo = mix(albedo, leafCol * (0.88 + 0.24 * leafVein), leafMask * 0.82);
 
-    float eps = 0.008;
-    float m0 = fbm2(p.xz * 14.0);
-    float mx = fbm2((p.xz + vec2(eps, 0.0)) * 14.0);
-    float mz = fbm2((p.xz + vec2(0.0, eps)) * 14.0);
-    vec3 nG = safeNorm(N - vec3(mx - m0, 0.0, mz - m0) * (0.0028 / eps));
+    // Delicate hoar-frost rime dusting on raised moss tips & leaf rims
+    float frostTip = smoothstep(0.62, 0.88, fbm2(p.xz * 22.0)) * (mossMask * 0.7 + leafMask * 0.5);
+    albedo = mix(albedo, (uLightMode == 1) ? vec3(0.42) : vec3(0.42, 0.48, 0.52), frostTip * 0.32);
+
+    float eps = 0.006;
+    float m0 = fbm2(p.xz * 18.0);
+    float mx = fbm2((p.xz + vec2(eps, 0.0)) * 18.0);
+    float mz = fbm2((p.xz + vec2(0.0, eps)) * 18.0);
+    vec3 nG = safeNorm(N - vec3(mx - m0, 0.0, mz - m0) * (0.0036 / eps));
 
     float ndl = sat(dot(nG, keyDir));
-    float spec = ggxSpec(nG, V, keyDir, mix(0.34, 0.68, mossMask));
+    float spec = ggxSpec(nG, V, keyDir, mix(0.32, mix(0.66, 0.24, leafMask), mossMask));
 
-    vec3 col = albedo * (keyCol * ndl * sh * 0.68 + fillCol * (0.42 + 0.58 * nG.y) * ao * 0.92);
-    col += keyCol * spec * 0.18 * sh;
+    vec3 col = albedo * (keyCol * ndl * sh * 0.70 + fillCol * (0.42 + 0.58 * nG.y) * ao * 0.92);
+    col += keyCol * spec * (0.18 + 0.22 * leafMask) * sh;
     return max(vec3(0.0), col);
 }
 
@@ -518,40 +527,45 @@ vec3 shadeDecayingWood(vec3 p, vec3 N, vec3 rd, float isBark, vec3 keyDir, vec3 
     float s, rad, theta;
     branchCoords(p, s, rad, theta);
 
-    // Rich longitudinal broadleaf wood fibers & tiny dark medullary ray pores feeding the hair ice
-    float grain1 = fbm2(vec2(s * 6.5, theta * 22.0));
-    float grain2 = vnoise2(vec2(s * 24.0, theta * 54.0));
-    float rayPores = smoothstep(0.66, 0.90, vnoise2(vec2(s * 44.0, theta * 72.0)));
+    // Fine longitudinal broadleaf wood fibers & tiny dark medullary ray pores feeding the hair ice!
+    float grain1 = fbm2(vec2(s * 7.5, theta * 26.0));
+    float grain2 = vnoise2(vec2(s * 32.0, theta * 74.0));
+    float splinter = smoothstep(0.72, 0.94, vnoise2(vec2(s * 14.0, theta * 62.0)));
+    // Tiny aligned radial medullary ray pores right on the bare damp wood surface
+    float rayPores = smoothstep(0.68, 0.90, vnoise2(vec2(s * 54.0, theta * 88.0)));
 
-    // Wet waterlogged mahogany-umber heartwood (strong dark contrast against bright silky hair ice!)
-    vec3 bareDark  = (uLightMode == 1) ? vec3(0.065) : vec3(0.058, 0.032, 0.020);
-    vec3 bareLight = (uLightMode == 1) ? vec3(0.155) : vec3(0.162, 0.098, 0.058);
-    vec3 bareWood  = mix(bareDark, bareLight, 0.30 + 0.46 * grain1 + 0.24 * grain2);
+    // Wet waterlogged mahogany-umber heartwood with crisp dark fiber streaks
+    vec3 bareDark  = (uLightMode == 1) ? vec3(0.058) : vec3(0.054, 0.028, 0.017);
+    vec3 bareLight = (uLightMode == 1) ? vec3(0.165) : vec3(0.175, 0.104, 0.060);
+    vec3 bareWood  = mix(bareDark, bareLight, 0.26 + 0.46 * grain1 + 0.28 * grain2);
+    bareWood *= (1.0 + 0.20 * splinter);
 
-    // Subtle pale whitish mycelial traces of Exidiopsis effusa along damp wood cracks
-    float mycel = smoothstep(0.70, 0.90, fbm2(vec2(s * 14.0, theta * 12.0) + 4.3)) * (1.0 - isBark);
-    bareWood = mix(bareWood, (uLightMode == 1) ? vec3(0.42) : vec3(0.42, 0.45, 0.44), mycel * 0.36);
+    // Subtle delicate pale frosty emerging hair-ice root fuzz & Exidiopsis effusa hyphae right on bare damp wood!
+    float rootFuzz = smoothstep(0.64, 0.90, fbm2(vec2(s * 22.0, theta * 38.0) + 4.3)) * (1.0 - isBark) * smoothstep(-0.6, 0.6, cos(theta));
+    bareWood = mix(bareWood, (uLightMode == 1) ? vec3(0.56) : vec3(0.54, 0.60, 0.64), rootFuzz * 0.42);
 
-    // Craggy dark bark with damp forest moss patches
-    float barkMoss = smoothstep(0.48, 0.76, fbm2(vec2(s * 6.0, theta * 5.0) - 2.1));
-    vec3 barkCol = (uLightMode == 1) ? vec3(0.09) : vec3(0.075, 0.060, 0.048);
-    vec3 lichenCol = (uLightMode == 1) ? vec3(0.20) : vec3(0.10, 0.185, 0.085);
-    barkCol = mix(barkCol, lichenCol, barkMoss * 0.68);
+    // Craggy fissured dark bark with velvety olive-moss patches
+    float barkCrack = smoothstep(0.62, 0.88, vnoise2(vec2(s * 11.0, theta * 18.0)));
+    float barkMoss  = smoothstep(0.52, 0.78, fbm2(vec2(s * 6.5, theta * 5.5) - 2.1));
+    vec3 barkCol = (uLightMode == 1) ? vec3(0.085) : vec3(0.072, 0.056, 0.044);
+    barkCol *= (1.0 - 0.35 * barkCrack);
+    vec3 lichenCol = (uLightMode == 1) ? vec3(0.19) : vec3(0.085, 0.165, 0.072);
+    barkCol = mix(barkCol, lichenCol, barkMoss * 0.64);
 
     vec3 albedo = mix(bareWood, barkCol, isBark);
-    albedo *= (1.0 - 0.28 * rayPores * (1.0 - isBark));
+    albedo *= (1.0 - 0.34 * rayPores * (1.0 - isBark));
 
-    // Fine wood-fiber micro-normal
-    float eps = 0.004;
-    float g0 = vnoise2(vec2(s * 24.0, theta * 52.0));
-    float gs = vnoise2(vec2((s + eps) * 24.0, theta * 52.0));
-    float gt = vnoise2(vec2(s * 24.0, (theta + eps * 4.0) * 52.0));
+    // Crisp wood-fiber & bark-fissure micro-normal
+    float eps = 0.003;
+    float g0 = vnoise2(vec2(s * 32.0, theta * 68.0));
+    float gs = vnoise2(vec2((s + eps) * 32.0, theta * 68.0));
+    float gt = vnoise2(vec2(s * 32.0, (theta + eps * 4.0) * 68.0));
     vec3 eThLocal = vec3(0.0, -sin(theta), cos(theta));
     vec2 eThWXZ = rot2(-0.46) * eThLocal.xz;
     vec3 eThW = safeNorm(vec3(eThWXZ.x, eThLocal.y, eThWXZ.y));
     vec2 eAxWXZ = rot2(-0.46) * vec2(1.0, 0.0);
     vec3 eAxW = vec3(eAxWXZ.x, 0.0, eAxWXZ.y);
-    vec3 nWood = safeNorm(N + eAxW * ((gs - g0) * 0.16) + eThW * ((gt - g0) * 0.28));
+    vec3 nWood = safeNorm(N + eAxW * ((gs - g0) * 0.22) + eThW * ((gt - g0) * 0.38));
 
     float wetRough = mix(0.22, 0.56, isBark);
     float ndl = sat(dot(nWood, keyDir));
@@ -579,30 +593,31 @@ vec3 shadeHairIce(vec3 p, vec3 N, vec3 rd, float strandVal, float extrudeFrac, v
     vec3 fc, dummyT;
     evalHairFlow(s, theta, rOut, fc, dummyT);
 
-    // Anisotropically stretched multi-octave parallel silky hair-ice filament field!
-    // Every octave runs strictly parallel along the swept streamline (stretched 40:1 along fc.y)
+    // Gossamer ultra-fine parallel silky hair-ice filament spectrum (strictly parallel along swept streamline!)
     float warp = 0.14 * (fbm2(vec2(fc.x * 2.8, fc.y * 1.1)) - 0.5);
     float sc = fc.x + warp;
-    float fMed   = vnoise2(vec2(sc * 26.0,  fc.y * 1.2));
-    float fFine  = vnoise2(vec2(sc * 92.0,  fc.y * 2.3));
-    float fMicro = vnoise2(vec2(sc * 220.0, fc.y * 4.0));
-    float fUltra = vnoise2(vec2(sc * 440.0, fc.y * 6.5));
+    float fMed   = vnoise2(vec2(sc * 34.0,  fc.y * 1.4));
+    float fFine  = vnoise2(vec2(sc * 135.0, fc.y * 2.8));
+    float fMicro = vnoise2(vec2(sc * 330.0, fc.y * 5.0));
+    float fGoss  = vnoise2(vec2(sc * 680.0, fc.y * 8.5));
 
-    // Analytic transverse derivative across the parallel filaments -> crisp cylindrical silk micro-normals!
-    float dEps = 0.0012;
-    float fFineR  = vnoise2(vec2((sc + dEps) * 92.0,  fc.y * 2.3));
-    float fMicroR = vnoise2(vec2((sc + dEps * 0.5) * 220.0, fc.y * 4.0));
-    float gStrand = (fFineR - fFine) * 4.8 + (fMicroR - fMicro) * 3.2;
-    vec3 nSilk = safeNorm(N + bitan * clamp(gStrand, -0.58, 0.58));
+    // Sharp transverse normal derivative across thousands of ultra-fine parallel ice threads!
+    float dEps = 0.0007;
+    float fFineR  = vnoise2(vec2((sc + dEps) * 135.0, fc.y * 2.8));
+    float fMicroR = vnoise2(vec2((sc + dEps * 0.5) * 330.0, fc.y * 5.0));
+    float fGossR  = vnoise2(vec2((sc + dEps * 0.3) * 680.0, fc.y * 8.5));
+    float gStrand = (fFineR - fFine) * 5.5 + (fMicroR - fMicro) * 4.2 + (fGossR - fGoss) * 2.8;
+    vec3 nSilk = safeNorm(N + bitan * clamp(gStrand, -0.68, 0.68));
 
-    // Inter-filament self-shadowing / crevice contrast across thousands of fine parallel hairs!
-    float filamentCrevice = sat(0.18 * fMed + 0.38 * fFine + 0.28 * fMicro + 0.16 * fUltra);
-    float threadContrast = mix(0.42, 1.08, smoothstep(0.15, 0.85, filamentCrevice));
+    // High-contrast gossamer thread ridges vs deep cool glacial shadowed grooves between fine parallel hairs!
+    float filamentCrevice = sat(0.14 * fMed + 0.32 * fFine + 0.32 * fMicro + 0.22 * fGoss);
+    float sharpThread = smoothstep(0.42, 0.84, fMicro * 0.55 + fGoss * 0.45);
+    float threadContrast = mix(0.36, 1.12, smoothstep(0.12, 0.86, filamentCrevice));
 
-    // Cool glacial-blue-gray inter-thread valleys vs pure luminous ivory-white silk crests!
-    vec3 valleyCol = (uLightMode == 1) ? vec3(0.38) : vec3(0.40, 0.50, 0.60);
-    vec3 crestCol  = (uLightMode == 1) ? vec3(0.88) : vec3(0.90, 0.94, 0.99);
-    vec3 albedo = mix(valleyCol, crestCol, smoothstep(0.16, 0.86, filamentCrevice));
+    // Cool icy-slate inter-filament shadows vs luminous pure spun-silk white gossamer hair crests!
+    vec3 valleyCol = (uLightMode == 1) ? vec3(0.32) : vec3(0.32, 0.44, 0.56);
+    vec3 crestCol  = (uLightMode == 1) ? vec3(0.92) : vec3(0.92, 0.96, 1.00);
+    vec3 albedo = mix(valleyCol, crestCol, sat(smoothstep(0.16, 0.84, filamentCrevice) * 0.78 + sharpThread * 0.34));
 
     // Subtle dark wood-pore tint right at the emergence root (extrudeFrac < 0.16)
     vec3 rootCol = (uLightMode == 1) ? vec3(0.26) : vec3(0.28, 0.30, 0.34);
@@ -742,11 +757,11 @@ void getCamera(out vec3 ro, out vec3 ta, out float focal) {
     float phase = fract(uTime / 3.0);
     float sway = 0.035 * sin(TAU * phase);
     if (uCamMode == 1) {
-        // ~2.5x Macro close-up framing BOTH the dark wet decaying wood pores/peeling bark
-        // AND the silky parallel combed hair-ice locks extruding right out of the wood!
-        ro = vec3(-0.34 + sway * 0.30, 0.62, -0.82);
-        ta = vec3(-0.18, 0.23, 0.06);
-        focal = 2.45;
+        // ~2.5x Macro close-up framing the bare wet mahogany wood, peeling mossy bark edge,
+        // and thousands of gossamer silky parallel hair-ice filaments emerging from the wood pores!
+        ro = vec3(-0.36 + sway * 0.30, 0.54, -0.84);
+        ta = vec3(-0.22, 0.21, 0.04);
+        focal = 2.42;
     } else {
         // Hero 3/4 diagonal woodland perspective along the mossy decaying branch & silky hair-ice locks
         ro = vec3(0.32 + sway, 0.78, -1.64);

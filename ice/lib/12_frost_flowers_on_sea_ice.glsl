@@ -217,39 +217,42 @@ float dendriticTierSDF(
     float av = abs(v);
 
     // True 60-degree hexagonal dendritic side-branching lattice:
-    // Side pinnae branch at 60 deg from main crystal axis (cot(60 deg) = 0.57735)
-    float sPrimary = (u - av * 0.57735) * 24.5 + h2 * 2.5;
-    float sSecondary = (u - av * 0.57735) * 56.0 + h4 * 3.1;
+    // Primary pinnae + delicate secondary sub-needles branching at 60 deg (cot 60 = 0.57735)
+    float sPrimary   = (u - av * 0.57735) * 32.0 + h2 * 2.5;
+    float sSecondary = (u - av * 0.57735) * 74.0 + h4 * 3.1;
 
-    // Sharp triangular crystal needle teeth (much crisper than smooth sine!)
+    // Sharp triangular crystal needle teeth (feathered dendritic fern habit)
     float tooth1 = triWave(sPrimary);
     float tooth2 = triWave(sSecondary);
 
-    // Feather envelope: slender wet stem -> broad lacy 60-deg dendritic ice plume -> crisp crystal tip
-    float env = sin(PI * safePow(uNorm, 0.72));
-    float branchDepth = mix(0.46, 1.0, safePow(tooth1, 0.95));
-    float subTeeth = 0.86 + 0.14 * tooth2;
-    float halfW = frondWid * (0.84 + 0.32 * h3) * (0.18 + 0.96 * env) * branchDepth * subTeeth;
-    halfW *= (1.0 - smoothstep(0.84, 1.0, uNorm) * 0.82);
+    // Delicate lacy feather envelope tapering to a needle-sharp ice crystal tip
+    float env = sin(PI * safePow(uNorm, 0.70));
+    float branchDepth = mix(0.38, 1.0, safePow(tooth1, 0.90));
+    float subTeeth = 0.78 + 0.22 * tooth2;
+    float halfW = frondWid * (0.84 + 0.32 * h3) * (0.16 + 0.98 * env) * branchDepth * subTeeth;
+    halfW *= (1.0 - smoothstep(0.82, 1.0, uNorm) * 0.86);
 
-    // Sharp crystalline midrib + raised diagonal 60-deg dendritic side-plumes
-    float midrib = exp(-sq(av / max(frondWid * 0.15, 1e-4)));
-    float sideSpine = safePow(tooth1, 1.75) * smoothstep(0.05, 0.28, uNorm);
-    float halfT = frondThick * (0.42 + 0.95 * midrib + 0.80 * sideSpine) * (1.0 - 0.52 * uNorm);
+    // Razor-thin diamond/lozenge crystalline cross-section: thicker central midrib tapering to
+    // knife-thin translucent crystal edges (NO boxy flat square-walled cardboard teeth!)
+    float relV = sat(av / max(halfW + 0.002, 1e-4));
+    float midrib = exp(-sq(av / max(frondWid * 0.14, 1e-4)));
+    float sideSpine = safePow(tooth1, 1.8) * smoothstep(0.05, 0.26, uNorm);
+    float edgeTaper = 1.0 - 0.74 * relV;
+    float halfT = frondThick * (0.28 + 0.88 * midrib + 0.62 * sideSpine) * edgeTaper * (1.0 - 0.56 * uNorm);
 
-    // Core feather slab SDF
-    float dU = max(-u + 0.008, u - effLen);
+    // Core feather slab SDF with knife-edge bevel
+    float dU = max(-u + 0.007, u - effLen);
     float dV = av - halfW;
     float dW = abs(w) - halfT;
     vec3 dVec = vec3(dU, dV, dW);
     float dBlade = length(max(dVec, 0.0)) + min(max(dVec.x, max(dVec.y, dVec.z)), 0.0);
 
-    // Crisp V-shaped feathery notches between 60-deg dendritic side-branches (preserving lacy pinnae)
-    float awayFromMidrib = smoothstep(0.22, 0.56, av / max(frondWid * 0.82, 1e-4));
-    float notchCarve = (1.0 - tooth1) * 0.0072 * awayFromMidrib * smoothstep(0.08, 0.30, uNorm);
-    float fineCarve = (1.0 - tooth2) * 0.0020 * awayFromMidrib * smoothstep(0.12, 0.42, uNorm);
+    // Crisp V-shaped feathery notches + secondary crystalline serrations
+    float awayFromMidrib = smoothstep(0.18, 0.52, av / max(frondWid * 0.82, 1e-4));
+    float notchCarve = (1.0 - tooth1) * 0.0082 * awayFromMidrib * smoothstep(0.07, 0.28, uNorm);
+    float fineCarve  = (1.0 - tooth2) * 0.0026 * awayFromMidrib * smoothstep(0.10, 0.38, uNorm);
 
-    return (dBlade + notchCarve + fineCarve) * 0.82;
+    return (dBlade + notchCarve + fineCarve) * 0.78;
 }
 
 // Single frost flower rosette: craggy crystalline rime core + 4 stacked dendritic tiers
@@ -268,26 +271,22 @@ float flowerSDF(vec3 p, vec4 fs, out float localHeight) {
 
     vec3 qs = q / sc;
 
-    // 4 overlapping tiers of delicate feathery 60-deg dendritic ice plumes:
-    // Tier 0: Low creeping basal frost feathers hugging the brine skim (11 plumes)
+    // 4 overlapping tiers of ultra-delicate feathery 60-deg dendritic ice plumes (razor-thin crystal blades!)
     float dT0 = dendriticTierSDF(
-        qs - vec3(0.0, 0.006, 0.0),
-        11.0, 0.16, 0.32, 0.062, 0.0066, seed * 0.9, seed + 0.7, growth
+        qs - vec3(0.0, 0.005, 0.0),
+        12.0, 0.15, 0.33, 0.066, 0.0044, seed * 0.9, seed + 0.7, growth
     );
-    // Tier 1: Outer spreading feathery dendrites (10 plumes)
     float dT1 = dendriticTierSDF(
-        qs - vec3(0.0, 0.012, 0.0),
-        10.0, 0.42, 0.34, 0.070, 0.0070, seed * 1.3 + 0.31, seed + 2.3, growth
+        qs - vec3(0.0, 0.011, 0.0),
+        10.0, 0.42, 0.35, 0.074, 0.0048, seed * 1.3 + 0.31, seed + 2.3, growth
     );
-    // Tier 2: Middle upward-fanning dendritic blades (8 plumes)
     float dT2 = dendriticTierSDF(
-        qs - vec3(0.0, 0.020, 0.0),
-        8.0, 0.78, 0.30, 0.064, 0.0065, seed * 1.7 + 0.68, seed + 5.1, growth
+        qs - vec3(0.0, 0.019, 0.0),
+        8.0, 0.78, 0.31, 0.066, 0.0045, seed * 1.7 + 0.68, seed + 5.1, growth
     );
-    // Tier 3: Inner upright crystalline crown feathers (6 plumes)
     float dT3 = dendriticTierSDF(
         qs - vec3(0.0, 0.026, 0.0),
-        6.0, 1.18, 0.24, 0.052, 0.0060, seed * 2.1 + 1.12, seed + 8.9, growth
+        6.0, 1.18, 0.25, 0.054, 0.0042, seed * 2.1 + 1.12, seed + 8.9, growth
     );
 
     float dPlumes = min(min(dT0, dT1), min(dT2, dT3));
@@ -384,19 +383,18 @@ void getLights(out vec3 keyDir, out vec3 keyCol, out vec3 fillCol, out vec3 rimD
 
 vec3 arcticSky(vec3 rd, vec3 keyDir, vec3 keyCol) {
     float elev = sat(rd.y);
-    // Rich polar twilight gradient: deep sapphire zenith to crisp cold arctic twilight horizon
-    vec3 zenCol = (uLightMode == 1) ? vec3(0.14) : vec3(0.048, 0.135, 0.30);
-    vec3 midCol = (uLightMode == 1) ? vec3(0.30) : vec3(0.14, 0.28, 0.50);
-    vec3 horCol = (uLightMode == 1) ? vec3(0.52) : vec3(0.46, 0.56, 0.68);
+    // Rich polar twilight gradient: deep Arctic cobalt zenith -> warm golden-peach low sun belt
+    vec3 zenCol = (uLightMode == 1) ? vec3(0.14) : vec3(0.038, 0.115, 0.28);
+    vec3 midCol = (uLightMode == 1) ? vec3(0.28) : vec3(0.12, 0.25, 0.48);
+    vec3 horCol = (uLightMode == 1) ? vec3(0.50) : vec3(0.46, 0.56, 0.68);
 
     vec3 sky = mix(horCol, midCol, smoothstep(0.0, 0.22, elev));
     sky = mix(sky, zenCol, smoothstep(0.18, 0.78, elev));
 
     float sunDot = sat(dot(rd, keyDir));
-    // Warm polar sun horizon band & Mie scatter
-    vec3 sunBelt = (uLightMode == 1) ? vec3(0.24) : vec3(0.62, 0.38, 0.20);
-    sky += sunBelt * exp(-abs(rd.y - 0.05) * 9.5) * (0.28 + 0.72 * safePow(sunDot, 2.2));
-    sky += keyCol * (0.20 * safePow(sunDot, 10.0) + 0.95 * safePow(sunDot, 140.0));
+    vec3 sunBelt = (uLightMode == 1) ? vec3(0.22) : vec3(0.72, 0.42, 0.22);
+    sky += sunBelt * exp(-abs(rd.y - 0.045) * 10.5) * (0.28 + 0.72 * safePow(sunDot, 2.0));
+    sky += keyCol * (0.22 * safePow(sunDot, 10.0) + 1.05 * safePow(sunDot, 150.0));
 
     // Soft polar stratus clouds
     if (rd.y > 0.01) {
@@ -558,66 +556,71 @@ vec3 shadeFrostFlower(vec3 p, vec3 N, vec3 rd, float flowerH, vec3 keyDir, vec3 
     float wickHeight = 0.25 + 0.14 * sat(uOpen);
     float brineWet = 1.0 - smoothstep(0.03, wickHeight + 0.10 * vnoise3(p * 24.0), flowerH);
 
-    // Sharp crystalline micro-facet normal perturbation (flat-faceted ice needles, not smooth wax)
-    float epsF = 0.0028;
-    float c0 = vnoise3(p * 68.0);
-    float cx = vnoise3(p * 68.0 + vec3(epsF * 68.0, 0.0, 0.0));
-    float cy = vnoise3(p * 68.0 + vec3(0.0, epsF * 68.0, 0.0));
-    float cz = vnoise3(p * 68.0 + vec3(0.0, 0.0, epsF * 68.0));
-    vec3 microG = vec3(cx - c0, cy - c0, cz - c0) / max(epsF * 68.0, 1e-4);
-    vec3 nFacet = safeNorm(N + microG * mix(0.28, 0.09, brineWet));
+    // Crisp multi-scale dendritic crystalline micro-facet & frosted salt-hoar normal texture
+    float epsF = 0.0022;
+    float c0 = vnoise3(p * 82.0) + 0.45 * vnoise3(p * 195.0);
+    float cx = vnoise3(p * 82.0 + vec3(epsF * 82.0, 0.0, 0.0)) + 0.45 * vnoise3(p * 195.0 + vec3(epsF * 195.0, 0.0, 0.0));
+    float cy = vnoise3(p * 82.0 + vec3(0.0, epsF * 82.0, 0.0)) + 0.45 * vnoise3(p * 195.0 + vec3(0.0, epsF * 195.0, 0.0));
+    float cz = vnoise3(p * 82.0 + vec3(0.0, 0.0, epsF * 82.0)) + 0.45 * vnoise3(p * 195.0 + vec3(0.0, 0.0, epsF * 195.0));
+    vec3 microG = vec3(cx - c0, cy - c0, cz - c0) / max(epsF * 82.0, 1e-4);
+    vec3 nFacet = safeNorm(N + microG * mix(0.22, 0.08, brineWet));
 
-    // Albedo: crisp snowy-white dry dendritic plumes; translucent wet teal-gray brine-wicked bases
-    vec3 dryIce = (uLightMode == 1) ? vec3(0.88) : vec3(0.86, 0.92, 0.98);
-    vec3 wetBrineIce = (uLightMode == 1) ? vec3(0.38) : vec3(0.24, 0.42, 0.54);
-    vec3 albedo = mix(dryIce, wetBrineIce, brineWet * 0.78);
+    // Luminous icy-crystalline palette (NO muddy dark-brown center shadows!):
+    // Dry upper dendrites = pure snowy-crystalline ice white; brine-wicked bases = glossy translucent glacial teal!
+    vec3 dryIce      = (uLightMode == 1) ? vec3(0.88) : vec3(0.88, 0.94, 1.00);
+    vec3 wetBrineIce = (uLightMode == 1) ? vec3(0.46) : vec3(0.32, 0.56, 0.72);
+    vec3 albedo = mix(dryIce, wetBrineIce, brineWet * 0.74);
 
-    // Subtle frosted hydrohalite salt crust where capillary brine evaporates on lower stems
-    float saltLine = exp(-sq((flowerH - wickHeight) / 0.08)) * smoothstep(0.35, 0.78, vnoise3(p * 48.0));
-    albedo = mix(albedo, (uLightMode == 1) ? vec3(0.95) : vec3(0.95, 0.96, 0.98), saltLine * 0.45);
+    // Sparkling precipitated mirabilite/hydrohalite salt-frost micro-crust right along the brine-to-dry wicking rim!
+    float saltBand = exp(-sq((flowerH - wickHeight) / 0.085)) * smoothstep(0.30, 0.80, vnoise3(p * 72.0));
+    float frostSugar = smoothstep(0.42, 0.85, vnoise3(p * 145.0)) * (1.0 - brineWet * 0.5);
+    albedo = mix(albedo, (uLightMode == 1) ? vec3(0.96) : vec3(0.95, 0.97, 1.00), sat(saltBand * 0.55 + frostSugar * 0.25));
 
-    // Crisp crystal diffuse + wrap scatter for airy ice feathers
+    // Crisp crystal diffuse + translucent icy bounce inside rosette heart
     float ndl = sat(dot(nFacet, keyDir));
-    float wrapDiff = sat((dot(nFacet, keyDir) + 0.28) / 1.28);
+    float wrapDiff = sat((dot(nFacet, keyDir) + 0.34) / 1.34);
     float ndr = sat(dot(nFacet, rimDir));
 
-    // Translucent ice subsurface forward scattering (glacial turquoise core -> warm sun rim)
-    float thinness = smoothstep(0.10, 0.80, flowerH) * (0.58 + 0.42 * (1.0 - abs(dot(N, V))));
-    vec3 backH = safeNorm(-keyDir + N * 0.38);
-    float sssForward = safePow(sat(dot(V, backH)), 3.0);
-    float sssBroad = sat(dot(-V, keyDir) * 0.5 + 0.5) * 0.42;
-    float sssBoost = (uLightMode == 3) ? 1.95 : ((uLightMode == 2) ? 1.25 : 1.0);
+    // Translucent ice subsurface forward scattering (glacial sapphire core -> warm golden-peach sun-kissed rims!)
+    float thinness = smoothstep(0.08, 0.80, flowerH) * (0.55 + 0.45 * (1.0 - abs(dot(N, V))));
+    vec3 backH = safeNorm(-keyDir + N * 0.36);
+    float sssForward = safePow(sat(dot(V, backH)), 2.8);
+    float sssBroad = sat(dot(-V, keyDir) * 0.5 + 0.5) * 0.45;
+    float sssBoost = (uLightMode == 3) ? 2.05 : ((uLightMode == 2) ? 1.30 : 1.0);
 
     vec3 sssTint = (uLightMode == 1)
-        ? vec3(0.72)
-        : mix(vec3(0.28, 0.68, 0.96), vec3(0.98, 0.86, 0.70), safePow(sssForward, 1.4) * 0.54);
+        ? vec3(0.74)
+        : mix(vec3(0.28, 0.74, 0.98), vec3(1.00, 0.84, 0.64), safePow(sssForward, 1.3) * 0.58);
 
-    float fres = 0.04 + 0.96 * safePow(1.0 - sat(dot(nFacet, V)), 3.8);
+    float fres = 0.04 + 0.96 * safePow(1.0 - sat(dot(nFacet, V)), 3.6);
 
-    // Wet glossy brine film specular near base vs crisp faceted crystalline sheen on upper tips
-    float rough = mix(0.20, 0.072, brineWet);
+    float rough = mix(0.18, 0.068, brineWet);
     float specKey = ggxSpec(nFacet, V, keyDir, rough);
-    float specRim = ggxSpec(nFacet, V, rimDir, 0.26);
+    float specRim = ggxSpec(nFacet, V, rimDir, 0.22);
 
-    // Diamond-dust hexagonal micro-crystal facet glints across the feathery plumes
-    vec3 spGrid = floor(p * 135.0);
+    // Sparkling hexagonal micro-crystal diamond-dust glints across feather tips & salt-crust band
+    vec3 spGrid = floor(p * 165.0);
     vec3 spRand = hash33(spGrid);
-    vec3 microN = safeNorm(N + (spRand - 0.5) * 1.5);
+    vec3 microN = safeNorm(N + (spRand - 0.5) * 1.45);
     float phase = fract(uTime / 3.0);
     vec3 halfVec = safeNorm(V + keyDir + vec3(0.025 * sin(TAU * phase), 0.0, 0.025 * cos(TAU * phase)));
-    float glint = safePow(sat(dot(microN, halfVec)), 75.0) * step(0.80, spRand.x) * (1.0 - brineWet * 0.55);
+    float glint = safePow(sat(dot(microN, halfVec)), 70.0) * step(0.76, spRand.x) * (0.45 + 0.55 * (1.0 - brineWet) + 0.45 * saltBand);
 
     vec3 envRefl = arcticSky(reflect(rd, nFacet), keyDir, keyCol);
 
+    // Glacial cyan internal scatter bounce inside the shaded rosette center so core never turns muddy brown!
+    vec3 iceBounce = (uLightMode == 1) ? vec3(0.26) : vec3(0.14, 0.34, 0.52);
+
     vec3 col = vec3(0.0);
-    col += albedo * keyCol * (0.42 * wrapDiff + 0.30 * ndl) * (0.42 + 0.58 * sh) * 0.64;
-    col += albedo * fillCol * (0.38 + 0.62 * N.y) * ao * 0.92;
-    col += albedo * rimCol * ndr * 0.32 * ao;
-    col += sssTint * keyCol * (sssForward * 0.72 + sssBroad * 0.24) * thinness * (0.38 + 0.62 * ao) * sssBoost * 0.74;
-    col += envRefl * fres * mix(0.22, 0.56, brineWet) * ao;
-    col += keyCol * specKey * mix(0.55, 1.05, brineWet) * (0.38 + 0.62 * sh);
-    col += rimCol * specRim * 0.28;
-    col += keyCol * glint * 1.85 * (0.4 + 0.6 * sh);
+    col += albedo * keyCol * (0.44 * wrapDiff + 0.32 * ndl) * (0.46 + 0.54 * sh) * 0.62;
+    col += albedo * fillCol * (0.44 + 0.56 * N.y) * (0.48 + 0.52 * ao) * 0.96;
+    col += iceBounce * (1.0 - ao) * 0.55;
+    col += albedo * rimCol * ndr * 0.34 * ao;
+    col += sssTint * keyCol * (sssForward * 0.78 + sssBroad * 0.24) * thinness * (0.42 + 0.58 * ao) * sssBoost * 0.78;
+    col += envRefl * fres * mix(0.24, 0.54, brineWet) * (0.45 + 0.55 * ao);
+    col += keyCol * specKey * mix(0.58, 1.05, brineWet) * (0.42 + 0.58 * sh);
+    col += rimCol * specRim * 0.30;
+    col += keyCol * glint * 2.10 * (0.45 + 0.55 * sh);
 
     return max(vec3(0.0), col);
 }

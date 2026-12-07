@@ -232,14 +232,13 @@ float candleRaftSDF(vec3 p, out float candleSeed, out float seamProx) {
     float edgeBob = 0.008 * sin(TAU * phase + h1 * TAU) * looseEdge;
     float colH = mix(0.50, 0.26, looseEdge) + (h1 - 0.5) * 0.22 + edgeBob;
 
-    // Inter-column vertical solar melt seam width (smoothly continuous across neighboring cells!)
+    // Inter-column vertical solar melt seam width (clean Lipschitz-exact polygonal prism walls -> ZERO silhouette fuzz!)
     float smoothEdge = smoothstep(-0.34, 0.02, fp);
-    float gapHalfW = mix(0.0065, 0.0135, smoothEdge) + 0.0075 * sat(uOpen);
-    float meltWaist = 0.0028 * exp(-sq((p.y - 0.04) / 0.08));
-    float verticalFlute = 0.0016 * sin(p.y * 30.0) + 0.0014 * (vnoise3(vec3(p.xz * 30.0, p.y * 6.0)) - 0.5);
+    float gapHalfW = mix(0.0088, 0.0158, smoothEdge) + 0.0075 * sat(uOpen);
+    float meltWaist = 0.0024 * exp(-sq((p.y - 0.04) / 0.08));
 
-    // Distance to vertical polygonal prism wall (negative inside candle, positive in meltwater seam!)
-    float dSide = (gapHalfW + meltWaist + verticalFlute) - edgeDist;
+    // Distance to vertical polygonal prism wall (smooth, clean, zero high-freq SDF jitter!)
+    float dSide = (gapHalfW + meltWaist) - edgeDist;
 
     // Slight slanted wet solar-melted crystal top on each individual candle
     vec2 topTilt = (vec2(h1, h2) - 0.5) * 0.26;
@@ -247,12 +246,15 @@ float candleRaftSDF(vec3 p, out float candleSeed, out float seamProx) {
     float dTop = p.y - topH;
 
     // Crisp wet polygonal crystal bevel
-    float bevel = 0.0045;
+    float bevel = 0.0042;
     vec2 d2 = vec2(dSide + bevel, dTop + bevel);
     float dCandle = length(max(d2, 0.0)) + min(max(d2.x, d2.y), 0.0) - bevel;
 
+    // Exact Voronoi neighbor-cell clamp: prevents stepping across a shorter cell's air into a taller neighbor column!
+    dCandle = min(dCandle, edgeDist + 0.0055);
+
     seamProx = 1.0 - smoothstep(0.0, 0.020, edgeDist - gapHalfW);
-    return dCandle * 0.68;
+    return dCandle * 0.78;
 }
 
 // Single detached/tilting/floating polygonal ice candle rod
@@ -268,14 +270,13 @@ float detachedCandleSDF(vec3 p, vec3 pos, vec3 rotAng, float rad, float halfLen,
     q.yz = rot2(rotAng.x) * q.yz;
     q.xy = rot2(rotAng.z) * q.xy;
 
-    // Slender irregular polygonal prism (matching the Voronoi raft candle width!) + subtle vertical melt fluting
-    float flute = 0.0018 * sin(q.y * 30.0 + seed * 12.0) + 0.0014 * (vnoise3(q * 28.0) - 0.5);
-    float dHex = sdHex2D(q.xz * vec2(1.0, 0.86 + 0.26 * hash11(seed * 7.1)), rad) + flute;
+    // Slender irregular polygonal prism (matching Voronoi raft candles, crisp clean edges!)
+    float dHex = sdHex2D(q.xz * vec2(1.0, 0.86 + 0.26 * hash11(seed * 7.1)), rad);
     float dY   = abs(q.y) - halfLen;
 
-    float bevel = 0.0045;
+    float bevel = 0.0042;
     vec2 w = vec2(dHex + bevel, dY + bevel);
-    return (length(max(w, 0.0)) + min(max(w.x, w.y), 0.0) - bevel) * 0.80;
+    return (length(max(w, 0.0)) + min(max(w.x, w.y), 0.0) - bevel) * 0.86;
 }
 
 // 6 loosened, leaning & gently bobbing outer slender ice candles in the foreground meltwater embayment!
@@ -476,6 +477,28 @@ float calcAO(vec3 p, vec3 n) {
     return clamp(1.0 - 2.9 * occ, 0.18, 1.0);
 }
 
+// Fast 24-step raymarched reflection of the vertical ice candles in the dark rippling spring meltwater!
+float traceCandleReflection(vec3 ro, vec3 rd, out vec3 reflHitCol, vec3 keyDir, vec3 keyCol) {
+    reflHitCol = vec3(0.0);
+    float t = 0.025;
+    for (int i = 0; i < 24; i++) {
+        vec3 p = ro + rd * t;
+        if (p.y > 0.62 || t > 2.4) break;
+        float d = mapCandlesOnly(p);
+        if (d < 0.006) {
+            float hGrad = sat(p.y / 0.48);
+            vec3 iceRefl = (uLightMode == 1)
+                ? mix(vec3(0.24), vec3(0.62), hGrad)
+                : mix(vec3(0.14, 0.36, 0.48), vec3(0.52, 0.78, 0.88), hGrad);
+            float lit = 0.55 + 0.45 * sat(dot(safeNorm(vec3(p.x, 0.4, p.z)), keyDir));
+            reflHitCol = iceRefl * lit * (0.65 + 0.35 * keyCol.g * 0.4);
+            return 1.0 - smoothstep(1.2, 2.4, t);
+        }
+        t += max(d * 0.80, 0.016);
+    }
+    return 0.0;
+}
+
 // -----------------------------------------------------------------------------
 // Material Shaders: Dark Spring Meltwater & Translucent Wet Rotten Ice Candles
 // -----------------------------------------------------------------------------
@@ -489,33 +512,35 @@ vec3 shadeMeltwater(vec3 p, vec3 N, vec3 rd, float distT, vec3 keyDir, vec3 keyC
     vec3 nW = safeNorm(vec3(-(hx - h0) / eps, 1.0, -(hz - h0) / eps));
 
     float cosI = sat(dot(nW, V));
-    float F = 0.02 + 0.98 * safePow(1.0 - cosI, 5.0);
+    float F = 0.022 + 0.978 * safePow(1.0 - cosI, 4.8);
 
     vec3 reflDir = reflect(rd, nW);
     vec3 envRefl = springLakeSky(reflDir, keyDir, keyCol);
 
-    // Subtle reflection occlusion / icy reflection bounce right near the candle raft
+    // Real rippling mirror reflection of the vertical rotten candle-ice raft in the spring meltwater!
     float fp = raftFootprint(p.xz);
-    float nearRaft = 1.0 - smoothstep(-0.08, 0.55, fp);
-    vec3 candleBounce = (uLightMode == 1) ? vec3(0.28) : vec3(0.22, 0.36, 0.44);
-    envRefl = mix(envRefl, candleBounce, nearRaft * (1.0 - sat(reflDir.y * 2.8)) * 0.58);
+    float nearRaft = 1.0 - smoothstep(-0.08, 0.85, fp);
+    if (fp < 1.35 && reflDir.y > -0.02) {
+        vec3 candleRefl;
+        float hitRefl = traceCandleReflection(p + vec3(0.0, 0.014, 0.0), reflDir, candleRefl, keyDir, keyCol);
+        envRefl = mix(envRefl, candleRefl, hitRefl * 0.84);
+    }
 
     // Deep dark cold spring lake water visible through the surface (+ submerged rotten ice glow under raft!)
     float subIce = 1.0 - smoothstep(-0.10, 0.25, fp);
-    vec3 deepWater = (uLightMode == 1) ? vec3(0.042) : vec3(0.014, 0.040, 0.062);
-    vec3 subGlow   = (uLightMode == 1) ? vec3(0.14)  : vec3(0.055, 0.165, 0.220);
+    vec3 deepWater = (uLightMode == 1) ? vec3(0.038) : vec3(0.012, 0.036, 0.056);
+    vec3 subGlow   = (uLightMode == 1) ? vec3(0.14)  : vec3(0.052, 0.165, 0.225);
     vec3 waterBody = mix(deepWater, subGlow, subIce * 0.65) * (0.45 + 0.55 * sh) * ao;
 
-    // Tiny floating melt-slush brash fragments drifting near the raft shoreline
-    float brash = smoothstep(0.66, 0.86, fbm2(p.xz * 7.5 + vec2(1.4, -2.3))) * nearRaft;
-    vec3 slushCol = (uLightMode == 1) ? vec3(0.45) : vec3(0.38, 0.50, 0.58);
-    waterBody = mix(waterBody, slushCol, brash * 0.35);
+    // Fine melting brash-ice slush crystals drifting right beside the disintegrating candle raft
+    float brash = smoothstep(0.64, 0.84, fbm2(p.xz * 9.5 + vec2(1.4, -2.3))) * nearRaft * (1.0 - smoothstep(0.35, 0.85, fp));
+    vec3 slushCol = (uLightMode == 1) ? vec3(0.48) : vec3(0.42, 0.56, 0.66);
+    waterBody = mix(waterBody, slushCol, brash * 0.34);
 
-    float spec = ggxSpec(nW, V, keyDir, 0.036);
-    vec3 col = mix(waterBody, envRefl, clamp(F * 0.92, 0.02, 0.90));
-    col += keyCol * spec * 1.15 * sh;
+    float spec = ggxSpec(nW, V, keyDir, 0.032);
+    vec3 col = mix(waterBody, envRefl, clamp(F * 0.92, 0.03, 0.90));
+    col += keyCol * spec * 1.25 * sh;
 
-    // Soft horizon aerial perspective
     float fog = 1.0 - exp(-sq(max(distT - 2.2, 0.0) * 0.068));
     vec3 fogCol = springLakeSky(safeNorm(vec3(rd.x, max(rd.y, 0.012), rd.z)), keyDir, keyCol);
     return mix(max(vec3(0.0), col), fogCol, clamp(fog, 0.0, 0.94));
@@ -524,79 +549,84 @@ vec3 shadeMeltwater(vec3 p, vec3 N, vec3 rd, float distT, vec3 keyDir, vec3 keyC
 vec3 shadeCandleIce(vec3 p, vec3 N, vec3 rd, float cSeed, float seamProx, vec3 keyDir, vec3 keyCol, vec3 fillCol, vec3 rimDir, vec3 rimCol, float sh, float ao) {
     vec3 V = -rd;
 
-    // Characteristic rotten candle-ice internal vertical melt-channels & milky air-vein streaks!
-    // Stretched strongly along Y (vertical c-axis drainage tubes inside each columnar crystal!)
-    float airVeins = vnoise3(vec3(p.xz * 32.0 + cSeed * 9.0, p.y * 5.2));
-    float microBubbles = smoothstep(0.58, 0.88, vnoise3(vec3(p.xz * 64.0, p.y * 14.0)));
-    float honeycomb = sat(0.65 * airVeins + 0.35 * microBubbles);
+    // High-contrast rotten candle-ice internal vertical honeycomb melt-pipes & slender air-needle streaks!
+    float pipeLarge = vnoise3(vec3(p.xz * 48.0 + cSeed * 9.0, p.y * 4.5));
+    float pipeFine  = vnoise3(vec3(p.xz * 108.0 - cSeed * 5.0, p.y * 8.5));
+    // Crisp bright vertical trapped air needles along the columnar c-axis
+    float airNeedles = smoothstep(0.64, 0.88, pipeLarge * 0.55 + pipeFine * 0.45);
+    // Faint horizontal internal cleavage micro-cracks catching light inside individual candles
+    float horizCrack = smoothstep(0.82, 0.96, vnoise3(vec3(p.xz * 14.0 + cSeed * 4.0, p.y * 42.0)));
+    float honeycomb = sat(0.48 * pipeLarge + 0.52 * airNeedles);
 
-    // Subtle wet vertical melt-runoff micro-normal along the vertical crystal cleavage faces
-    float eps = 0.004;
-    float v0 = vnoise3(vec3(p.xz * 26.0, p.y * 7.0));
-    float vx = vnoise3(vec3((p.xz + vec2(eps, 0.0)) * 26.0, p.y * 7.0));
-    float vz = vnoise3(vec3((p.xz + vec2(0.0, eps)) * 26.0, p.y * 7.0));
-    vec3 nWet = safeNorm(N + vec3(vx - v0, 0.0, vz - v0) * 0.14);
-
-    // Wet waterline darkening: capillary meltwater wicks ~4cm up the base of every vertical candle!
-    float wetBase = 1.0 - smoothstep(0.0, 0.075, p.y);
-
-    // Rotten candle ice optical palette:
-    // Clear dark smoky-teal/slate-glass body where water-saturated, bright milky-cyan internal air veins,
-    // and frosted white sun-rotted granular cap on top faces (N.y > 0.65)!
+    // Crisp wet vertical melt-runoff fluting & granular sun-rotted top micro-normal (artifact-free shading normal!)
     float isTopFace = smoothstep(0.52, 0.88, N.y);
-    vec3 wetGlass  = (uLightMode == 1) ? vec3(0.24) : vec3(0.14, 0.30, 0.40);
-    vec3 milkyVein = (uLightMode == 1) ? vec3(0.68) : vec3(0.60, 0.78, 0.88);
-    vec3 rottedTop = (uLightMode == 1) ? vec3(0.76) : vec3(0.72, 0.82, 0.90);
+    float eps = 0.0025;
+    float v0 = vnoise3(vec3(p.xz * 44.0, p.y * 9.0)) + 0.4 * vnoise3(vec3(p.xz * 95.0, p.y * 28.0));
+    float vx = vnoise3(vec3((p.xz + vec2(eps, 0.0)) * 44.0, p.y * 9.0)) + 0.4 * vnoise3(vec3((p.xz + vec2(eps, 0.0)) * 95.0, p.y * 28.0));
+    float vy = vnoise3(vec3(p.xz * 44.0, (p.y + eps) * 9.0)) + 0.4 * vnoise3(vec3(p.xz * 95.0, (p.y + eps) * 28.0));
+    float vz = vnoise3(vec3((p.xz + vec2(0.0, eps)) * 44.0, p.y * 9.0)) + 0.4 * vnoise3(vec3((p.xz + vec2(0.0, eps)) * 95.0, p.y * 28.0));
+    vec3 gradMelt = vec3(vx - v0, (vy - v0) * 0.35, vz - v0);
+    vec3 nWet = safeNorm(N + gradMelt * mix(0.24, 0.42, isTopFace));
 
-    vec3 bodyCol = mix(wetGlass, milkyVein, smoothstep(0.25, 0.82, honeycomb) * 0.72);
-    bodyCol = mix(bodyCol, rottedTop, isTopFace * (0.45 + 0.35 * airVeins));
-    // Per-candle crystal c-axis optical tint variation (adjacent candles catch slightly different depth tones!)
-    bodyCol *= (0.86 + 0.28 * hash11(cSeed * 13.7));
-    // Darken deep inside narrow water-filled vertical inter-candle seams & at the wet waterline
-    bodyCol *= mix(1.0, 0.58, wetBase * 0.75);
-    bodyCol *= mix(1.0, 0.68, seamProx * (1.0 - isTopFace) * 0.65);
+    // Capillary meltwater waterline darkening climbing ~5 cm up the base of every vertical candle!
+    float wetBase = 1.0 - smoothstep(0.0, 0.085, p.y);
+
+    // Authentic rotten spring candle-ice palette:
+    // Smoky dark-translucent wet teal-slate glass body, crisp white-cyan internal air pipes & micro-cracks,
+    // and granular porous sun-rotted frosted top caps!
+    vec3 wetGlass  = (uLightMode == 1) ? vec3(0.20) : vec3(0.10, 0.26, 0.36);
+    vec3 milkyPipe = (uLightMode == 1) ? vec3(0.76) : vec3(0.68, 0.86, 0.95);
+    vec3 rottedTop = (uLightMode == 1) ? vec3(0.80) : vec3(0.78, 0.88, 0.95);
+
+    vec3 bodyCol = mix(wetGlass, milkyPipe, smoothstep(0.22, 0.86, honeycomb) * 0.68 + airNeedles * 0.24);
+    bodyCol += ((uLightMode == 1) ? vec3(0.30) : vec3(0.26, 0.38, 0.44)) * horizCrack * (1.0 - isTopFace) * 0.55;
+    float topPore = vnoise2(p.xz * 68.0);
+    bodyCol = mix(bodyCol, rottedTop * (0.86 + 0.22 * topPore), isTopFace * (0.52 + 0.34 * pipeLarge));
+    // Distinct per-candle crystal c-axis optical tone variation
+    bodyCol *= (0.82 + 0.34 * hash11(cSeed * 13.7));
+    // Deepen wet waterline meniscus & narrow dark water-filled inter-column seams
+    bodyCol *= mix(1.0, 0.48, wetBase * 0.80);
+    bodyCol *= mix(1.0, 0.62, seamProx * (1.0 - isTopFace) * 0.68);
 
     // Exact glossy wet-ice Fresnel (IOR = 1.31)
     float cosI = sat(dot(nWet, V));
-    float F = 0.025 + 0.975 * safePow(1.0 - cosI, 4.4);
+    float F = 0.025 + 0.975 * safePow(1.0 - cosI, 4.2);
 
     vec3 reflDir = reflect(rd, nWet);
     vec3 envRefl = springLakeSky(reflDir, keyDir, keyCol);
 
-    // Translucent glacial turquoise subsurface transmission through the wet vertical ice rods!
-    // Dramatic in Hero (sun from back-right) and jaw-dropping in Backlit mode (L=3)!
-    vec3 backH = safeNorm(-keyDir + nWet * 0.35);
+    // Translucent stained-glass glacial cyan subsurface transmission through wet vertical prisms!
+    vec3 backH = safeNorm(-keyDir + nWet * 0.34);
     float sssForward = safePow(sat(dot(V, backH)), 2.8);
-    float sssBroad   = sat(dot(-V, keyDir) * 0.5 + 0.5) * 0.40;
-    float edgeThin   = 0.45 + 0.55 * (1.0 - abs(dot(N, V)));
-    float backBoost  = (uLightMode == 3) ? 2.15 : ((uLightMode == 2) ? 1.30 : 1.0);
+    float sssBroad   = sat(dot(-V, keyDir) * 0.5 + 0.5) * 0.38;
+    float edgeThin   = 0.42 + 0.58 * (1.0 - abs(dot(N, V)));
+    float backBoost  = (uLightMode == 3) ? 2.20 : ((uLightMode == 2) ? 1.35 : 1.0);
 
     vec3 sssTint = (uLightMode == 1)
-        ? vec3(0.58)
-        : mix(vec3(0.14, 0.58, 0.76), vec3(0.68, 0.94, 0.98), honeycomb * 0.62);
+        ? vec3(0.60)
+        : mix(vec3(0.10, 0.56, 0.78), vec3(0.72, 0.95, 1.00), airNeedles * 0.65);
 
-    // Subtle upward water-caustic reflection shimmer dancing on the lower wet vertical candle faces!
+    // Shimmering upward water-caustic reflections dancing along the lower wet vertical candle faces!
     float phase = fract(uTime / 3.0);
-    float caustic = smoothstep(0.45, 0.85, vnoise2(p.xz * 12.0 + vec2(sin(TAU * phase), cos(TAU * phase)) * 0.5));
-    float causticMask = (1.0 - smoothstep(0.0, 0.20, p.y)) * (1.0 - isTopFace);
+    float caustic = smoothstep(0.44, 0.86, vnoise2(p.xz * 14.0 + vec2(sin(TAU * phase), cos(TAU * phase)) * 0.55));
+    float causticMask = (1.0 - smoothstep(0.0, 0.22, p.y)) * (1.0 - isTopFace);
 
     float ndl = sat(dot(nWet, keyDir));
     float ndr = sat(dot(nWet, rimDir));
-    float rough = mix(0.075, 0.24, isTopFace * 0.7 + honeycomb * 0.2);
+    // Mirror-slick liquid water film clearcoat on vertical side faces vs rougher sun-rotted granular tops!
+    float rough = mix(0.052, 0.28, isTopFace * 0.78 + airNeedles * 0.14);
     float specKey = ggxSpec(nWet, V, keyDir, rough);
-    float specRim = ggxSpec(nWet, V, rimDir, 0.14);
+    float specRim = ggxSpec(nWet, V, rimDir, 0.11);
 
     vec3 col = vec3(0.0);
-    col += bodyCol * keyCol * (0.48 * ndl + 0.16) * (0.35 + 0.65 * sh) * (0.42 + 0.58 * ao) * 0.62;
-    col += bodyCol * fillCol * (0.40 + 0.60 * nWet.y) * (0.35 + 0.65 * ao) * 0.95;
-    col += bodyCol * rimCol * ndr * 0.32 * ao;
-    // Translucent stained-glass glacial candle glow
-    col += sssTint * keyCol * (sssForward * 0.75 + sssBroad * 0.25) * edgeThin * (0.38 + 0.62 * ao) * backBoost * 0.72;
-    // Crisp wet mirror Fresnel reflections + dripping polygonal edge speculars + waterline caustics
-    col += envRefl * F * mix(0.88, 0.48, isTopFace) * (0.45 + 0.55 * ao);
-    col += keyCol * specKey * 1.15 * (0.38 + 0.62 * sh);
-    col += rimCol * specRim * 0.45;
-    col += ((uLightMode == 1) ? vec3(0.24) : vec3(0.22, 0.42, 0.50)) * caustic * causticMask * 0.38;
+    col += bodyCol * keyCol * (0.48 * ndl + 0.14) * (0.32 + 0.68 * sh) * (0.40 + 0.60 * ao) * 0.62;
+    col += bodyCol * fillCol * (0.38 + 0.62 * nWet.y) * (0.34 + 0.66 * ao) * 0.94;
+    col += bodyCol * rimCol * ndr * 0.34 * ao;
+    col += sssTint * keyCol * (sssForward * 0.78 + sssBroad * 0.24) * edgeThin * (0.38 + 0.62 * ao) * backBoost * 0.74;
+    col += envRefl * F * mix(0.95, 0.45, isTopFace) * (0.44 + 0.56 * ao);
+    col += keyCol * specKey * 1.30 * (0.38 + 0.62 * sh);
+    col += rimCol * specRim * 0.52;
+    col += ((uLightMode == 1) ? vec3(0.24) : vec3(0.22, 0.46, 0.54)) * caustic * causticMask * 0.42;
 
     return max(vec3(0.0), col);
 }
