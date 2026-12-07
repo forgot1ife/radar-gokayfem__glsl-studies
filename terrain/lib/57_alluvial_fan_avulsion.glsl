@@ -67,8 +67,15 @@ float fbm3(vec2 p) {
   v += 0.14 * vnoise(p);
   return v;
 }
-float ridge(vec2 p) { return 1.0 - abs(2.0 * fbm(p) - 1.0); }
-float ridge3(vec2 p) { return 1.0 - abs(2.0 * fbm3(p) - 1.0); }
+// Smooth-crested geological ridging (avoids sharp pinched abs() mountain spikes!)
+float ridge(vec2 p) {
+  float x = 2.0 * fbm(p) - 1.0;
+  return 1.0 - sqrt(x * x + 0.09);
+}
+float ridge3(vec2 p) {
+  float x = 2.0 * fbm3(p) - 1.0;
+  return 1.0 - sqrt(x * x + 0.07);
+}
 
 // Voronoi clast cells for boulder/cobble/pebble downstream sorting (adapted from Inigo Quilez, MIT)
 vec3 cells(vec2 p) {
@@ -182,12 +189,15 @@ FanInfo queryFan(vec2 q) {
   // Downstream grain-size sorting index: 1.0 = proximal boulders -> 0.0 = distal fine sand/silt
   f.grainSize = 1.0 - band(20.0, 315.0, f.r);
 
-  // Active wet thalweg ribbon inside incised distributaries
+  // Active wet braided water-thread broken naturally by partially submerged cobble/gravel islets (zero hard stripe edge!)
   float floodBoost = step(0.5, uOpen);
-  float chanW = mix(3.4, 7.8, floodBoost) * (0.72 + 0.48 * band(55.0, 220.0, f.r));
-  float braidVar = 0.58 + 0.42 * vnoise(vec2(f.r * 0.14, f.theta * 26.0));
-  f.flowMask = (1.0 - band(chanW * 0.35, chanW * braidVar, f.activeD)) *
-               band(6.0, 24.0, f.r) * (1.0 - band(295.0, 360.0, f.r));
+  float chanW = mix(4.2, 8.8, floodBoost) * (0.72 + 0.48 * band(55.0, 220.0, f.r));
+  float braidVar = 0.54 + 0.46 * fbm3(vec2(f.r * 0.14, f.theta * 32.0));
+  float rawFlow = (1.0 - band(chanW * 0.22, chanW * braidVar, f.activeD)) *
+                  band(6.0, 24.0, f.r) * (1.0 - band(295.0, 360.0, f.r));
+  // Partially submerged emergent cobble/gravel shoals breaking up the active water margin organically
+  float isletCut = band(0.52, 0.82, fbm3(q * 0.22 + vec2(3.1, -1.9))) * (1.0 - 0.65 * floodBoost);
+  f.flowMask = sat(rawFlow * (1.0 - isletCut * 0.72));
 
   // Mountain-front fault scarp behind z ~ 225 m; distant range behind z > 330 is always bedrock mountain
   float faultZ = 225.0 + 26.0 * sin(q.x * 0.0085) + 18.0 * (fbm3(q * 0.007) - 0.5);
@@ -248,26 +258,32 @@ float fanHeightEx(vec2 q, out FanInfo f) {
 
   float hFan = cone + dome + terraceLift + riserFlute + activeCut + braidBars + levee + recCut + oldCut + clastRelief + fanTex;
 
-  // 5) Craggy eroded arid fault-block mountain range & rocky boulder-choked feeder canyon throat (z > 215 m)
+  // 5) Connected, broad-shouldered fault-block desert mountain massif & rocky feeder canyon throat (z > 215 m)
+  //    Broad continuous massif spine + smooth-crested spurs (zero isolated pinched spike peaks!)
   float mtnH = 0.0;
   if (q.y > 195.0) {
     float backD = max(0.0, q.y - 216.0);
-    vec2 mw = q + 24.0 * vec2(fbm3(q * 0.008) - 0.5, fbm3(q * 0.008 + 7.1) - 0.5);
-    float spurRidge = ridge(mw * vec2(0.0072, 0.0052) + vec2(1.4, 0.0));
-    float gullyCut = ridge3(mw * vec2(0.024, 0.016) + vec2(3.1, -1.7));
-    float cragRibs = ridge3(mw * 0.055 + vec2(-1.3, 4.2));
+    vec2 mw = q + 22.0 * vec2(fbm3(q * 0.007) - 0.5, fbm3(q * 0.007 + 7.1) - 0.5);
+    float massifSpine = 0.45 + 0.55 * fbm(mw * vec2(0.0038, 0.0030) + vec2(0.8, -1.2));
+    float spurRidge = ridge(mw * vec2(0.0058, 0.0044) + vec2(1.4, 0.0));
+    float gullyCut = ridge3(mw * vec2(0.020, 0.014) + vec2(3.1, -1.7));
+    float cragRibs = ridge3(mw * 0.048 + vec2(-1.3, 4.2));
     float canyonAxis = 18.0 * sin(backD * 0.018);
     float dCanyon = abs(q.x - canyonAxis);
     float feederCarve = band(10.0, 82.0, dCanyon);
-    // Rocky canyon-mouth scree & bedrock ribs inside the feeder throat so it never looks like a smooth gray ramp
     float throatRock = (1.0 - feederCarve) * (4.5 * ridge3(q * 0.065) + 2.2 * (fbm3(q * 0.14) - 0.5)) * band(0.0, 35.0, backD);
-    float rangeRise = (32.0 + 78.0 * spurRidge + 24.0 * gullyCut + 6.5 * cragRibs) * (1.0 - exp(-backD / 140.0));
+    // Broad connected fault-block range profile: strong continuous massif base + moderate eroded ridge facets
+    float rangeRise = (48.0 * massifSpine + 56.0 * spurRidge + 18.0 * gullyCut + 5.5 * cragRibs) *
+                      (1.0 - exp(-backD / 145.0));
     mtnH = f.mtnMask * rangeRise * (0.14 + 0.86 * feederCarve) + throatRock;
-    float farPeaks = band(380.0, 740.0, q.y) * (58.0 + 82.0 * ridge(q * 0.0028 + vec2(-2.3, 4.1)));
+    // Broad connected distant desert skyline massifs behind the front range
+    float farMassif = 0.45 + 0.55 * fbm(q * 0.0022 + vec2(-2.3, 4.1));
+    float farPeaks = band(380.0, 740.0, q.y) * (66.0 * farMassif + 54.0 * ridge(q * 0.0026 + vec2(-2.3, 4.1)));
     mtnH += farPeaks;
   }
 
-  float southRange = band(-360.0, -740.0, q.y) * (34.0 + 88.0 * ridge(q * 0.0034 + vec2(5.2, -3.1)));
+  float southMassif = 0.5 + 0.5 * fbm(q * 0.0025 + vec2(5.2, -3.1));
+  float southRange = band(-360.0, -740.0, q.y) * (46.0 * southMassif + 56.0 * ridge(q * 0.0030 + vec2(5.2, -3.1)));
 
   return hFan + mtnH + southRange;
 }
@@ -511,8 +527,10 @@ vec3 fanMaterial(vec3 p, vec3 N, FanInfo f, float footprint, float phase) {
     fanCol = mix(fanCol, mtnCol, band(0.08, 0.50, f.mtnMask));
   }
 
-  // 6) Active ephemeral wash damp silt & glistening flow bed
-  float damp = f.flowMask * (1.0 - f.mtnMask);
+  // 6) Broad capillary damp gravel halo around the active wash + submerged dark cobbles (soft organic transition!)
+  float dampHalo = (1.0 - band(1.5, 9.5 + 3.0 * fbm3(q * 0.18), f.activeD)) *
+                   band(6.0, 26.0, f.r) * (1.0 - band(295.0, 365.0, f.r)) * (1.0 - f.mtnMask);
+  float damp = max(f.flowMask, dampHalo * 0.55);
   if (damp > 0.01) {
     float p0 = fract(phase);
     float p1 = fract(phase + 0.5);
@@ -520,8 +538,8 @@ vec3 fanMaterial(vec3 p, vec3 N, FanInfo f, float footprint, float phase) {
     float s0 = vnoise(vec2(f.r * 0.28 - p0 * 5.2, f.theta * 88.0));
     float s1 = vnoise(vec2(f.r * 0.28 - p1 * 5.2, f.theta * 88.0 + 5.7));
     float rippleTex = mix(s1, s0, wb);
-    vec3 wetWash = mix(vec3(0.15, 0.12, 0.088), vec3(0.28, 0.22, 0.158), rippleTex);
-    fanCol = mix(fanCol, wetWash, damp * (0.78 + 0.18 * step(0.5, uOpen)));
+    vec3 wetWash = mix(fanCol * 0.44, fanCol * 0.62, rippleTex);
+    fanCol = mix(fanCol, wetWash, sat(damp * (0.82 + 0.16 * step(0.5, uOpen))));
   }
 
   // Root-shadow contact AO under desert scrub so shrubs sit naturally in the gravel
@@ -724,8 +742,8 @@ void main() {
     vec3 hv = normalize(sun - rd);
     color += sunCol * pow(max(dot(N, hv), 0.0), 38.0) * varnishGloss * vis;
 
-    // Seamless 3.0s animated glistening active braided channel water-thread & wet gravel sheen
-    // Clearly separates the ACTIVE wet distributary wash from dry perched abandoned paleochannels!
+    // Seamless 3.0s animated glistening shallow braided water-thread over submerged gravel/cobbles
+    // Uses smooth depth-weighted Fresnel & substrate visibility so there is ZERO cutout edge!
     float wet = fHit.flowMask * (1.0 - fHit.mtnMask);
     if (wet > 0.02) {
       float p0 = fract(phase);
@@ -742,14 +760,16 @@ void main() {
       vec3 wn = normalize(vec3(mix(rx1 - r1, rx0 - r0, wb) * 0.85, 1.0, mix(rz1 - r1, rz0 - r0, wb) * 0.85));
       vec3 refl = reflect(rd, wn);
       vec3 skyRefl = sky(refl, sun, phase);
-      float fres = 0.08 + 0.84 * pow(1.0 - sat(dot(-rd, wn)), 4.0);
-      float spec = pow(max(dot(refl, sun), 0.0), 140.0) * vis * 1.75;
-      float floodMul = mix(0.80, 0.96, step(0.5, uOpen));
-      // Cool reflective sky-tinted shallow active water film over dark wet gravel
-      vec3 runCol = mix(color * 0.52 + vec3(0.03, 0.06, 0.08) * skyAmb,
-                        vec3(0.32, 0.23, 0.15) * (skyAmb + sunCol * 0.55 * vis), step(0.5, uOpen) * 0.65);
+      // Smooth shallow-film transition: cobble bed stays visible through thin water edges!
+      float filmWeight = band(0.05, 0.78, wet);
+      float fres = (0.06 + 0.82 * pow(1.0 - sat(dot(-rd, wn)), 4.0)) * filmWeight;
+      float spec = pow(max(dot(refl, sun), 0.0), 140.0) * vis * 1.65 * filmWeight;
+      float floodMul = mix(0.76, 0.94, step(0.5, uOpen));
+      vec3 subBed = color * (0.68 + 0.14 * (1.0 - filmWeight));
+      vec3 runCol = mix(subBed + vec3(0.02, 0.045, 0.06) * skyAmb * filmWeight,
+                        vec3(0.32, 0.23, 0.15) * (skyAmb + sunCol * 0.55 * vis), step(0.5, uOpen) * 0.65 * filmWeight);
       vec3 wetCol = mix(runCol, skyRefl * (0.72 + 0.28 * vis), fres * floodMul) + sunCol * spec * floodMul;
-      color = mix(color, wetCol, sat(wet * floodMul));
+      color = mix(color, wetCol, sat(filmWeight * floodMul));
     }
 
     if (uDebug == 1) {
