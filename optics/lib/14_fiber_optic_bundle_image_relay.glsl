@@ -512,8 +512,9 @@ vec3 shadeFiberBundle(vec3 p, vec3 n, vec3 rd, int mode) {
         float coreMask = 1.0 - smoothstep(0.360, 0.395, rCell);
         float cladRing = smoothstep(0.375, 0.400, rCell) * (1.0 - smoothstep(0.435, 0.460, rCell));
 
-        // Authentic TIR radial mode profile inside each circular glass core (bright core + crisp rim)
-        float modeProf = 0.86 + 0.24 * (1.0 - sq(clamp(rCell / 0.38, 0.0, 1.0)));
+        // Authentic TIR radial mode profile inside each circular glass core (bright core + delicate TIR cladding ring!)
+        float rNorm = clamp(rCell / 0.385, 0.0, 1.0);
+        float modeProf = 0.84 + 0.28 * (1.0 - rNorm * rNorm) + 0.14 * exp(-sq((rNorm - 0.86) / 0.10));
         // Subtle fiber-to-fiber transmission efficiency variation (~6%) + 0.5% authentic dark dead fibers
         float txEff = (0.94 + 0.12 * fract(cid * 17.3)) * step(0.006, cid);
 
@@ -523,51 +524,55 @@ vec3 shadeFiberBundle(vec3 p, vec3 n, vec3 rd, int mode) {
         // Outer glass ferrule margin cleanly frames the circular fiber array
         float inBundleDisk = 1.0 - smoothstep(0.955, 0.995, length(cellCenterF));
 
-        vec3 emaBase = (mode == 1) ? vec3(0.025) : vec3(0.015, 0.019, 0.024);
-        vec3 cladCol = (mode == 1) ? vec3(0.085) : vec3(0.055, 0.075, 0.095);
-        float relayGain = (mode == 1) ? 0.65 : 1.38;
+        vec3 emaBase = (mode == 1) ? vec3(0.022) : vec3(0.012, 0.016, 0.022);
+        vec3 cladCol = (mode == 1) ? vec3(0.095) : vec3(0.065, 0.095, 0.118);
+        float relayGain = (mode == 1) ? 0.68 : 1.44;
 
         vec3 coreLight = relayed * modeProf * txEff * naGain * relayGain * inBundleDisk;
         faceCol = emaBase + cladCol * cladRing + coreLight * coreMask;
+
+        // Crisp oblique laboratory softbox sheen across the optically-flat polished glass output face
+        float glassPane = smoothstep(0.32, 0.14, abs(fCoord.x * 0.62 + fCoord.y * 0.78 - 0.38));
+        faceCol += ((mode == 1) ? vec3(0.16) : vec3(0.14, 0.18, 0.22)) * glassPane * (0.45 + 0.55 * cladRing);
     }
 
-    // --- Case B: Curved Cylindrical Glass Side Wall (Longitudinal Parallel Fibers!) ---
+    // --- Case B: Curved Cylindrical Glass Side Wall (Silky High-Gloss Fused Glass Micro-Fibers!) ---
     vec3 sideCol = vec3(0.0);
     if (isOutputFace < 0.99) {
         float ao = calcAO(p, n);
-        // Fiber azimuth around the conduit perimeter -> matches output face hexagonal perimeter fiber density!
+        // Ultra-fine silky fused glass fiber micro-strands (240 + 480 harmonic, NOT coarse corrugated stripes!)
         float phi = atan(bc.z, bc.y);
-        float strandCount = 96.0;
-        float strandPhase = fract(phi * strandCount / TAU);
-        float strandRidge = 0.5 + 0.5 * cos(strandPhase * TAU);
-        float strandDark = smoothstep(0.06, 0.18, strandPhase) * smoothstep(0.94, 0.82, strandPhase);
+        float s1 = 0.5 + 0.5 * cos(phi * 220.0);
+        float s2 = 0.5 + 0.5 * cos(phi * 440.0 + 1.3);
+        float silkyFiber = 0.78 + 0.14 * s1 + 0.08 * s2;
+        float fiberEdge = smoothstep(0.05, 0.25, fract(phi * 110.0 / TAU)) * smoothstep(0.95, 0.75, fract(phi * 110.0 / TAU));
 
         // Sample the outer-rim fiber's guided color so subtle internal light leakage matches the live target!
         vec2 rimF = normalize(vec2(bc.y, bc.z) + vec2(1e-5)) * 0.92;
         vec2 rimInXZ = vec2(ARC_CX - (ARC_R + rimF.x * R_IN), rimF.y * R_IN);
         vec3 rimGuided = evalTargetPattern(rimInXZ, mode);
 
-        // Dark smoky fused-glass outer jacket with shimmering silver-teal parallel glass strands
-        vec3 glassBody = (mode == 1) ? vec3(0.065) : vec3(0.042, 0.064, 0.078);
-        // Anisotropic sheen along the curved glass fibers
+        // Deep glossy obsidian-crown fused optical glass body with silky anisotropic longitudinal sheen!
+        vec3 glassBody = (mode == 1) ? vec3(0.048) : vec3(0.026, 0.044, 0.058);
         vec3 tangent = normalize(vec3(sin(theta), cos(theta), 0.0));
-        float aniso = pow(max(1.0 - abs(dot(H1, tangent)), 0.0), 18.0) * max(dot(n, keyDir), 0.0);
-        vec3 strandSheen = ((mode == 1) ? vec3(0.32) : vec3(0.35, 0.48, 0.56)) * strandRidge * (0.28 + 0.72 * aniso);
+        float aniso1 = pow(max(1.0 - abs(dot(H1, tangent)), 0.0), 32.0) * max(dot(n, keyDir), 0.0);
+        float aniso2 = pow(max(1.0 - abs(dot(H2, tangent)), 0.0), 22.0) * max(dot(n, rimDir), 0.0);
+        vec3 strandSheen = ((mode == 1) ? vec3(0.42) : vec3(0.38, 0.56, 0.66)) * silkyFiber * (0.14 + 0.95 * aniso1 + 0.45 * aniso2);
 
-        // Subtle guided light glowing faintly along the curved glass fibers (stronger near input foot & bend)
-        float leakGain = (mode == 1) ? 0.05 : 0.22;
-        vec3 internalLeak = rimGuided * strandDark * leakGain * (0.55 + 0.45 * exp(-theta * 1.4));
+        // Subtle guided light glowing internally along the outermost curved glass fibers (strongest near input & bend)
+        float leakGain = (mode == 1) ? 0.05 : 0.34;
+        vec3 internalLeak = rimGuided * (0.45 + 0.55 * fiberEdge) * leakGain * (0.50 + 0.50 * exp(-theta * 1.2));
 
-        // Beveled transition rim catches crisp crown-glass edge cyan-silver reflection
-        float bevelBand = smoothstep(0.45, 0.85, faceAlign) * (1.0 - isOutputFace);
-        vec3 bevelCol = ((mode == 1) ? vec3(0.35) : vec3(0.28, 0.52, 0.58)) * bevelBand * 0.75;
+        // Razor-crisp polished crown-glass 45-deg bevel ring catching cyan-silver internal edge caustic
+        float bevelBand = smoothstep(0.42, 0.86, faceAlign) * (1.0 - isOutputFace);
+        vec3 bevelCol = ((mode == 1) ? vec3(0.45) : vec3(0.32, 0.68, 0.74)) * bevelBand * 0.95;
 
-        sideCol = (glassBody * (0.65 + 0.35 * strandDark) + strandSheen + internalLeak + bevelCol) * ao;
+        sideCol = (glassBody * silkyFiber + strandSheen + internalLeak + bevelCol) * ao;
     }
 
     vec3 bodyCol = mix(sideCol, faceCol, isOutputFace);
-    // Keep output face reflection crisp but restrained (~12-22%) so relayed hexagonal cores stay razor-vivid!
-    float reflMix = mix(clamp(fresnel * 0.95 + 0.08, 0.10, 0.82), clamp(fresnel * 0.65 + 0.04, 0.05, 0.55), isOutputFace);
+    // Keep curved glass side glossy & translucent while keeping polished output face crisp so hex cores pop!
+    float reflMix = mix(clamp(fresnel * 1.05 + 0.12, 0.14, 0.86), clamp(fresnel * 0.72 + 0.05, 0.06, 0.58), isOutputFace);
     vec3 col = mix(bodyCol, reflCol, reflMix);
 
     if (mode == 1) {

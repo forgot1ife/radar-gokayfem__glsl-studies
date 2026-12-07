@@ -164,13 +164,20 @@ vec2 mapHero(vec3 p) {
         res = opU(res, vec2(dFoot, 2.0));
     }
 
-    // 3. Brushed brass spring-steel retaining clips clamping the focusing screen edges
+    // 3. Brushed brass spring-steel retaining clips with beveled leaf spring tabs & slotted screw heads
     {
         for (int i = -1; i <= 1; i += 2) {
-            vec3 cp = p - vec3(float(i) * 0.94, SCREEN_Y + 0.052, 0.0);
-            float dClip = sdBox(cp, vec3(0.068, 0.008, 0.135), 0.003);
-            // Tiny brass retaining screw on clip
-            float dScr = sdCylinderY(p - vec3(float(i) * 0.99, SCREEN_Y + 0.060, 0.0), 0.022, 0.008, 0.003);
+            float fi = float(i);
+            vec3 cp = p - vec3(fi * 0.94, SCREEN_Y + 0.052, 0.0);
+            float dClip = sdBox(cp, vec3(0.068, 0.007, 0.135), 0.003);
+            // Raised inward tension tongue pressing gently onto glass bezel edge
+            float dTongue = sdBox(p - vec3(fi * 0.895, SCREEN_Y + 0.048, 0.0), vec3(0.028, 0.005, 0.058), 0.002);
+            dClip = min(dClip, dTongue);
+            // Slotted brass retaining screw on clip
+            vec3 scp = p - vec3(fi * 0.985, SCREEN_Y + 0.060, 0.0);
+            float dScr = sdCylinderY(scp, 0.022, 0.008, 0.003);
+            float dSlot = sdBox(scp - vec3(0.0, 0.006, 0.0), vec3(0.0035, 0.005, 0.024), 0.001);
+            dScr = max(dScr, -dSlot);
             res = opU(res, vec2(min(dClip, dScr), 3.0));
         }
     }
@@ -478,78 +485,79 @@ vec3 shadeFocusingScreen(vec3 p, vec3 n, vec3 rd, int mode) {
 
         // Inside the clear polished split-image wedges, the image stays razor-sharp (aerial image!),
         // making the misaligned shear unmistakable!
-        transmitted = evalCalibrationChart(baseSampleXZ + splitShift, 0.0025, mode);
+        transmitted = evalCalibrationChart(baseSampleXZ + splitShift, 0.0022, mode);
 
-        // Subtle dark total-internal-reflection micro-seam along the 4-way quadrant junctions (X=0, Z=0)
-        // and the circular boundary wall at r = R_SPLIT
-        float seamX = 1.0 - smoothstep(0.0016, 0.0042, abs(xz.x));
-        float seamZ = 1.0 - smoothstep(0.0016, 0.0042, abs(xz.y));
-        float seamRing = 1.0 - smoothstep(0.0025, 0.0065, abs(r - R_SPLIT));
+        // Crisp physical 3D glass wedge step seams: thin dark TIR micro-bevel + directional specular catch!
+        float seamX = 1.0 - smoothstep(0.0012, 0.0032, abs(xz.x));
+        float seamZ = 1.0 - smoothstep(0.0012, 0.0032, abs(xz.y));
+        float seamRing = 1.0 - smoothstep(0.0018, 0.0052, abs(r - R_SPLIT));
         float seam = max(max(seamX, seamZ), seamRing);
-        transmitted *= (1.0 - 0.58 * seam);
+        transmitted *= (1.0 - 0.36 * seam);
 
-        // Subtle quadrant-specific glass dispersion glint along stepped seam bevels
+        // Subtle physical crown-glass facet tint differentiating the four opposing wedge orientations!
+        float qParity = sx * sz;
         if (mode != 1) {
-            transmitted += vec3(0.08, 0.14, 0.20) * max(seamX, seamZ) * 0.35;
+            vec3 facetGlaze = mix(vec3(0.95, 0.98, 1.03), vec3(1.02, 0.99, 0.95), 0.5 + 0.5 * qParity);
+            transmitted *= facetGlaze;
+            // Delicate glass-edge internal glint along the 4-way split junction
+            transmitted += vec3(0.16, 0.22, 0.28) * max(seamX, seamZ) * 0.42;
         }
     } else if (r < R_MICRO) {
         // === ZONE 2: Crystalline Microprism Collar (4-Sided Pyramid Array) ===
-        float pitch = 0.030;
+        float pitch = 0.028;
         vec2 cellUV = fract(xz / pitch) - 0.5;
-        // Identify which of the 4 triangular pyramid faces the ray hits
         vec2 fDir;
         if (abs(cellUV.x) > abs(cellUV.y)) {
             fDir = vec2(sign(cellUV.x), 0.0);
         } else {
             fDir = vec2(0.0, sign(cellUV.y));
         }
-        nOpt = normalize(vec3(fDir.x * 0.34, 1.0, fDir.y * 0.34));
-        surfRough = 0.045;
+        nOpt = normalize(vec3(fDir.x * 0.36, 1.0, fDir.y * 0.36));
+        surfRough = 0.038;
 
-        // Each microprism facet deflects light in its facet direction by defocus ->
-        // out-of-focus edges shatter into shimmering diamond micro-facets; in-focus snaps crisp!
-        vec2 microShift = fDir * defocus * 0.055;
-        vec3 sFacet = evalCalibrationChart(baseSampleXZ + microShift, 0.004 + abs(defocus) * 0.006, mode);
+        // Each microprism facet deflects light in its facet direction by defocus
+        vec2 microShift = fDir * defocus * 0.056;
+        vec3 sFacet = evalCalibrationChart(baseSampleXZ + microShift, 0.0035 + abs(defocus) * 0.0055, mode);
 
         // Crisp faceted microprism edge sparkle / shading contrast
-        float ridge = 1.0 - smoothstep(0.02, 0.08, abs(abs(cellUV.x) - abs(cellUV.y)));
-        float cellBorder = smoothstep(0.42, 0.49, max(abs(cellUV.x), abs(cellUV.y)));
-        float facetShade = 0.88 + 0.16 * dot(nOpt, keyDir);
-        transmitted = sFacet * facetShade * (1.0 - 0.22 * max(ridge, cellBorder));
+        float ridge = 1.0 - smoothstep(0.02, 0.075, abs(abs(cellUV.x) - abs(cellUV.y)));
+        float cellBorder = smoothstep(0.43, 0.49, max(abs(cellUV.x), abs(cellUV.y)));
+        float facetShade = 0.86 + 0.22 * dot(nOpt, keyDir);
+        transmitted = sFacet * facetShade * (1.0 - 0.20 * max(ridge, cellBorder));
 
         // Crisp collar perimeter hairline
-        float collarEdge = 1.0 - smoothstep(0.0025, 0.0060, abs(r - R_MICRO));
-        transmitted *= (1.0 - 0.55 * collarEdge);
+        float collarEdge = 1.0 - smoothstep(0.0018, 0.0048, abs(r - R_MICRO));
+        transmitted *= (1.0 - 0.45 * collarEdge);
     } else {
-        // === ZONE 3: Frosted Ground-Glass Field + Concentric Fresnel Condenser Grooves ===
-        // Concentric Fresnel groove sawtooth tilt
-        float pitchF = 0.024;
+        // === ZONE 3: Frosted Ground-Glass Field + Directional Concentric Fresnel Condenser Grooves ===
+        float pitchF = 0.022;
         float gFrac = fract((r - R_MICRO) / pitchF);
         vec2 radDir = xz / max(r, 1e-4);
-        float grooveSlope = mix(0.09, 0.18, clamp((r - R_MICRO) / 0.55, 0.0, 1.0));
-        // Fine frosted matte ground-glass micro-normal perturbation
-        float frost1 = valueNoise(xz * 320.0) - 0.5;
-        float frost2 = valueNoise(xz * 320.0 + vec2(37.1, 19.4)) - 0.5;
-        nOpt = normalize(vec3(radDir.x * grooveSlope + frost1 * 0.09, 1.0, radDir.y * grooveSlope + frost2 * 0.09));
-        surfRough = 0.24;
+        float grooveSlope = mix(0.11, 0.22, clamp((r - R_MICRO) / 0.55, 0.0, 1.0));
+        float frost1 = valueNoise(xz * 340.0) - 0.5;
+        float frost2 = valueNoise(xz * 340.0 + vec2(37.1, 19.4)) - 0.5;
+        nOpt = normalize(vec3(radDir.x * grooveSlope + frost1 * 0.08, 1.0, radDir.y * grooveSlope + frost2 * 0.08));
+        surfRough = 0.20;
 
         // Optical defocus blur on the matte ground glass (sharp when defocus=0, creamy soft when defocused!)
         float defBlur = 0.004 + abs(defocus) * 0.028;
         transmitted = evalCalibrationChart(baseSampleXZ, defBlur, mode);
 
-        // Subtle Fresnel concentric groove micro-shadowing (gives authentic SLR viewfinder ring sheen!)
-        float grooveStep = 1.0 - smoothstep(0.02, 0.11, gFrac);
-        transmitted *= (0.95 - 0.09 * grooveStep + 0.04 * frost1);
+        // Directional optical Fresnel groove sheen ("bow-tie" catchlight along light-facing arcs, NOT flat gray circles!)
+        float grooveStep = 1.0 - smoothstep(0.015, 0.09, gFrac);
+        float lightAlign = dot(radDir, normalize(keyDir.xz));
+        float bowTie = exp(-sq(dot(radDir, normalize(vec2(-keyDir.z, keyDir.x))) / 0.45));
+        transmitted *= (0.97 + 0.07 * lightAlign * grooveStep - 0.045 * grooveStep + 0.035 * frost1);
+        transmitted += ((mode == 1) ? vec3(0.05) : vec3(0.055, 0.062, 0.072)) * bowTie * (0.4 + 0.6 * grooveStep);
 
         // Engraved black SLR viewfinder framing brackets & central metering hairlines
         vec2 cropP = abs(xz) - vec2(0.70, 0.46);
-        float onCorner = (step(0.56, abs(xz.x)) * (1.0 - smoothstep(0.0022, 0.0045, abs(cropP.y))) * step(abs(xz.x), 0.705))
-                       + (step(0.34, abs(xz.y)) * (1.0 - smoothstep(0.0022, 0.0045, abs(cropP.x))) * step(abs(xz.y), 0.465));
-        // Horizontal & vertical viewfinder tick marks outside the microprism collar
-        float vfTick = ((1.0 - smoothstep(0.0020, 0.0040, abs(xz.y))) * step(R_MICRO + 0.04, abs(xz.x)) * step(abs(xz.x), 0.66))
-                     + ((1.0 - smoothstep(0.0020, 0.0040, abs(xz.x))) * step(R_MICRO + 0.04, abs(xz.y)) * step(abs(xz.y), 0.43));
+        float onCorner = (step(0.56, abs(xz.x)) * (1.0 - smoothstep(0.0020, 0.0042, abs(cropP.y))) * step(abs(xz.x), 0.705))
+                       + (step(0.34, abs(xz.y)) * (1.0 - smoothstep(0.0020, 0.0042, abs(cropP.x))) * step(abs(xz.y), 0.465));
+        float vfTick = ((1.0 - smoothstep(0.0018, 0.0038, abs(xz.y))) * step(R_MICRO + 0.04, abs(xz.x)) * step(abs(xz.x), 0.66))
+                     + ((1.0 - smoothstep(0.0018, 0.0038, abs(xz.x))) * step(R_MICRO + 0.04, abs(xz.y)) * step(abs(xz.y), 0.43));
         float etch = clamp(onCorner + vfTick * 0.85, 0.0, 1.0);
-        transmitted = mix(transmitted, vec3(0.05, 0.06, 0.07), etch * 0.85);
+        transmitted = mix(transmitted, vec3(0.04, 0.05, 0.06), etch * 0.88);
     }
 
     // Subtle glass transmittance attenuation (optical crown glass)
@@ -642,12 +650,14 @@ vec3 shadeOpaque(vec3 p, vec3 n, vec3 rd, float matId, int mode) {
         rough = 0.19;
     } else {
         // Exposed backlit optical calibration target card resting on bench beneath carriage
+        // Grounded with real carriage shadow & subtle backlit contrast so elevated screen pops in 3D!
         vec3 chart = evalCalibrationChart(p.xz, 0.0022, mode);
-        baseCol = chart * 0.45;
+        float shCard = calcShadow(p + n * 0.012, keyDir);
+        baseCol = chart * 0.42;
         metal = 0.02;
-        rough = 0.35;
-        float emGain = (mode == 1) ? 0.35 : 0.58;
-        emissive = chart * emGain;
+        rough = 0.40;
+        float emGain = (mode == 1) ? 0.24 : 0.36;
+        emissive = chart * emGain * (0.58 + 0.42 * shCard);
     }
 
     if (mode == 1) {

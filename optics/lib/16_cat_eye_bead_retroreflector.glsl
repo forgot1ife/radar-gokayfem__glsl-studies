@@ -147,15 +147,15 @@ vec2 mapHero(vec3 p) {
         float dBridge = sdBox(p - vec3(0.0, 0.145, -0.16), vec3(0.66, 0.042, 0.12), 0.012);
         res = opU(res, vec2(min(dYoke, dBridge), 2.0));
 
-        // Stainless steel goniometer tilt axle passing behind plaque
-        float dAxle = sdCylinderX(p - vec3(0.0, 0.60, -0.14), 0.042, 0.78, 0.005);
+        // Stainless steel goniometer tilt axle passing behind plaque & emerging cleanly on right side
+        float dAxle = sdCylinderX(p - vec3(0.12, 0.60, -0.10), 0.040, 0.90, 0.005);
         res = opU(res, vec2(dAxle, 4.0));
 
-        // Knurled brass tilt-angle micrometer lock knob on right end of axle
-        vec3 kp = p - vec3(0.86, 0.60, -0.14);
+        // Knurled brass tilt-angle micrometer lock knob clearly visible on right side of goniometer
+        vec3 kp = p - vec3(1.06, 0.60, -0.10);
         float kAng = atan(kp.z, kp.y);
         float knurl = 0.0045 * sin(kAng * 32.0) * smoothstep(0.068, 0.050, abs(kp.x));
-        float dKnob = sdCylinderX(kp, 0.102 + knurl, 0.068, 0.009);
+        float dKnob = sdCylinderX(kp, 0.104 + knurl, 0.072, 0.009);
         res = opU(res, vec2(dKnob, 3.0));
     }
 
@@ -383,82 +383,93 @@ vec3 shadeBeadSwatch(vec3 pWorld, vec3 rdWorld, int mode) {
     float filmEdge = mix(0.95, -0.58, clamp(uOpen, 0.0, 1.0));
     float hasTopFilm = step(bandCoord.x, filmEdge) * amberBand;
 
-    // --- Shade Bead vs Concave Silver Binder Floor ---
+    // --- Shade Bead vs Concave Silvered Mirror Binder Floor ---
     if (!hitBead) {
-        // Dark brushed metallic aluminum-resin mirror binder matrix between the glass spheres!
-        float socketAO = smoothstep(BEAD_R * 0.82, BEAD_R * 1.48, minSocketDist);
+        // Gleaming vapor-deposited metallic aluminum mirror binder with bright concave socket rims!
+        float socketAO = smoothstep(BEAD_R * 0.85, BEAD_R * 1.45, minSocketDist);
+        float rimCatch = exp(-sq((minSocketDist - BEAD_R * 1.04) / (BEAD_R * 0.16)));
         float spotMask = exp(-dot(pBinder.xz - beamSpot, pBinder.xz - beamSpot) / 0.085);
 
         vec3 nB = dirPlaqueToWorld(vec3(0.0, 1.0, 0.0));
         vec3 R = reflect(rdWorld, nB);
-        vec3 envR = studioEnv(R, 0.30, mode) * envGain;
+        vec3 envR = studioEnv(R, 0.24, mode) * envGain;
         float diff = max(dot(nB, keyDir), 0.0);
-        vec3 silverBase = (mode == 1) ? vec3(0.16) : mix(vec3(0.14, 0.16, 0.19), vec3(0.24, 0.14, 0.04), amberBand * 0.75);
-        vec3 col = (silverBase * (0.25 + 0.55 * diff) + envR * 0.32) * (0.22 + 0.78 * socketAO);
+        vec3 silverBase = (mode == 1) ? vec3(0.18) : mix(vec3(0.16, 0.19, 0.23), vec3(0.26, 0.15, 0.04), amberBand * 0.75);
+        vec3 rimMetal = (mode == 1) ? vec3(0.22) : mix(vec3(0.28, 0.32, 0.38), vec3(0.42, 0.26, 0.08), amberBand * 0.75);
+        vec3 col = (silverBase * (0.24 + 0.55 * diff) + envR * 0.36) * (0.20 + 0.80 * socketAO) + rimMetal * rimCatch * 0.42;
         col += silverBase * spotMask * ((mode == 1) ? 0.04 : 0.10);
         if (mode == 1) col = vec3(dot(col, vec3(0.2126, 0.7152, 0.0722)));
         return col;
     }
 
-    // === EXACT HIGH-INDEX GLASS MICROSPHERE SHADING ===
+    // === EXACT HIGH-INDEX GLASS MICROSPHERE SHADING (SUSPENDED CAT'S-EYE PUPIL + CHROMATIC RING!) ===
     vec3 pHitL = roL + rdL * bestT;
     vec3 nFrontL = normalize(pHitL - bestCenter);
     vec3 nFrontW = normalize(dirPlaqueToWorld(nFrontL));
 
     float cosI = clamp(dot(-rdL, nFrontL), 0.001, 1.0);
+    // Impact parameter rho in [0, 1]: 0 = sphere optical center, 1 = grazing crystal glass rim!
+    float impact = sqrt(max(1.0 - cosI * cosI, 0.0));
+
     // High-index n=1.93 barium-titanate glass Fresnel (F0 ~ 0.101 -> crisp diamond-like front dome glint!)
     float f0 = sq((1.93 - 1.0) / (1.93 + 1.0));
     float fresnel = f0 + (1.0 - f0) * pow(1.0 - cosI, 5.0);
 
-    // TIGHT scanning coaxial probe spotlight -> dramatic bright cat's-eye blaze vs dark crystal unlit beads!
+    // TIGHT scanning coaxial probe spotlight -> dramatic glowing cat's-eye pupils vs dark crystal unlit beads!
     float dSpot2 = dot(bestCenter.xz - beamSpot, bestCenter.xz - beamSpot);
     float spotIntensity = exp(-dSpot2 / 0.088);
-    // Calibrated so glowing white cat's-eye cores hit ~240-250 luminance with ZERO highlight clipping (< 0.2%)!
-    float coaxPower = 0.06 + 1.85 * spotIntensity;
-    if (mode == 1) coaxPower = 0.10 + 0.48 * spotIntensity;
-    else if (mode == 2) coaxPower = 0.04 + 1.45 * spotIntensity;
+    float coaxPower = 0.06 + 2.25 * spotIntensity;
+    if (mode == 1) coaxPower = 0.10 + 0.52 * spotIntensity;
+    else if (mode == 2) coaxPower = 0.04 + 1.65 * spotIntensity;
 
-    // Chromatically dispersed 3-channel exact cat's-eye raytrace (n_R = 1.890, n_G = 1.930, n_B = 1.975)!
-    vec4 chR = traceSingleBeadChannel(pHitL, nFrontL, rdL, bestCenter, bestR, 1.890);
+    // Chromatically dispersed 3-channel exact cat's-eye raytrace (n_R = 1.875, n_G = 1.930, n_B = 1.995)!
+    vec4 chR = traceSingleBeadChannel(pHitL, nFrontL, rdL, bestCenter, bestR, 1.875);
     vec4 chG = traceSingleBeadChannel(pHitL, nFrontL, rdL, bestCenter, bestR, 1.930);
-    vec4 chB = traceSingleBeadChannel(pHitL, nFrontL, rdL, bestCenter, bestR, 1.975);
+    vec4 chB = traceSingleBeadChannel(pHitL, nFrontL, rdL, bestCenter, bestR, 1.995);
 
     // Measure angular alignment of each exiting channel with the coaxial probe source!
-    // Tight physical divergence cone (pow 165 + pow 34 caustic halo) reveals the iconic glowing
-    // "cat's-eye" internal focal core + aberration halo + dark crystal outer glass rim inside EVERY bead!
+    // Narrow physical cat's-eye pupil (inner focused core + crisp spherical-aberration ring at impact ~ 0.58)
+    // surrounded by a DEEP transparent crystal glass shell (impact > 0.72) -> dramatic 3D glass marble depth!
     float alignR = max(dot(chR.xyz, coaxDirL), 0.0);
     float alignG = max(dot(chG.xyz, coaxDirL), 0.0);
     float alignB = max(dot(chB.xyz, coaxDirL), 0.0);
 
+    // Physical radial spherical-aberration pupil profile: intense central cat's-eye focal core + caustic ring,
+    // dropping smoothly into deep crystal glass around the outer 28% of the bead diameter!
+    float pupilMask = smoothstep(0.84, 0.56, impact);
+    float causticRingR = exp(-sq((impact - 0.55) / 0.095));
+    float causticRingG = exp(-sq((impact - 0.58) / 0.095));
+    float causticRingB = exp(-sq((impact - 0.61) / 0.095));
+
     vec3 retroLobe = vec3(
-        (pow(alignR, 165.0) * 1.28 + pow(alignR, 34.0) * 0.24) * chR.w,
-        (pow(alignG, 165.0) * 1.28 + pow(alignG, 34.0) * 0.24) * chG.w,
-        (pow(alignB, 165.0) * 1.28 + pow(alignB, 34.0) * 0.24) * chB.w
+        (pow(alignR, 240.0) * 1.45 * pupilMask + pow(alignR, 65.0) * 0.52 * causticRingR) * chR.w,
+        (pow(alignG, 240.0) * 1.45 * pupilMask + pow(alignG, 65.0) * 0.52 * causticRingG) * chG.w,
+        (pow(alignB, 240.0) * 1.45 * pupilMask + pow(alignB, 65.0) * 0.52 * causticRingB) * chB.w
     );
 
     // Warm-white xenon coaxial illuminator * subtle bead-to-bead crystal sparkle variation
-    float beadSparkle = 0.82 + 0.34 * fract(bestHash * 29.7);
-    vec3 lampCol = (mode == 1) ? vec3(0.85) : vec3(1.04, 0.98, 0.88);
+    float beadSparkle = 0.84 + 0.32 * fract(bestHash * 29.7);
+    vec3 lampCol = (mode == 1) ? vec3(0.85) : vec3(1.06, 0.99, 0.88);
     vec3 retroCol = retroLobe * lampCol * coaxPower * beadSparkle;
 
-    // Deep crystal refracted interior (unlit beads read as lustrous dark-silver glass spheres in mirror cups!)
+    // Deep crystal refracted interior (unlit beads & outer rims read as lustrous high-index glass marbles!)
     vec3 exitW = normalize(dirPlaqueToWorld(chG.xyz));
-    vec3 envThru = studioEnv(exitW, 0.14, mode) * envGain * (0.20 + 0.48 * chG.w);
-    // Subtle dark sapphire-crown internal absorption near outer bead rim
-    float rimDark = 0.40 + 0.60 * cosI;
-    vec3 internalCol = (envThru * rimDark + retroCol) * coatTint;
+    vec3 envThru = studioEnv(exitW, 0.12, mode) * envGain * (0.22 + 0.52 * chG.w);
+    // Subtle dark sapphire-crown total-internal-reflection rim depth around outer 30% of each sphere
+    float crystalRim = 0.24 + 0.76 * smoothstep(0.98, 0.45, impact);
+    vec3 internalCol = (envThru * crystalRim + retroCol) * coatTint;
 
     // Exterior front dome specular reflection & razor-crisp offset studio pinpoint highlight on each sphere!
     vec3 Rfront = reflect(rdWorld, nFrontW);
-    vec3 envFront = studioEnv(Rfront, 0.03, mode) * envGain;
+    vec3 envFront = studioEnv(Rfront, 0.025, mode) * envGain;
     vec3 H1 = normalize(-rdWorld + keyDir);
     vec3 H2 = normalize(-rdWorld + rimDir);
-    float sp1 = pow(max(dot(nFrontW, H1), 0.0), 220.0) * 1.65;
-    float sp2 = pow(max(dot(nFrontW, H2), 0.0), 130.0) * 0.75;
+    float sp1 = pow(max(dot(nFrontW, H1), 0.0), 280.0) * 2.15;
+    float sp2 = pow(max(dot(nFrontW, H2), 0.0), 150.0) * 0.85;
     vec3 reflFront = envFront + keyCol * sp1 + rimCol * sp2;
 
-    // Combine internal cat's-eye optical core with exterior high-index glass dome reflection
-    vec3 col = mix(internalCol, reflFront, clamp(fresnel * 0.88 + 0.04, 0.05, 0.78));
+    // Combine suspended internal cat's-eye focal pupil with exterior high-index glass dome glint
+    vec3 col = mix(internalCol, reflFront, clamp(fresnel * 0.86 + 0.04, 0.05, 0.78));
 
     // Crisp acrylic clearcoat reflection over the amber stripe (retracted cleanly when uOpen == 1)
     if (hasTopFilm > 0.5) {

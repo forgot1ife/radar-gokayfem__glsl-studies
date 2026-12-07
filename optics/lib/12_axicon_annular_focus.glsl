@@ -124,37 +124,39 @@ vec2 mapHero(vec3 p) {
     {
         vec3 ap = p - vec3(-0.56, AXIS_Y, 0.0);
         float rho = length(ap.yz);
-        // Outer anodized ring housing with subtle knurling
+        // Fine diamond-machined knurling on outer anodized retaining ring (crisp high-frequency grip)
         float ang = atan(ap.z, ap.y);
-        float knurl = 0.0028 * sin(ang * 48.0) * smoothstep(0.04, 0.015, abs(ap.x));
-        float dRing = sdCylinderX(ap, 0.435 + knurl, 0.072, 0.012);
+        float knurl = 0.0018 * sin(ang * 84.0) * cos(ap.x * 165.0) * smoothstep(0.052, 0.020, abs(ap.x));
+        float dRing = sdCylinderX(ap, 0.435 + knurl, 0.072, 0.011);
         // Inner bore clears the glass rim
         float dBore = -(rho - 0.346);
         dRing = max(dRing, dBore);
         // Front beveled clearance step so cone emerges proudly
-        float dFrontStep = max(ap.x - 0.032, -(rho - 0.372));
         dRing = max(dRing, -max(-(ap.x - 0.032), rho - 0.382));
         // Cutaway controlled by uOpen (opens top-front 110 deg sector)
         if (uOpen > 0.01) {
             float cutAngle = mix(0.0, 0.96, clamp(uOpen, 0.0, 1.0));
-            // Cut away upper-front (+Y, +Z) quadrant
             float aRel = atan(ap.z - ap.y * 0.2, ap.y + ap.z * 0.2);
             float dCut = abs(aRel - 0.35) - cutAngle;
             dRing = max(dRing, -dCut * 0.35);
         }
         res = opU(res, vec2(dRing, 2.0));
 
-        // Brass retaining ring lip & top set screw
+        // Brass retaining ring lip with fine machined chamfer & recessed spanner wrench slots
         float dBrassLip = max(sdCylinderX(ap - vec3(0.058, 0.0, 0.0), 0.390, 0.016, 0.004), -(rho - 0.348));
+        // Twin spanner-wrench tightening notches at +/-Y on the brass retaining ring
+        float dSpanner = sdBox(vec3(ap.x - 0.068, abs(ap.y) - 0.369, ap.z), vec3(0.010, 0.018, 0.014), 0.002);
+        dBrassLip = max(dBrassLip, -dSpanner);
         if (uOpen > 0.01) {
             float aRel = atan(ap.z - ap.y * 0.2, ap.y + ap.z * 0.2);
             dBrassLip = max(dBrassLip, -(abs(aRel - 0.35) - 0.96 * clamp(uOpen, 0.0, 1.0)) * 0.35);
         }
         res = opU(res, vec2(dBrassLip, 3.0));
 
-        // Brass clamping thumbscrew on side (-Z side so always visible cleanly)
-        vec3 sp = p - vec3(-0.56, 0.145, 0.26);
-        float dScrew = sdCylinderY(sp.xzy, 0.036, 0.032, 0.006);
+        // Brass clamping thumbscrew on side (+Z side facing camera)
+        vec3 sp = p - vec3(-0.56, 0.142, 0.262);
+        float sKnurl = 0.0018 * sin(atan(sp.y, sp.x) * 28.0) * smoothstep(0.032, 0.016, abs(sp.z));
+        float dScrew = sdCylinderY(sp.xzy, 0.036 + sKnurl, 0.032, 0.006);
         res = opU(res, vec2(dScrew, 3.0));
 
         // Stainless post & anodized rail carrier under axicon
@@ -209,10 +211,15 @@ vec2 mapHero(vec3 p) {
         float dFast = sdCylinderX(fp, 0.015, 0.006, 0.002);
         res = opU(res, vec2(dFast, 3.0));
 
-        // Sliding rail carrier + brass lock thumbscrew
+        // Sliding rail carrier + stainless vernier index pointer + knurled brass lock thumbscrew
         float dSCarrier = sdBox(p - vec3(sx + 0.015, 0.120, 0.0), vec3(0.120, 0.056, 0.252), 0.012);
         res = opU(res, vec2(dSCarrier, 2.0));
-        float dSScrew = sdCylinderY(vec3(p.x - (sx + 0.015), p.z - 0.275, p.y - 0.125), 0.036, 0.030, 0.006);
+        // Machined stainless steel vernier pointer plate overhanging front rail scale ticks
+        float dVernier = sdBox(p - vec3(sx - 0.010, 0.102, 0.228), vec3(0.055, 0.012, 0.022), 0.003);
+        res = opU(res, vec2(dVernier, 4.0));
+        vec3 ssp = vec3(p.x - (sx + 0.048), p.z - 0.275, p.y - 0.125);
+        float sKnurl2 = 0.0018 * sin(atan(ssp.z, ssp.x) * 28.0) * smoothstep(0.030, 0.015, abs(ssp.y));
+        float dSScrew = sdCylinderY(ssp, 0.036 + sKnurl2, 0.030, 0.006);
         res = opU(res, vec2(dSScrew, 3.0));
     }
 
@@ -276,42 +283,42 @@ float evalAxiconField(vec3 p, float sx) {
         return g * mix(1.38, 1.75, inGlass);
     }
 
-    // Region B: Past the conical exit face (Bessel line-focus zone -> hollow annulus)
+    // Region B: Past the conical exit face (crisp Bessel needle waist -> dark-core hollow annular shell)
     float z = p.x - AX_APEX_X;
     float rRing = z * TAN_BETA;
 
-    // Bessel interference zone: crisp needle-like axial focus line with subtle J0^2 side rings
-    float besselEnv = exp(-sq(max(z, 0.0) / 0.36)) * smoothstep(-0.06, 0.025, z);
-    float kPerp = 84.0;
+    // Razor-crisp Bessel line-focus needle right past the cone apex (z in [0, 0.42]) with J0^2 coaxial rings
+    float besselEnv = exp(-sq(max(z, 0.0) / 0.34)) * smoothstep(-0.045, 0.018, z);
+    float kPerp = 96.0;
     float kr = kPerp * rho;
     float j0c = cos(kr - 0.25 * PI * smoothstep(0.0, 2.0, kr));
-    float j0sq = (j0c * j0c) / (1.0 + 0.65 * kr);
-    float besselCore = besselEnv * (3.4 * exp(-sq(rho / 0.017)) + 0.95 * j0sq * exp(-sq(rho / 0.075)));
+    float j0sq = (j0c * j0c) / (1.0 + 0.72 * kr);
+    float besselCore = besselEnv * (4.4 * exp(-sq(rho / 0.012)) + 1.15 * j0sq * exp(-sq(rho / 0.068)));
 
-    // Conical hollow light sheet (sharp shell at rho = rRing with dark hollow interior)
-    float hollowMask = smoothstep(0.10, 0.34, z);
-    float ringCenter = max(rRing, 0.0) + 0.024 * (1.0 - hollowMask);
-    float ringSigma = mix(0.045, 0.025, hollowMask);
+    // Razor-edged hollow conical light shell (dramatically dark hollow interior once z > 0.22!)
+    float hollowMask = smoothstep(0.08, 0.28, z);
+    float ringCenter = max(rRing, 0.0) + 0.018 * (1.0 - hollowMask);
+    float ringSigma = mix(0.036, 0.018, hollowMask);
     float dr = rho - ringCenter;
     float ringMain = exp(-sq(dr / ringSigma));
 
-    // Subtle Fresnel diffraction ripples bracketing the main annulus
-    float ripple = 0.14 * exp(-sq((abs(dr) - 0.058) / 0.016)) * hollowMask;
+    // Crisp Fresnel diffraction side-band bracketing the hollow shell
+    float ripple = 0.16 * exp(-sq((abs(dr) - 0.046) / 0.012)) * hollowMask;
 
-    // Converging incoming cone skirt connecting glass exit cone to the Bessel focal line
+    // Converging incoming cone skirt connecting glass exit cone to the Bessel focal needle
     float skirt = 0.0;
-    if (z < 0.38) {
+    if (z < 0.34) {
         float rSrc = (rho + z * TAN_BETA) / SCALE_S;
-        float validSrc = smoothstep(0.0, 0.025, rSrc) * smoothstep(0.28, 0.15, rSrc);
-        float inBeam = exp(-2.0 * sq(rSrc / (BEAM_W0 * 1.38)));
-        float focusGain = 1.0 / (0.28 + rho * 2.4);
-        skirt = validSrc * inBeam * focusGain * smoothstep(0.38, 0.06, z) * 0.68;
+        float validSrc = smoothstep(0.0, 0.022, rSrc) * smoothstep(0.26, 0.14, rSrc);
+        float inBeam = exp(-2.0 * sq(rSrc / (BEAM_W0 * 1.32)));
+        float focusGain = 1.0 / (0.26 + rho * 2.6);
+        skirt = validSrc * inBeam * focusGain * smoothstep(0.34, 0.05, z) * 0.72;
     }
 
-    float spread = 1.0 / sqrt(1.0 + 3.8 * max(ringCenter, 0.0));
-    float field = besselCore + (ringMain + ripple) * spread * 1.65 + skirt;
+    float spread = 1.0 / sqrt(1.0 + 3.4 * max(ringCenter, 0.0));
+    float field = besselCore + (ringMain + ripple) * spread * 1.95 + skirt;
 
-    float exitFade = smoothstep(xCone - 0.005, xCone + 0.012, p.x);
+    float exitFade = smoothstep(xCone - 0.004, xCone + 0.010, p.x);
     return field * exitFade;
 }
 
@@ -694,33 +701,35 @@ vec3 shadeAxiconGlass(vec3 p, vec3 n, vec3 rd, float sx, int mode) {
     vec3 glassTint = (mode == 1) ? vec3(0.28) : vec3(0.45, 0.14, 0.18);
     transCol *= exp(-glassTint * totalPath);
 
-    // Internal Rayleigh beam glow visible inside the conical prism!
+    // Smooth internal Rayleigh scattering along the refracted path inside fused silica (zero dotted rim artifacts!)
     float intBeam = 0.0;
-    for (int j = 0; j < 14; j++) {
-        float f = (float(j) + 0.5) / 14.0;
+    for (int j = 0; j < 18; j++) {
+        float f = (float(j) + 0.5) / 18.0;
         vec3 sp = mix(p, pExit, f);
-        intBeam += evalAxiconField(sp, sx);
+        float spRho = length(sp.yz - vec2(AXIS_Y, 0.0));
+        intBeam += exp(-2.0 * sq(spRho / BEAM_W0));
     }
-    intBeam *= (distIn / 14.0);
-    vec3 laserCol = (mode == 1) ? vec3(0.26) : vec3(0.08, 0.98, 0.85);
-    float glowGain = (mode == 1) ? 0.35 : 2.30;
+    intBeam *= (distIn / 18.0);
+    vec3 laserCol = (mode == 1) ? vec3(0.24) : vec3(0.06, 0.96, 0.84);
+    float glowGain = (mode == 1) ? 0.28 : 2.10;
     transCol += laserCol * intBeam * glowGain;
 
-    // Bright conical apex refraction sparkle where beam exits the cone
+    // Smooth conical apex exit caustic glow (clean radial Gaussian without hard step ringing)
     vec2 yzCone = p.yz - vec2(AXIS_Y, 0.0);
-    float coneExitGlow = exp(-2.0 * sq(length(yzCone) / (BEAM_W0 * 1.15))) * smoothstep(AX_BASE_X - 0.01, AX_BASE_X + 0.03, p.x);
-    transCol += laserCol * coneExitGlow * ((mode == 1) ? 0.12 : 0.72);
+    float coneExitGlow = exp(-2.0 * sq(length(yzCone) / (BEAM_W0 * 1.18))) * smoothstep(AX_BASE_X - 0.02, AX_APEX_X - 0.01, p.x);
+    transCol += laserCol * coneExitGlow * ((mode == 1) ? 0.10 : 0.62);
 
-    // Exterior Fresnel reflection + crisp direct specular highlights on conical face
+    // Subtle AR-coating cyan-violet micro-sheen & crisp specular highlights on the polished conical face
     vec3 R = reflect(rd, n);
-    vec3 reflCol = studioEnv(R, 0.04, mode) * envGain;
+    vec3 reflCol = studioEnv(R, 0.035, mode) * envGain;
     vec3 H1 = normalize(-rd + keyDir);
     vec3 H2 = normalize(-rd + rimDir);
-    float sp1 = pow(max(dot(n, H1), 0.0), 160.0) * 1.4;
-    float sp2 = pow(max(dot(n, H2), 0.0), 96.0) * 0.75;
-    reflCol += keyCol * sp1 + rimCol * sp2;
+    float sp1 = pow(max(dot(n, H1), 0.0), 210.0) * 1.55;
+    float sp2 = pow(max(dot(n, H2), 0.0), 110.0) * 0.80;
+    vec3 arTint = (mode == 1) ? vec3(1.0) : mix(vec3(0.86, 0.98, 0.95), vec3(1.0), fresnel);
+    reflCol = reflCol * arTint + keyCol * sp1 + rimCol * sp2;
 
-    vec3 col = mix(transCol, reflCol, clamp(fresnel * 1.15 + 0.03, 0.04, 0.92));
+    vec3 col = mix(transCol, reflCol, clamp(fresnel * 1.05 + 0.03, 0.04, 0.86));
     if (mode == 1) {
         col = vec3(dot(col, vec3(0.2126, 0.7152, 0.0722)));
     }
@@ -749,7 +758,7 @@ vec3 marchBeamVolume(vec3 ro, vec3 rd, float tSolid, float sx, int mode) {
     float tEnd = min(boxT.y, tSolid);
     if (tEnd <= tStart) return vec3(0.0);
 
-    const int STEPS = 52;
+    const int STEPS = 64;
     float dt = (tEnd - tStart) / float(STEPS);
     float accum = 0.0;
     float accumHot = 0.0;
@@ -762,14 +771,14 @@ vec3 marchBeamVolume(vec3 ro, vec3 rd, float tSolid, float sx, int mode) {
         float dens = evalAxiconField(p, sx);
         if (dens > 0.001) {
             accum += dens * dt;
-            accumHot += max(dens - 0.85, 0.0) * dt;
+            accumHot += max(dens - 0.95, 0.0) * dt;
         }
     }
 
-    vec3 laserCol = (mode == 1) ? vec3(0.28) : vec3(0.05, 0.94, 0.80);
-    vec3 hotCol = (mode == 1) ? vec3(0.35) : vec3(0.65, 1.0, 0.96);
-    float gain = (mode == 1) ? 0.16 : 0.74;
-    return (laserCol * accum + hotCol * accumHot * 0.45) * gain;
+    vec3 laserCol = (mode == 1) ? vec3(0.28) : vec3(0.04, 0.95, 0.82);
+    vec3 hotCol = (mode == 1) ? vec3(0.36) : vec3(0.72, 1.0, 0.97);
+    float gain = (mode == 1) ? 0.16 : 0.78;
+    return (laserCol * accum + hotCol * accumHot * 0.55) * gain;
 }
 
 // -----------------------------------------------------------------------------

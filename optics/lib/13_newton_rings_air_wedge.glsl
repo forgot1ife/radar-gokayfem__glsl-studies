@@ -214,20 +214,20 @@ vec3 evalNewtonRings(vec2 pXZ, float cosThetaAir, int mode) {
     // Optical path difference in micrometers (air n = 1.0003)
     float opd = 2.0 * 1.0003 * thicknessUm * clamp(cosThetaAir, 0.45, 1.0);
 
-    // Integrate 13 spectral samples across visible light (0.41 .. 0.67 um)
+    // Integrate 15 spectral samples across visible light (0.41 .. 0.67 um)
     vec3 sumCol = vec3(0.0);
     vec3 sumNorm = vec3(0.0);
-    const int N_SPEC = 13;
+    const int N_SPEC = 15;
     for (int i = 0; i < N_SPEC; i++) {
         float u = (float(i) + 0.5) / float(N_SPEC);
         float lam = mix(0.410, 0.670, u);
         vec3 w = wavelengthToRGB(lam);
         float phase = PI * opd / lam;
         float s = sin(phase);
-        // Physical coherence visibility stays crisp through order 8, gently attenuating at the outer rim
-        float coh = exp(-sq(opd / 7.5));
-        // Dark-backed obsidian glass reflection: destructive minima go genuinely dark, constructive maxima glow!
-        float refl = mix(0.32, s * s, 0.92 * coh + 0.08);
+        // High-contrast dark-field visibility over black obsidian optical flat:
+        // destructive troughs stay genuinely dark and glassy, constructive crests glow jewel-like!
+        float coh = exp(-sq(opd / 8.2));
+        float refl = mix(0.20, s * s, 0.94 * coh + 0.06);
         sumCol += w * refl;
         sumNorm += w;
     }
@@ -237,23 +237,22 @@ vec3 evalNewtonRings(vec2 pXZ, float cosThetaAir, int mode) {
     float openMix = clamp(uOpen, 0.0, 1.0);
     if (openMix > 0.001) {
         float sNa = sin(PI * opd / 0.5893);
-        vec3 sodiumCol = vec3(1.0, 0.72, 0.14) * (0.03 + 0.97 * sNa * sNa);
+        vec3 sodiumCol = vec3(1.0, 0.72, 0.14) * (0.02 + 0.98 * sNa * sNa);
         whiteLightRings = mix(whiteLightRings, sodiumCol, openMix);
     }
 
     if (mode == 1) {
         // Strict neutral grayscale: crisp dark-field monochrome interference fringes
         float sMono = sin(PI * opd / 0.550);
-        float coh = exp(-sq(opd / 6.5));
-        float mVal = mix(0.32, sMono * sMono, 0.88 * coh + 0.12);
-        return vec3(mVal * 0.72);
+        float coh = exp(-sq(opd / 7.2));
+        float mVal = mix(0.22, sMono * sMono, 0.90 * coh + 0.10);
+        return vec3(pow(max(mVal, 0.0), 1.25) * 0.78);
     }
 
-    // Jewel-like thin-film saturation on dark obsidian backing (prevents chalky whitewash!)
+    // Jewel-like thin-film contrast over deep glossy black optical flat
     float lum = dot(whiteLightRings, vec3(0.2126, 0.7152, 0.0722));
-    vec3 vivid = mix(vec3(lum), whiteLightRings, 1.55);
-    // Non-linear physical dark-glass contrast curve so destructive bands read truly deep and glassy
-    vivid = pow(max(vivid, vec3(0.0)), vec3(1.38));
+    vec3 vivid = mix(vec3(lum), whiteLightRings, 1.62);
+    vivid = pow(max(vivid, vec3(0.0)), vec3(1.62));
     return max(vivid, vec3(0.0));
 }
 
@@ -519,15 +518,19 @@ vec3 shadeNewtonLens(vec3 p, vec3 n, vec3 rd, int mode) {
     float sinThetaAir = clamp(IOR_GLASS * sinThetaGlass, 0.0, 0.94);
     float cosThetaAir = sqrt(max(1.0 - sinThetaAir * sinThetaAir, 0.08));
 
-    // Top surface Fresnel reflection: crisp sweeping studio softbox streak across the polished crown glass!
+    // Top surface Fresnel reflection: unmistakable mirror-flat polished crown glass softbox streak
+    // with sharp architectural window edge (proving the rings sit INSIDE thick glass!)
     vec3 Rtop = reflect(rd, n);
-    vec3 topRefl = studioEnv(Rtop, 0.025, mode) * envGain * 0.85;
+    vec3 topRefl = studioEnv(Rtop, 0.018, mode) * envGain * 0.92;
     vec3 H1 = normalize(v + keyDir);
     vec3 H2 = normalize(v + rimDir);
-    topRefl += keyCol * pow(max(dot(n, H1), 0.0), 260.0) * 1.15 + rimCol * pow(max(dot(n, H2), 0.0), 140.0) * 0.55;
-    // Diagonal overhead window reflection gradient across flat glass top so surface reads unmistakably as polished glass
-    float glassSweep = exp(-sq((p.x * 0.65 + p.z * 0.76 - 0.34) / 0.28)) * smoothstep(0.92, 0.99, n.y);
-    topRefl += ((mode == 1) ? vec3(0.42) : vec3(0.42, 0.48, 0.56)) * glassSweep;
+    topRefl += keyCol * pow(max(dot(n, H1), 0.0), 320.0) * 1.45 + rimCol * pow(max(dot(n, H2), 0.0), 160.0) * 0.65;
+    // Crisp curved-edge overhead diffuser reflection pane + soft secondary inner-surface parallax ghost
+    float isTopFlat = smoothstep(0.92, 0.99, n.y);
+    float paneMain = smoothstep(0.24, 0.15, abs(p.x * 0.58 + p.z * 0.81 - 0.36)) * smoothstep(0.68, 0.52, abs(p.x * 0.81 - p.z * 0.58 + 0.05));
+    float paneGhost = smoothstep(0.26, 0.16, abs(pInt.x * 0.58 + pInt.z * 0.81 - 0.41)) * smoothstep(0.68, 0.52, abs(pInt.x * 0.81 - pInt.z * 0.58 + 0.05));
+    vec3 paneCol = (mode == 1) ? vec3(0.75) : vec3(0.74, 0.80, 0.88);
+    topRefl += paneCol * (paneMain * 0.62 + paneGhost * 0.16) * isTopFlat;
 
     // Evaluate the thin-film Newton's rings reflected radiance at the glass/air/flat interface!
     vec3 ringCol = evalNewtonRings(pInt.xz, cosThetaAir, mode);
@@ -535,14 +538,18 @@ vec3 shadeNewtonLens(vec3 p, vec3 n, vec3 rd, int mode) {
     float inAperture = 1.0 - smoothstep(LENS_R - 0.03, LENS_R + 0.01, rInt);
     float sideWall = 1.0 - smoothstep(0.75, 0.96, abs(n.y));
 
-    // Rich dark-backed interferometry contrast (jewel-like rings on glossy obsidian glass, NOT whitewashed!)
-    vec3 illum = (mode == 1) ? vec3(0.82) : ((mode == 2) ? vec3(0.66, 0.64, 0.60) : ((mode == 3) ? vec3(0.96, 0.95, 0.92) : vec3(0.84, 0.82, 0.80)));
-    float bezelShadow = smoothstep(0.86, 0.72, rInt);
-    float shadowMask = 0.78 + 0.22 * calcShadow(p + vec3(0.0, 0.01, 0.0), keyDir);
+    // Rich dark-backed interferometry contrast (jewel-like rings inside deep glossy glass!)
+    vec3 illum = (mode == 1) ? vec3(0.86) : ((mode == 2) ? vec3(0.72, 0.68, 0.64) : ((mode == 3) ? vec3(1.04, 1.02, 0.98) : vec3(0.94, 0.92, 0.89)));
+    float bezelShadow = smoothstep(0.85, 0.70, rInt);
+    float shadowMask = 0.76 + 0.24 * calcShadow(p + vec3(0.0, 0.01, 0.0), keyDir);
 
-    // Deep glossy black optical-flat substrate underneath
-    vec3 flatBase = (mode == 1) ? vec3(0.022) : vec3(0.012, 0.016, 0.022);
-    vec3 interfaceCol = flatBase + ringCol * illum * (0.28 + 0.72 * bezelShadow) * shadowMask * inAperture;
+    // Deep glossy obsidian optical-flat substrate underneath
+    vec3 flatBase = (mode == 1) ? vec3(0.016) : vec3(0.009, 0.013, 0.019);
+    vec3 interfaceCol = flatBase + ringCol * illum * (0.22 + 0.78 * bezelShadow) * shadowMask * inAperture;
+
+    // Subtle green-teal N-BK7 crown glass edge internal caustic glow near chamfered bevel rim!
+    float rimCaustic = smoothstep(0.66, 0.81, rInt) * smoothstep(0.84, 0.78, rInt);
+    interfaceCol += ((mode == 1) ? vec3(0.14) : vec3(0.06, 0.28, 0.24)) * rimCaustic * 0.65;
 
     // Subtle crown-glass absorption tint (greenish-teal BK7 edge hue)
     vec3 crownTint = (mode == 1) ? vec3(0.22) : vec3(0.48, 0.12, 0.18);
@@ -551,14 +558,15 @@ vec3 shadeNewtonLens(vec3 p, vec3 n, vec3 rd, int mode) {
 
     // Side cylindrical rim of the thick crown-glass lens visible through the open inspection gap!
     if (sideWall > 0.05) {
-        vec3 sideRef = studioEnv(reflect(vIn, n), 0.06, mode) * ((mode == 1) ? vec3(0.62) : vec3(0.38, 0.78, 0.70));
-        // Subtle green-cyan crown glass edge internal caustic glow
-        float airWedgeLine = smoothstep(0.018, 0.002, abs(p.y - (FLAT_TOP_Y + 0.028)));
-        sideRef += ((mode == 1) ? vec3(0.25) : vec3(0.22, 0.45, 0.42)) * airWedgeLine;
-        transCol = mix(transCol, sideRef, sideWall * 0.82);
+        vec3 sideRef = studioEnv(reflect(vIn, n), 0.05, mode) * ((mode == 1) ? vec3(0.65) : vec3(0.32, 0.84, 0.74));
+        // Crisp luminous perimeter air-wedge seam where lens underside meets the black optical flat
+        float airWedgeLine = smoothstep(0.018, 0.002, abs(p.y - (FLAT_TOP_Y + 0.032)));
+        sideRef += ((mode == 1) ? vec3(0.32) : vec3(0.28, 0.62, 0.56)) * airWedgeLine;
+        transCol = mix(transCol, sideRef, sideWall * 0.86);
     }
 
-    float reflMix = clamp(fresnelTop * 0.88 + 0.06 + sideWall * 0.25, 0.06, 0.88);
+    // Higher glass Fresnel reflectance so the polished planar lens face gleams unmistakably over the rings!
+    float reflMix = clamp(fresnelTop * 1.05 + 0.09 + paneMain * 0.10 * isTopFlat + sideWall * 0.28, 0.09, 0.90);
     vec3 col = mix(transCol, topRefl, reflMix);
     if (mode == 1) {
         col = vec3(dot(col, vec3(0.2126, 0.7152, 0.0722)));
@@ -587,16 +595,17 @@ vec3 renderSample(vec2 fragCoord) {
     vec3 ro, ta;
     float focal;
     if (uCamMode == 1) {
-        // Macro close-up: oblique view across the open glass air-wedge rim, knurled brass screw,
-        // and directly into the dark central contact spot + first 7 spectral Newton orders
-        ro = vec3(0.62, 1.05, 1.38);
-        ta = vec3(0.12, 0.26, 0.16);
+        // Macro close-up: low oblique view across the open crown-glass air-wedge edge, brass screw,
+        // glossy top glass softbox reflection, and dark central Newton contact spot + compressing rings!
+        ro = vec3(0.58, 0.92, 1.44);
+        ta = vec3(0.08, 0.25, 0.12);
         focal = 2.65;
     } else {
-        // Hero elevated 3/4 view: whole three-screw compression jig, open glass rim gap, and concentric Newton's rings
-        ro = vec3(0.22, 2.38, 2.48);
-        ta = vec3(0.0, 0.21, 0.02);
-        focal = 2.62;
+        // Hero 3/4 view: clearly displays the open side inspection gap showing stacked crown-glass lens
+        // on black optical flat, aligned three-screw brass micrometer jig, and jewel-like Newton's rings!
+        ro = vec3(0.24, 2.02, 2.66);
+        ta = vec3(0.0, 0.22, 0.02);
+        focal = 2.58;
     }
 
     vec3 fw = normalize(ta - ro);
