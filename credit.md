@@ -4204,6 +4204,218 @@ Shared functions, renderer stages, examples and numerical checks have their own 
 - **Local helper or formula** [David Hoskins, hash](THIRD_PARTY_NOTICES.md#david-hoskins--hash-without-sine) · [Krzysztof Narkowicz, ACES Filmic Tone Mapping Curve](THIRD_PARTY_NOTICES.md#krzysztof-narkowicz--aces-filmic-tone-mapping-curve) · [Inigo Quilez, tetrahedral SDF normal (`normalsSDF`)](https://iquilezles.org/articles/normalsSDF/)
 - **First commit** [59bc84a](https://github.com/gokayfem/glsl-studies/commit/59bc84ac7bbbd160717104452a10789aef5ad03e)
 
+### Terrain studies 38–67
+
+#### Shader `terrain-lib-38-spruce-fan-impostors`
+
+- **Study** [Spruce fan impostors](terrain/lib/38_spruce_fan_impostors.glsl)
+- **Rendering method and controls** [Forest stands and recruitment](terrain/README.md#forest-stands-and-recruitment)
+- **Attribution** Hash functions (hash12, hash22, hash32) adapted from David Hoskins, Hash without Sine (MIT, https://www.shadertoy.com/view/4djSRW). ACES fitted tonemapping curve adapted from Stephen Hill, Baking Lab (MIT, https://github.com/TheRealMJP/BakingLab/blob/master/BakingLab/ACES.hlsl). Polynomial smooth minimum (smin) adapted from Inigo Quilez (MIT, https://iquilezles.org/articles/smin/). Glacial alluvial fan geomorphology, broad glaciated massif ridges, 3D erratic boulders, clear-to-milky submerged cobble creek shading, explicit whorled spruce intersection, and periodic 8-azimuth impostor slice evaluation with parallax depth blending are original derivations.
+- **First commit** [15a2cbd](https://github.com/gokayfem/glsl-studies/commit/15a2cbd984fb84fa55c053c1800aac50e1d7d8f4)
+
+#### Shader `terrain-lib-39-aspen-clone-mosaic`
+
+- **Study** [Aspen clone mosaic](terrain/lib/39_aspen_clone_mosaic.glsl)
+- **Rendering method and controls** [Forest stands and recruitment](terrain/README.md#forest-stands-and-recruitment)
+- **Attribution** Hash functions (hash12, hash22, hash32) adapted from David Hoskins, Hash without Sine (MIT, https://www.shadertoy.com/view/4djSRW). ACES fitted tonemapping curve adapted from Stephen Hill, Baking Lab (MIT, https://github.com/TheRealMJP/BakingLab/blob/master/BakingLab/ACES.hlsl). Two-level domain-warped clonal Voronoi territory solver, parent-centered age-by-radius recruitment model, per-stem crown archetype variation, 3D displaced moraine erratics, chalk-barked aspen fork geometry, and explicit fluttering leaf-lamina shading are original derivations.
+- **First commit** [15a2cbd](https://github.com/gokayfem/glsl-studies/commit/15a2cbd984fb84fa55c053c1800aac50e1d7d8f4)
+
+#### Shader `terrain-lib-40-mangrove-prop-root-creek`
+
+- **Study** [Mangrove prop root creek](terrain/lib/40_mangrove_prop_root_creek.glsl)
+- **Rendering method and controls** [Forest stands and recruitment](terrain/README.md#forest-stands-and-recruitment)
+- **Attribution** Hash functions (hash12, hash22, hash32) adapted from David Hoskins, Hash without Sine (MIT, https://www.shadertoy.com/view/4djSRW). ACES fitted tonemapping curve adapted from Stephen Hill, Baking Lab (MIT, https://github.com/TheRealMJP/BakingLab/blob/master/BakingLab/ACES.hlsl). Intertidal creek bathymetry, gradually submerged rippled mud-toe topography, continuous capillary-to-submerged clear-shallows refraction and Beer-Lambert extinction, saline elevation-band recruitment zonation, terrain-grounded branching reddish-mahogany prop-root arch and pneumatophore geometry, tidal waterline staining, and bisection-refined dual-pass mirror reflection traversal are original derivations.
+- **First commit** [15a2cbd](https://github.com/gokayfem/glsl-studies/commit/15a2cbd984fb84fa55c053c1800aac50e1d7d8f4)
+
+#### Shader `terrain-lib-41-juniper-octahedral-views`
+
+- **Study** [Juniper octahedral impostors](terrain/lib/41_juniper_octahedral_views.glsl)
+- **Rendering method and controls** [Directional and layered impostors](terrain/README.md#directional-and-layered-impostors)
+- **Attribution** Hash functions (hash12, hash22, hash13) adapted from David Hoskins, Hash without Sine (MIT): https://www.shadertoy.com/view/4djSRW. ACES filmic tonemapping fit by Stephen Hill, Baking Lab (MIT): https://github.com/TheRealMJP/BakingLab. Hemi-octahedral unit-vector encoding/decoding adapted from Cigolle et al. (2014), A Survey of Efficient Representations for Independent Unit Vectors, JCGT: https://jcgt.org/published/0003/02/01/. Voronoi slab edge formulation adapted from Inigo Quilez, Voronoi Edges (MIT): https://iquilezles.org/articles/voronoilines/. Procedural octahedral view synthesis, dual-chord volumetric matching, depth-coherent view-weighted blending, parallax-aware depth reprojection, karst terrain, and volumetric juniper reference are original derivations inspired by Ryan Brucks's octahedral impostor concept (2018).
+- **First commit** [8bc1684](https://github.com/gokayfem/glsl-studies/commit/8bc16849955d25651bfa6e2049a232dafb43271c)
+
+#### Shader `terrain-lib-42-snag-cross-card-burn`
+
+- **Study** [Snag cross card burn](terrain/lib/42_snag_cross_card_burn.glsl)
+- **Rendering method and controls** [Directional and layered impostors](terrain/README.md#directional-and-layered-impostors)
+- **Attribution** Hash functions (hash12, hash22, hash13) adapted from David Hoskins, Hash without Sine (MIT): https://www.shadertoy.com/view/4djSRW. ACES filmic tonemapping fit by Stephen Hill, Baking Lab (MIT): https://github.com/TheRealMJP/BakingLab. Analytical world-anchored 3-plane cross-card sorting, grazing-angle handoff, 3D-consistent multi-archetype charred snag silhouette synthesis, near 3D charred stems/logs, and post-fire ash terrace landform are original derivations.
+- **First commit** [8bc1684](https://github.com/gokayfem/glsl-studies/commit/8bc16849955d25651bfa6e2049a232dafb43271c)
+
+#### Shader `terrain-lib-43-willow-layered-depth`
+
+- **Study** [Willow layered depth](terrain/lib/43_willow_layered_depth.glsl)
+- **Rendering method and controls** [Directional and layered impostors](terrain/README.md#directional-and-layered-impostors)
+- **Attribution** Hash functions (hash12, hash22, hash13) adapted from David Hoskins, Hash without Sine (MIT): https://www.shadertoy.com/view/4djSRW. ACES filmic tonemapping fit by Stephen Hill, Baking Lab (MIT): https://github.com/TheRealMJP/BakingLab. Procedural multi-layer depth-slice crown compositing, trunk-slice depth interleaving, crisp non-periodic domain-warped weeping willow plume synthesis, and scalloped oxbow point-bar substrate are original derivations inspired by layered impostor / layered depth image concepts (Schaufler 1998; Shade et al. 1998).
+- **First commit** [8bc1684](https://github.com/gokayfem/glsl-studies/commit/8bc16849955d25651bfa6e2049a232dafb43271c)
+
+#### Shader `terrain-lib-44-sagebrush-blue-noise-steppe`
+
+- **Study** [Sagebrush blue noise steppe](terrain/lib/44_sagebrush_blue_noise_steppe.glsl)
+- **Rendering method and controls** [Habitat and spacing](terrain/README.md#habitat-and-spacing)
+- **Attribution** Hash without Sine adapted from David Hoskins (MIT, https://www.shadertoy.com/view/4djSRW); ACES fitted RRT+ODT transform adapted from Stephen Hill, Baking Lab (MIT, https://github.com/TheRealMJP/BakingLab/blob/master/BakingLab/ACES.hlsl); polynomial smooth minimum and exact-edge 2D Voronoi distance adapted from Inigo Quilez (MIT, https://iquilezles.org/articles/smin/ and https://iquilezles.org/articles/voronoilines/). World-space 3x3 neighborhood priority rejection, rain-shadow basin-and-bluff geomorphology, ecological soil-collar shading, 3D isotropic Artemisia foliage breakup, and arching bunchgrass tussocks are original derivations.
+- **First commit** [7281c6e](https://github.com/gokayfem/glsl-studies/commit/7281c6e2c224c224e913253b92f91b5fac62658e)
+
+#### Shader `terrain-lib-45-beech-gap-recruitment`
+
+- **Study** [Beech gap recruitment](terrain/lib/45_beech_gap_recruitment.glsl)
+- **Rendering method and controls** [Habitat and spacing](terrain/README.md#habitat-and-spacing)
+- **Attribution** Hash without Sine adapted from David Hoskins (MIT, https://www.shadertoy.com/view/4djSRW); ACES fitted RRT+ODT transform adapted from Stephen Hill, Baking Lab (MIT, https://github.com/TheRealMJP/BakingLab/blob/master/BakingLab/ACES.hlsl); polynomial smooth minimum and tapered capsule SDF adapted from Inigo Quilez (MIT, https://iquilezles.org/articles/distfunctions/). Concave cove geomorphology, explicit veteran crown openness field, flared/staggered beech architecture, 3D isotropic foliage sprays, gap-driven sapling age/density recruitment, and windthrow root-plate/nurse-log/polypore SDFs are original derivations.
+- **First commit** [7281c6e](https://github.com/gokayfem/glsl-studies/commit/7281c6e2c224c224e913253b92f91b5fac62658e)
+
+#### Shader `terrain-lib-46-alpine-cushion-exposure`
+
+- **Study** [Alpine cushion exposure](terrain/lib/46_alpine_cushion_exposure.glsl)
+- **Rendering method and controls** [Habitat and spacing](terrain/README.md#habitat-and-spacing)
+- **Attribution** Hash without Sine adapted from David Hoskins (MIT, https://www.shadertoy.com/view/4djSRW); ACES fitted RRT+ODT transform adapted from Stephen Hill, Baking Lab (MIT, https://github.com/TheRealMJP/BakingLab/blob/master/BakingLab/ACES.hlsl); polynomial smooth minimum and exact-edge 2D Voronoi distance adapted from Inigo Quilez (MIT, https://iquilezles.org/articles/smin/ and https://iquilezles.org/articles/voronoilines/). Periglacial fellfield geomorphology, topographic and boulder-wake lee shelter model, snow-persistence niche filter, angular blockfield SDFs with crusty map lichen, and ellipsoid cushion hummocks with clonal flowering rings and windward scour are original derivations.
+- **First commit** [7281c6e](https://github.com/gokayfem/glsl-studies/commit/7281c6e2c224c224e913253b92f91b5fac62658e)
+
+#### Shader `terrain-lib-47-marram-dune-succession`
+
+- **Study** [Marram dune succession](terrain/lib/47_marram_dune_succession.glsl)
+- **Rendering method and controls** [Ground cover and succession](terrain/README.md#ground-cover-and-succession)
+- **Attribution** Hash without Sine (hash12/hash22/hash32) adapted from David Hoskins (MIT, https://www.shadertoy.com/view/4djSRW). ACES fitted filmic transform by Stephen Hill, Baking Lab (MIT, https://github.com/TheRealMJP/BakingLab). 2D DDA spatial-cell traversal follows John Amanatides & Andrew Woo, A Fast Voxel Traversal Algorithm for Ray Tracing (Eurographics 1987). Oblique multi-tuft coastal dune succession, streamlined leeward nebkha sand-capture and windward scour coupling, asymmetrical dual-tier marram blade archetypes, Nyquist quartz sand grain separation, and coverage-preserving splayed-fountain proxy are original procedural derivations.
+- **First commit** [d73de4c](https://github.com/gokayfem/glsl-studies/commit/d73de4cd5b0f1e82e1ee697ab38f0dc709b94315)
+
+#### Shader `terrain-lib-48-heather-burn-age-mosaic`
+
+- **Study** [Heather burn age mosaic](terrain/lib/48_heather_burn_age_mosaic.glsl)
+- **Rendering method and controls** [Ground cover and succession](terrain/README.md#ground-cover-and-succession)
+- **Attribution** Hash without Sine (hash12/hash22/hash32) adapted from David Hoskins (MIT, https://www.shadertoy.com/view/4djSRW). Exact 2nd-closest Voronoi border distance follows Inigo Quilez, Voronoi Edges (MIT, https://iquilezles.org/articles/voronoilines/). ACES fitted filmic transform by Stephen Hill, Baking Lab (MIT, https://github.com/TheRealMJP/BakingLab). 2D DDA grid traversal follows Amanatides & Woo (Eurographics 1987). Non-axis-aligned domain-warped 9-cell soft-Voronoi muirburn mosaic with bush-scale fire-creep tongues, Millstone Grit crag terracing, and four-stage Calluna crown/senescent-gap relief are original procedural derivations.
+- **First commit** [d73de4c](https://github.com/gokayfem/glsl-studies/commit/d73de4cd5b0f1e82e1ee697ab38f0dc709b94315)
+
+#### Shader `terrain-lib-49-saltbush-gilgai`
+
+- **Study** [Saltbush gilgai](terrain/lib/49_saltbush_gilgai.glsl)
+- **Rendering method and controls** [Ground cover and succession](terrain/README.md#ground-cover-and-succession)
+- **Attribution** Hash without Sine (hash12/hash22/hash32) adapted from David Hoskins (MIT, https://www.shadertoy.com/view/4djSRW). Exact 2nd-closest Voronoi border distance for gilgai basins and hierarchical Vertosol desiccation cracks follows Inigo Quilez, Voronoi Edges (MIT, https://iquilezles.org/articles/voronoilines/). ACES fitted filmic transform by Stephen Hill, Baking Lab (MIT, https://github.com/TheRealMJP/BakingLab). 2D DDA grid traversal follows Amanatides & Woo (Eurographics 1987). Gilgai microrelief banding, oblique spatial-cell seasonal chenopod diversity, flared root-collar and litter-apron shelf grounding, multi-pad foliage intersection, and band-vs-instance diagnostics are original procedural derivations.
+- **First commit** [d73de4c](https://github.com/gokayfem/glsl-studies/commit/d73de4cd5b0f1e82e1ee697ab38f0dc709b94315)
+
+#### Shader `terrain-lib-50-krummholz-flag-treeline`
+
+- **Study** [Krummholz flag treeline](terrain/lib/50_krummholz_flag_treeline.glsl)
+- **Rendering method and controls** [Mountain vegetation](terrain/README.md#mountain-vegetation)
+- **Attribution** Hash without Sine (`hash`, `hash2`) adapted from David Hoskins (MIT, https://www.shadertoy.com/view/4djSRW); ACES fitted filmic tonemap (`aces`) by Stephen Hill from Baking Lab (MIT, https://github.com/TheRealMJP/BakingLab/blob/master/BakingLab/ACES.hlsl). Topographic wind-exposure metric, broad connected massif and tabular alpine granite geomorphology, continuous spruce-to-flag-to-prostrate krummholz morphology, DDA volumetric bough-spray proxy traversal, elevation-attenuated atmospheric scattering, and cyclic spindrift wisps are original derivations for this study.
+- **First commit** [ccc78d8](https://github.com/gokayfem/glsl-studies/commit/ccc78d8ba5364318b8575cd23a14d00b8545c3a9)
+
+#### Shader `terrain-lib-51-cloud-inversion-fir-islands`
+
+- **Study** [Cloud inversion fir islands](terrain/lib/51_cloud_inversion_fir_islands.glsl)
+- **Rendering method and controls** [Mountain vegetation](terrain/README.md#mountain-vegetation)
+- **Attribution** Hash without Sine (`hash`, `hash2`, `hash3`) adapted from David Hoskins (MIT, https://www.shadertoy.com/view/4djSRW); ACES fitted filmic tonemap (`aces`) by Stephen Hill from Baking Lab (MIT, https://github.com/TheRealMJP/BakingLab/blob/master/BakingLab/ACES.hlsl). Height-bounded inversion slab integration to terrain/canopy depth, soft-penumbra island shadowing on 3-octave stratocumulus billows, connected montane cordillera and drainage geomorphology, DDA fir proxy traversal with independent fractional crown-coverage accumulation, and orthogonal density/coverage diagnostics are original derivations for this study.
+- **First commit** [ccc78d8](https://github.com/gokayfem/glsl-studies/commit/ccc78d8ba5364318b8575cd23a14d00b8545c3a9)
+
+#### Shader `terrain-lib-52-avalanche-chute-succession`
+
+- **Study** [Avalanche chute succession](terrain/lib/52_avalanche_chute_succession.glsl)
+- **Rendering method and controls** [Mountain vegetation](terrain/README.md#mountain-vegetation)
+- **Attribution** Hash without Sine (`hash`, `hash2`) adapted from David Hoskins (MIT, https://www.shadertoy.com/view/4djSRW); ACES fitted filmic tonemap (`aces`) by Stephen Hill from Baking Lab (MIT, https://github.com/TheRealMJP/BakingLab/blob/master/BakingLab/ACES.hlsl). Broad connected cirque massif, avalanche chute, and hummocky depositional lobe geomorphology, corridor disturbance-age chronosequence model, plane-cut gneiss boulder proxy, J-curved bent-survivor geometry, elevation-attenuated atmospheric scattering, and multi-guild DDA succession traversal are original derivations for this study.
+- **First commit** [ccc78d8](https://github.com/gokayfem/glsl-studies/commit/ccc78d8ba5364318b8575cd23a14d00b8545c3a9)
+
+#### Shader `terrain-lib-53-basalt-column-amphitheater`
+
+- **Study** [Basalt column amphitheater](terrain/lib/53_basalt_column_amphitheater.glsl)
+- **Rendering method and controls** [Rock structure](terrain/README.md#rock-structure)
+- **Attribution** Hash without Sine adapted from David Hoskins (MIT, https://www.shadertoy.com/view/4djSRW); exact Voronoi border distance, polynomial smin, and tetrahedral SDF normals adapted from Inigo Quilez (MIT, https://iquilezles.org/); ACES fitted RRT/ODT transform by Stephen Hill, Baking Lab (MIT, https://github.com/TheRealMJP/BakingLab); extruded polygonal basalt amphitheater SDF, exact neighbor-prism evaluator, incised cross-joint fracture seams, angular talus clasts, and diagnostics are original derivations.
+- **First commit** [6c732af](https://github.com/gokayfem/glsl-studies/commit/6c732af12bbc486c8eed7cdd456f43202ebb10ef)
+
+#### Shader `terrain-lib-54-sandstone-fin-windows`
+
+- **Study** [Sandstone fin windows](terrain/lib/54_sandstone_fin_windows.glsl)
+- **Rendering method and controls** [Rock structure](terrain/README.md#rock-structure)
+- **Attribution** Hash without Sine adapted from David Hoskins (MIT, https://www.shadertoy.com/view/4djSRW); polynomial smin/smax and tetrahedral SDF normals adapted from Inigo Quilez (MIT, https://iquilezles.org/); ACES fitted RRT/ODT transform by Stephen Hill, Baking Lab (MIT, https://github.com/TheRealMJP/BakingLab); parallel sandstone fin maze SDF, inclined resistant bedding relief, through-going arch window CSG with open daylight valley vista, inward SDF wall-thickness probe, and dual-sided diagnostics are original derivations.
+- **First commit** [6c732af](https://github.com/gokayfem/glsl-studies/commit/6c732af12bbc486c8eed7cdd456f43202ebb10ef)
+
+#### Shader `terrain-lib-55-limestone-pavement-grikes`
+
+- **Study** [Limestone pavement grikes](terrain/lib/55_limestone_pavement_grikes.glsl)
+- **Rendering method and controls** [Rock structure](terrain/README.md#rock-structure)
+- **Attribution** Hash without Sine adapted from David Hoskins (MIT, https://www.shadertoy.com/view/4djSRW); polynomial smin/smax and tetrahedral SDF normals adapted from Inigo Quilez (MIT, https://iquilezles.org/); ACES fitted RRT/ODT transform by Stephen Hill, Baking Lab (MIT, https://github.com/TheRealMJP/BakingLab); organic diagonal conjugate joint network with en-echelon bridges, 3D stratified grike slot SDF, shoulder-concentrated rillenkarren & kamenitza relief, massive non-striped Malham-style scar cliff, and joint-connectivity diagnostics are original derivations.
+- **First commit** [6c732af](https://github.com/gokayfem/glsl-studies/commit/6c732af12bbc486c8eed7cdd456f43202ebb10ef)
+
+#### Shader `terrain-lib-56-incised-meander-neck`
+
+- **Study** [Incised meander neck](terrain/lib/56_incised_meander_neck.glsl)
+- **Rendering method and controls** [Fluvial landforms](terrain/README.md#fluvial-landforms)
+- **Attribution** Hash without Sine adapted from David Hoskins (MIT, https://www.shadertoy.com/view/4djSRW); ACES fitted transform adapted from Stephen Hill / Baking Lab (MIT, https://github.com/TheRealMJP/BakingLab/blob/master/BakingLab/ACES.hlsl); polynomial smooth minimum, Voronoi cobble/flagstone cells, and tetrahedral SDF gradient adapted from Inigo Quilez (MIT, https://www.shadertoy.com/view/Xds3zN and https://www.shadertoy.com/view/ldl3W8); analytic gooseneck meander centerline, unified-plateau neck saddle and shoaling cobble toe shelves, Beer-Lambert submerged bed transmission, 3D outer undercut alcove, curvilinear dual-phase flow advection, and rooted canyon vegetation are original derivations.
+- **First commit** [ac401a1](https://github.com/gokayfem/glsl-studies/commit/ac401a16697c591aced4f39b08be29fac1703a85)
+
+#### Shader `terrain-lib-57-alluvial-fan-avulsion`
+
+- **Study** [Alluvial fan avulsion](terrain/lib/57_alluvial_fan_avulsion.glsl)
+- **Rendering method and controls** [Fluvial landforms](terrain/README.md#fluvial-landforms)
+- **Attribution** Hash without Sine adapted from David Hoskins (MIT, https://www.shadertoy.com/view/4djSRW); ACES fitted transform adapted from Stephen Hill / Baking Lab (MIT, https://github.com/TheRealMJP/BakingLab/blob/master/BakingLab/ACES.hlsl); Voronoi clast cells adapted from Inigo Quilez (MIT, https://www.shadertoy.com/view/ldl3W8); radial piedmont fan cone, connected broad-shouldered fault-block massif ridging, C1-continuous avulsion distributary hierarchy, partially submerged braided wash transitions, scalloped inset terrace chronosequence, downstream clast sorting, and desert scrub placement with exact-density ground-contact AO are original derivations.
+- **First commit** [ac401a1](https://github.com/gokayfem/glsl-studies/commit/ac401a16697c591aced4f39b08be29fac1703a85)
+
+#### Shader `terrain-lib-58-waterfall-plunge-amphitheater`
+
+- **Study** [Waterfall plunge amphitheater](terrain/lib/58_waterfall_plunge_amphitheater.glsl)
+- **Rendering method and controls** [Fluvial landforms](terrain/README.md#fluvial-landforms)
+- **Attribution** Hash without Sine adapted from David Hoskins (MIT, https://www.shadertoy.com/view/4djSRW); ACES fitted transform adapted from Stephen Hill / Baking Lab (MIT, https://github.com/TheRealMJP/BakingLab/blob/master/BakingLab/ACES.hlsl); polynomial smooth minimum/maximum, Voronoi polygonal column cells, and tetrahedral SDF gradient adapted from Inigo Quilez (MIT, https://www.shadertoy.com/view/Xds3zN and https://www.shadertoy.com/view/ldl3W8); Lipschitz-continuous polygonal basalt/shale plunge amphitheater SDF, refracted underwater terrain-SDF cobble transmission and partial submergence, braided ballistic waterfall curtain, terrain-bounded toroidal recirculation spray plume, and rooted alpine conifer placement are original derivations.
+- **First commit** [ac401a1](https://github.com/gokayfem/glsl-studies/commit/ac401a16697c591aced4f39b08be29fac1703a85)
+
+#### Shader `terrain-lib-59-drumlin-esker-crosscut`
+
+- **Study** [Drumlin esker crosscut](terrain/lib/59_drumlin_esker_crosscut.glsl)
+- **Rendering method and controls** [Glacial and periglacial landforms](terrain/README.md#glacial-and-periglacial-landforms)
+- **Attribution** Hash helpers (hash12, hash22) adapted from David Hoskins, Hash without Sine (MIT, https://www.shadertoy.com/view/4djSRW); fitted ACES transform (aces) by Stephen Hill, Baking Lab (MIT, https://github.com/TheRealMJP/BakingLab/blob/master/BakingLab/ACES.hlsl); polynomial smooth minimum (smin) adapted from Inigo Quilez (MIT, https://iquilezles.org/articles/smin/). Drumlin-esker crosscut geomorphology, Gauss-Newton curve projection, asymmetric laterally tapering esker spine and gravel aprons, shallow littoral kettle rims, braided spill fans, and DDA-traversed rooted boreal stands with contact occlusion are original derivations.
+- **First commit** [c6bc338](https://github.com/gokayfem/glsl-studies/commit/c6bc3383f18078422705cba2ac56fc91e4876c89)
+
+#### Shader `terrain-lib-60-rock-glacier-pressure-ridges`
+
+- **Study** [Rock glacier pressure ridges](terrain/lib/60_rock_glacier_pressure_ridges.glsl)
+- **Rendering method and controls** [Glacial and periglacial landforms](terrain/README.md#glacial-and-periglacial-landforms)
+- **Attribution** Hash helpers (hash12, hash22, hash32) adapted from David Hoskins, Hash without Sine (MIT, https://www.shadertoy.com/view/4djSRW); fitted ACES transform (aces) by Stephen Hill, Baking Lab (MIT, https://github.com/TheRealMJP/BakingLab/blob/master/BakingLab/ACES.hlsl); polynomial smooth minimum (smin) adapted from Inigo Quilez (MIT, https://iquilezles.org/articles/smin/). Curvilinear rock-glacier flow coordinates, parabolic compression ridges, lateral shear margins, size-sorted clast field, and DDA-traversed analytical 12-plane beveled convex rock polyhedra are original derivations.
+- **First commit** [c6bc338](https://github.com/gokayfem/glsl-studies/commit/c6bc3383f18078422705cba2ac56fc91e4876c89)
+
+#### Shader `terrain-lib-61-thermokarst-retrogressive-slump`
+
+- **Study** [Thermokarst retrogressive slump](terrain/lib/61_thermokarst_retrogressive_slump.glsl)
+- **Rendering method and controls** [Glacial and periglacial landforms](terrain/README.md#glacial-and-periglacial-landforms)
+- **Attribution** Hash helpers (hash12, hash22) adapted from David Hoskins, Hash without Sine (MIT, https://www.shadertoy.com/view/4djSRW); fitted ACES transform (aces) by Stephen Hill, Baking Lab (MIT, https://github.com/TheRealMJP/BakingLab/blob/master/BakingLab/ACES.hlsl); polynomial smooth minimum (smin) adapted from Inigo Quilez (MIT, https://iquilezles.org/articles/smin/). Horseshoe retrogressive thaw slump geometry, polygon-aligned exposed ice wedges, jagged stepped rotational thaw blocks, irregular shallow deposited subaqueous mud apron with depth-based substrate mixing, swirling domain-warped lake sediment plume, and DDA-traversed rooted Arctic dwarf shrubs are original derivations.
+- **First commit** [c6bc338](https://github.com/gokayfem/glsl-studies/commit/c6bc3383f18078422705cba2ac56fc91e4876c89)
+
+#### Shader `terrain-lib-62-raised-beach-staircase`
+
+- **Study** [Raised beach staircase](terrain/lib/62_raised_beach_staircase.glsl)
+- **Rendering method and controls** [Coastal deposition and inundation](terrain/README.md#coastal-deposition-and-inundation)
+- **Attribution** Hash without Sine (hash, hash2) adapted from David Hoskins (https://www.shadertoy.com/view/4djSRW, MIT); ACES fitted filmic tonemap adapted from Stephen Hill, Baking Lab (https://github.com/TheRealMJP/BakingLab/blob/master/BakingLab/ACES.hlsl, MIT); polynomial smooth minimum (smin/smax) adapted from Inigo Quilez (https://iquilezles.org/articles/smin/, MIT); isostatic raised-beach staircase, chronosequence step separation, smooth-ridge fjord massifs, shallow wet-substrate transmission, and scale-dependent surge surf are original derivations.
+- **First commit** [4633b0c](https://github.com/gokayfem/glsl-studies/commit/4633b0c054cdcd30576d33d93033b677ceec82aa)
+
+#### Shader `terrain-lib-63-ria-drowned-valleys`
+
+- **Study** [Ria drowned valleys](terrain/lib/63_ria_drowned_valleys.glsl)
+- **Rendering method and controls** [Coastal deposition and inundation](terrain/README.md#coastal-deposition-and-inundation)
+- **Attribution** Hash without Sine (hash, hash2) adapted from David Hoskins (https://www.shadertoy.com/view/4djSRW, MIT); ACES fitted filmic tonemap adapted from Stephen Hill, Baking Lab (https://github.com/TheRealMJP/BakingLab/blob/master/BakingLab/ACES.hlsl, MIT); polynomial smooth minimum (smin/smax) adapted from Inigo Quilez (https://iquilezles.org/articles/smin/, MIT); hierarchical connected dendritic ria carving, broad interlocking-spur hills, zero-preserving smax0 world-space canopy heightfield, seamless estuarine shallow transmission, and dry-network flooding diagnostic are original derivations.
+- **First commit** [4633b0c](https://github.com/gokayfem/glsl-studies/commit/4633b0c054cdcd30576d33d93033b677ceec82aa)
+
+#### Shader `terrain-lib-64-tombolo-wave-shadow`
+
+- **Study** [Tombolo wave shadow](terrain/lib/64_tombolo_wave_shadow.glsl)
+- **Rendering method and controls** [Coastal deposition and inundation](terrain/README.md#coastal-deposition-and-inundation)
+- **Attribution** Hash without Sine (hash) adapted from David Hoskins (https://www.shadertoy.com/view/4djSRW, MIT); ACES fitted filmic tonemap adapted from Stephen Hill, Baking Lab (https://github.com/TheRealMJP/BakingLab/blob/master/BakingLab/ACES.hlsl, MIT); polynomial smooth minimum (smin/smax) adapted from Inigo Quilez (https://iquilezles.org/articles/smin/, MIT); opposing wave-shadow diffraction energy model, linear-theory shoaling compression approximation, broad-shouldered coastal headland/reef-toe geometry, seamless shallow transmission, and bathymetric bar-exposure diagnostics are original derivations.
+- **First commit** [4633b0c](https://github.com/gokayfem/glsl-studies/commit/4633b0c054cdcd30576d33d93033b677ceec82aa)
+
+#### Shader `terrain-lib-65-star-dune-slipfaces`
+
+- **Study** [Star dune slipfaces](terrain/lib/65_star_dune_slipfaces.glsl)
+- **Rendering method and controls** [Desert landforms](terrain/README.md#desert-landforms)
+- **Attribution** Original procedural star-dune geometry, wind-regime ripple blending, and saltation plume derivation; hash functions adapted from David Hoskins, Hash without Sine (MIT, https://www.shadertoy.com/view/4djSRW); ACES fitted transform by Stephen Hill in Baking Lab (MIT, https://github.com/TheRealMJP/BakingLab/blob/master/BakingLab/ACES.hlsl); polynomial smooth maximum adapted from Inigo Quilez (MIT, https://github.com/microsoft/DirectX-Graphics-Samples/blob/35f6060f2e1884c9807a965a265fa5c6b0326995/Samples/Desktop/D3D12Raytracing/src/D3D12RaytracingProceduralGeometry/SignedDistancePrimitives.hlsli).
+- **First commit** [af4a01d](https://github.com/gokayfem/glsl-studies/commit/af4a01d197efd3db6e36e2f984f8c0e045a16918)
+
+#### Shader `terrain-lib-66-inselberg-pediment`
+
+- **Study** [Inselberg pediment](terrain/lib/66_inselberg_pediment.glsl)
+- **Rendering method and controls** [Desert landforms](terrain/README.md#desert-landforms)
+- **Attribution** Original procedural granite bornhardt, outward-flared bedrock ramps, exfoliation slabs, jointed corestone tors with whaleback plinths, talus outwash apron, concave sheetwash pediment, and DDA scrub derivation; hash functions adapted from David Hoskins, Hash without Sine (MIT, https://www.shadertoy.com/view/4djSRW); ACES fitted transform by Stephen Hill in Baking Lab (MIT, https://github.com/TheRealMJP/BakingLab/blob/master/BakingLab/ACES.hlsl); ellipsoid and round-box SDFs, polynomial smooth minimum, exact-border Voronoi distance, and tetrahedral SDF normals adapted from Inigo Quilez (MIT, https://www.shadertoy.com/view/Xds3zN, https://www.shadertoy.com/view/ldl3W8).
+- **First commit** [af4a01d](https://github.com/gokayfem/glsl-studies/commit/af4a01d197efd3db6e36e2f984f8c0e045a16918)
+
+#### Shader `terrain-lib-67-desert-pavement-wadi`
+
+- **Study** [Desert pavement wadi](terrain/lib/67_desert_pavement_wadi.glsl)
+- **Rendering method and controls** [Desert landforms](terrain/README.md#desert-landforms)
+- **Attribution** Original procedural desert pavement, incised wadi, dual-tier near-clast vs far-aggregate relief proxy, and DDA wash-scrub derivation; hash functions adapted from David Hoskins, Hash without Sine (MIT, https://www.shadertoy.com/view/4djSRW); ACES fitted transform by Stephen Hill in Baking Lab (MIT, https://github.com/TheRealMJP/BakingLab/blob/master/BakingLab/ACES.hlsl); exact Voronoi border search adapted from Inigo Quilez (MIT, https://www.shadertoy.com/view/ldl3W8).
+- **First commit** [af4a01d](https://github.com/gokayfem/glsl-studies/commit/af4a01d197efd3db6e36e2f984f8c0e045a16918)
+
 ## Further reading
 
 These publications provide additional context for the named studies.
