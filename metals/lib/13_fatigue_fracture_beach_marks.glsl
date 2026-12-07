@@ -208,14 +208,16 @@ FractureData evalFracture(vec2 xz) {
     float fineH = 0.00055 * microStr * (1.0 - overMask);
     fd.striation = microStr * (1.0 - overMask);
 
-    // 2. Crisp Stepped Ratchet Marks near the keyway initiation corner (4-5 discrete radial cliff ledges)
-    float originEnv = smoothstep(0.30, 0.03, rCrack) * smoothstep(-0.01, 0.04, rCrack);
-    float rCoord = ang * 3.8 + 0.25 * sin(rCrack * 10.0) + 0.15;
+    // 2. Crisp Stepped Ratchet Marks fanning FORWARD from the keyway stress-riser corners ONLY!
+    // (Never radiating backward behind the keyway walls)
+    float forwardCone = smoothstep(-0.015, 0.045, u) * smoothstep(1.25, 0.65, abs(ang));
+    float originEnv = smoothstep(0.32, 0.03, rCrack) * smoothstep(-0.005, 0.035, rCrack) * forwardCone;
+    float rCoord = ang * 4.2 + 0.22 * sin(rCrack * 10.0) + 0.15;
     float rFrac = fract(rCoord);
-    float ratchetTerrace = (smoothstep(0.12, 0.24, rFrac) - 0.5);
-    float ratchetCliff = exp(-34.0 * (rFrac - 0.18) * (rFrac - 0.18));
-    float ratchetH = 0.0085 * ratchetTerrace * originEnv;
-    fd.ratchetMask = clamp(ratchetCliff * originEnv * 1.5, 0.0, 1.0);
+    float ratchetTerrace = (smoothstep(0.12, 0.26, rFrac) - 0.5);
+    float ratchetCliff = exp(-30.0 * (rFrac - 0.19) * (rFrac - 0.19));
+    float ratchetH = 0.0082 * ratchetTerrace * originEnv;
+    fd.ratchetMask = clamp(ratchetCliff * originEnv * 1.45, 0.0, 1.0);
 
     // Delicate radial river steps propagating across the velvety fatigue zone
     float river = (fbm2(vec2(ang * 14.0, rCrack * 3.5)) - 0.5) * 0.0026 * (1.0 - overMask);
@@ -578,24 +580,24 @@ void main() {
             vec3 mN = N;
 
             if (matId < 2.5) {
-                // 1 & 2: Oil-darkened / machined 4340 alloy-steel drive shaft & mounting flange
+                // 1 & 2: Oil-darkened / fine-turned 4340 alloy-steel drive shaft & mounting flange
                 float rXZ = length(pLoc.xz);
-                float lathe = (matId < 1.5)
-                    ? sin(rXZ * 380.0) * 0.5 + 0.5
-                    : sin(pLoc.y * 420.0) * 0.5 + 0.5;
+                float turnCoord = (matId < 1.5) ? rXZ : pLoc.y;
+                // Multi-frequency fine lathe micro-grain (eliminates coarse horizontal moire rings)
+                float latheFine = (noise2(vec2(turnCoord * 165.0, atan(pLoc.z, pLoc.x) * 3.5)) - 0.5);
                 float oilPatina = fbm2(vec2(atan(pLoc.z, pLoc.x) * 3.0, pLoc.y * 5.0));
 
-                vec3 darkSteel = mix(vec3(0.30, 0.32, 0.36), vec3(0.42, 0.44, 0.48), smoothstep(0.35, 0.80, oilPatina));
+                vec3 darkSteel = mix(vec3(0.28, 0.30, 0.34), vec3(0.42, 0.44, 0.48), smoothstep(0.32, 0.80, oilPatina));
                 if (matId < 1.5) {
                     darkSteel = mix(darkSteel, vec3(0.54, 0.56, 0.60), 0.45);
                 }
-                F0 = darkSteel * mix(0.95, 1.05, lathe);
-                diffCol = vec3(0.062, 0.066, 0.072);
-                rough = clamp(0.35 + 0.14 * oilPatina + 0.03 * lathe, 0.24, 0.56);
-                metallic = 0.90;
+                F0 = darkSteel * (1.0 + 0.07 * latheFine);
+                diffCol = vec3(0.060, 0.064, 0.070);
+                rough = clamp(0.34 + 0.14 * oilPatina + 0.04 * latheFine, 0.22, 0.56);
+                metallic = 0.91;
 
                 vec3 turnAxis = (matId < 1.5) ? normalize(vec3(pLoc.x, 0.0, pLoc.z) + vec3(1e-5)) : vec3(0.0, 1.0, 0.0);
-                mN = normalize(N + dirFromLocal(turnAxis) * (lathe - 0.5) * 0.032);
+                mN = normalize(N + dirFromLocal(turnAxis) * latheFine * 0.038);
             } else {
                 // 3: Exposed Fatigue Fracture Face
                 FractureData fd = evalFracture(pLoc.xz);
@@ -613,34 +615,34 @@ void main() {
                     0.0,
                     noise2(pLoc.xz * 220.0 + vec2(9.1, 2.8)) - 0.5
                 );
-                vec3 crystalFacetTilt = vec3(crys.x, 0.0, crys.y) * 0.52 * fd.overloadMask * (1.0 - fd.shearLip * 0.7);
-                vec3 locPerturb = vec3(-grad.x * 0.24, 0.0, -grad.y * 0.24)
-                                + microVelvet * mix(0.05, 0.26, fd.overloadMask)
+                vec3 crystalFacetTilt = vec3(crys.x, 0.0, crys.y) * 0.54 * fd.overloadMask * (1.0 - fd.shearLip * 0.7);
+                vec3 locPerturb = vec3(-grad.x * 0.28, 0.0, -grad.y * 0.28)
+                                + microVelvet * mix(0.055, 0.28, fd.overloadMask)
                                 + crystalFacetTilt;
                 mN = normalize(N + dirFromLocal(locPerturb));
 
-                // Velvety burnished silver-steel propagation zone with authentic warm-slate/bronze fretting arrest bands
-                vec3 burnishedSilver = vec3(0.84, 0.85, 0.88);
-                vec3 frettingOxide   = vec3(0.46, 0.40, 0.34);
-                vec3 beachF0 = mix(burnishedSilver, frettingOxide, fd.arrestDark * 0.68);
+                // Velvety burnished silver-steel propagation zone with distinct warm-bronze/slate fretting arrest bands
+                vec3 burnishedSilver = vec3(0.80, 0.82, 0.85);
+                vec3 frettingOxide   = vec3(0.38, 0.31, 0.25);
+                vec3 beachF0 = mix(burnishedSilver, frettingOxide, fd.arrestDark * 0.78);
                 // Crisp specular edge highlight right along major beach-mark arrest ridges & ratchet ledges
-                beachF0 = mix(beachF0, vec3(0.92, 0.93, 0.95), clamp(fd.arrestRidge * 0.32 + fd.ratchetMask * 0.35, 0.0, 0.55));
-                beachF0 *= (1.0 + 0.05 * fd.striation);
+                beachF0 = mix(beachF0, vec3(0.90, 0.91, 0.94), clamp(fd.arrestRidge * 0.34 + fd.ratchetMask * 0.36, 0.0, 0.55));
+                beachF0 *= (1.0 + 0.055 * fd.striation);
 
                 // Matte granular crystalline fast-fracture overload zone (darker matte silver-gray + micro-sparkle)
-                float facetGlint = mix(0.76, 1.24, pow(crys.z, 2.2));
-                vec3 overloadF0 = vec3(0.56, 0.58, 0.61) * facetGlint;
+                float facetGlint = mix(0.74, 1.26, pow(crys.z, 2.2));
+                vec3 overloadF0 = vec3(0.54, 0.56, 0.59) * facetGlint;
                 overloadF0 = mix(overloadF0, vec3(0.78, 0.80, 0.83), fd.shearLip * 0.65);
 
                 F0 = mix(beachF0, overloadF0, fd.overloadMask);
 
-                // Signature roughness contrast: silky velvety beach zone (0.24..0.38) vs matte granular tear (0.56..0.72)
-                float beachRough = mix(0.24, 0.40, fd.arrestDark);
+                // Signature roughness contrast: silky velvety beach zone (0.25..0.44) vs matte granular tear (0.56..0.72)
+                float beachRough = mix(0.25, 0.44, fd.arrestDark);
                 float overRough  = mix(0.56, 0.72, 1.0 - crys.z * 0.6) * mix(1.0, 0.64, fd.shearLip);
                 rough = mix(beachRough, overRough, fd.overloadMask);
 
-                diffCol = mix(vec3(0.10, 0.095, 0.090), vec3(0.145, 0.150, 0.160), fd.overloadMask);
-                metallic = mix(0.95, 0.82, fd.overloadMask);
+                diffCol = mix(vec3(0.095, 0.088, 0.082), vec3(0.145, 0.150, 0.160), fd.overloadMask);
+                metallic = mix(0.94, 0.82, fd.overloadMask);
             }
 
             vec3 lit = evalDirectLight(mN, V, keyDir, keyCol * shKey, diffCol, F0, rough, metallic)

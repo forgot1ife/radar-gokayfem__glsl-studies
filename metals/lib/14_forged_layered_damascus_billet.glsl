@@ -190,27 +190,36 @@ vec2 evalDamascusPhase(vec3 p) {
     // Subtle secondary carbon-diffusion harmonic within alternating billets
     float subBand = 0.22 * sin(L * freq * PI * 2.0 + 0.5);
     float val = s + subBand;
-    float nickelMask = smoothstep(-0.18, 0.22, val);
-    float stepEdge = exp(-12.0 * val * val);
+    float nickelMask = smoothstep(-0.10, 0.13, val);
+    float stepEdge = exp(-22.0 * val * val);
     return vec2(nickelMask, stepEdge);
 }
 
-// Hammer-peened "brut de forge" dimples on raw un-ground heel (x < plungeX)
+// Organic overlapping spherical ball-peen forging hammer impressions on raw brut-de-forge heel
+// (eliminates polygonal Voronoi borders; produces realistic overlapping forged anvil dimples)
 float evalHammerDimples(vec3 p) {
-    vec2 hp = p.xz * 7.8 + vec2(3.1, 1.7);
+    vec2 hp = p.xz * 7.2 + vec2(3.1, 1.7);
     vec2 hi = floor(hp);
     vec2 hf = hp - hi;
-    float best = 1.0;
+    float depth = 0.0;
     for (int gy = -1; gy <= 1; gy++) {
         for (int gx = -1; gx <= 1; gx++) {
             vec2 g = vec2(float(gx), float(gy));
             vec2 cell = hi + g;
             vec2 rnd = hash22(cell + vec2(2.9, 14.3));
             vec2 diff = g + 0.15 + 0.70 * rnd - hf;
-            best = min(best, length(diff));
+            float rad = mix(0.68, 0.96, hash12(cell + vec2(9.1, 4.7)));
+            float nr = length(diff) / rad;
+            if (nr < 1.0) {
+                float bowl = (1.0 - nr * nr);
+                // Smooth-max overlapping spherical hammer dents
+                float k = 0.18;
+                float h = clamp(0.5 + 0.5 * (bowl - depth) / k, 0.0, 1.0);
+                depth = mix(depth, bowl, h) + k * h * (1.0 - h);
+            }
         }
     }
-    return 0.0095 * (best * best - 0.35);
+    return 0.0068 * (0.45 - depth);
 }
 
 // Swept curved plunge-line x coordinate separating brut-de-forge heel from ground bevel/flat
@@ -268,8 +277,9 @@ vec2 mapHeroMat(vec3 pWorld) {
         }
         if (groundMask > 0.01) {
             vec2 dam = evalDamascusPhase(p);
-            // 15N20 nickel layers stand physically proud (+3.2mm scaled macro relief) above etched 1095 valleys!
-            float etchDepth = mix(-0.0018, 0.0018, dam.x);
+            // Taper SDF etch relief gently near the cut nose & outer perimeter so edges stay crisp without sawtooth
+            float edgeFeather = smoothstep(0.88, 0.76, p.x) * smoothstep(0.005, 0.032, p.y);
+            float etchDepth = mix(-0.0014, 0.0014, dam.x) * mix(0.42, 1.0, edgeFeather);
             surfDisp -= etchDepth * groundMask * smoothstep(0.005, 0.025, p.y);
         }
     }
@@ -565,43 +575,47 @@ void main() {
             float dZ = evalDamascusPhase(pLoc + vec3(0.0, 0.0, eps)).x;
             vec3 damGrad = vec3(dX - dC, dY - dC, dZ - dC) / eps;
 
-            // Fine longitudinal hand-sanded satin finish on raised 15N20 ridges + fine acid-etch grain in 1095 valleys
-            float satin = (noise2(vec2(pLoc.x * 22.0, pLoc.z * 320.0 + pLoc.y * 180.0)) - 0.5) * 0.055;
-            float etchMicro = (noise3(pLoc * 190.0) - 0.5) * 0.14 * (1.0 - nickel);
+            // Fine longitudinal hand-sanded satin finish on raised 15N20 ridges + ferric-chloride micro-pitting in 1095 valleys
+            float satin = (noise2(vec2(pLoc.x * 20.0, pLoc.z * 340.0 + pLoc.y * 190.0)) - 0.5) * 0.065;
+            float etchMicro = (noise3(pLoc * 240.0) - 0.5) * 0.24 * (1.0 - nickel);
+            float etchMicroZ = (noise3(pLoc * 240.0 + vec3(4.3, 1.7, 8.9)) - 0.5) * 0.24 * (1.0 - nickel);
 
             // Deep coffee / ferric-chloride acid-etched Damascus contrast:
-            // Raised gleaming satin-silver 15N20 nickel steel vs deep matte obsidian-charcoal 1095 carbon valleys
-            vec3 f0_15N20 = vec3(0.89, 0.91, 0.94);
-            vec3 f0_1095  = vec3(0.072, 0.078, 0.092);
-            float etchVar = fbm3(pLoc * 18.0);
-            f0_1095 *= mix(0.78, 1.22, etchVar);
+            // Raised gleaming satin-silver 15N20 nickel steel vs velvety obsidian-charcoal 1095 carbon valleys
+            vec3 f0_15N20 = vec3(0.90, 0.92, 0.95);
+            vec3 f0_1095  = vec3(0.046, 0.050, 0.062);
+            float etchVar = fbm3(pLoc * 20.0);
+            f0_1095 *= mix(0.75, 1.25, etchVar);
 
             vec3 damF0 = mix(f0_1095, f0_15N20, nickel);
             damF0 *= (1.0 - 0.08 * edgeStep);
 
-            float damRough = mix(0.58 + 0.08 * etchVar, 0.15 + 0.04 * satin, nickel);
-            vec3 damDiff = mix(vec3(0.022, 0.025, 0.032), vec3(0.12, 0.125, 0.135), nickel);
-            float damMetal = mix(0.42, 0.98, nickel);
+            float damRough = mix(0.68 + 0.08 * etchVar, 0.14 + 0.04 * satin, nickel);
+            vec3 damDiff = mix(vec3(0.014, 0.016, 0.021), vec3(0.11, 0.115, 0.125), nickel);
+            float damMetal = mix(0.28, 0.98, nickel);
 
-            // Project 3D gradient tangentially onto surface normal for physical etched step rim highlights
+            // Crisp micro-step normal focused right at the etched transition shoulder
             vec3 gradWorld = dirFromLocal(damGrad);
             vec3 tangGrad = gradWorld - N * dot(gradWorld, N);
-            vec3 damN = normalize(N - tangGrad * 0.0028 + dirFromLocal(vec3(0.0, etchMicro, satin)));
+            vec3 damN = normalize(N - tangGrad * (0.0018 * (0.35 + 0.65 * edgeStep)) + dirFromLocal(vec3(etchMicroZ, etchMicro, satin)));
 
-            // Raw forged "brut de forge" heel material (dark magnetite forge scale + grazed hammer ridges)
+            // Raw forged "brut de forge" heel material: deep blue-black heat-treated magnetite forge scale
+            // with warm dark-bronze scale flecks and grazed metallic high ridges between hammer blows
             float scaleNoise = fbm3(pLoc * 26.0 + vec3(4.1, 1.2, 7.8));
+            float scaleFine  = noise3(pLoc * 95.0);
             float hDimple = evalHammerDimples(pLoc);
-            float ridgeGraze = smoothstep(0.001, 0.0055, hDimple);
-            vec3 scaleF0 = mix(vec3(0.16, 0.17, 0.20), vec3(0.46, 0.48, 0.52), ridgeGraze * 0.72) * mix(0.82, 1.18, scaleNoise);
-            float scaleRough = clamp(0.60 - 0.22 * ridgeGraze + 0.12 * (scaleNoise - 0.5), 0.28, 0.76);
-            vec3 scaleDiff = vec3(0.048, 0.050, 0.058) * mix(0.80, 1.20, scaleNoise);
-            float scaleMetal = mix(0.45, 0.85, ridgeGraze);
+            float ridgeGraze = smoothstep(0.0005, 0.0032, hDimple);
+            vec3 magnetiteF0 = mix(vec3(0.075, 0.082, 0.102), vec3(0.13, 0.10, 0.085), smoothstep(0.55, 0.82, scaleNoise));
+            vec3 scaleF0 = mix(magnetiteF0, vec3(0.36, 0.38, 0.42), ridgeGraze * 0.65) * mix(0.84, 1.16, scaleFine);
+            float scaleRough = clamp(0.66 - 0.24 * ridgeGraze + 0.10 * (scaleNoise - 0.5), 0.30, 0.78);
+            vec3 scaleDiff = vec3(0.026, 0.028, 0.034) * mix(0.80, 1.20, scaleNoise);
+            float scaleMetal = mix(0.32, 0.82, ridgeGraze);
             vec3 scaleBump = vec3(
-                noise3(pLoc * 75.0 + vec3(0.3, 0.0, 0.0)) - 0.5,
-                noise3(pLoc * 75.0 + vec3(0.0, 0.3, 0.0)) - 0.5,
-                noise3(pLoc * 75.0 + vec3(0.0, 0.0, 0.3)) - 0.5
+                noise3(pLoc * 82.0 + vec3(0.3, 0.0, 0.0)) - 0.5,
+                noise3(pLoc * 82.0 + vec3(0.0, 0.3, 0.0)) - 0.5,
+                noise3(pLoc * 82.0 + vec3(0.0, 0.0, 0.3)) - 0.5
             );
-            vec3 scaleN = normalize(N + scaleBump * 0.16);
+            vec3 scaleN = normalize(N + scaleBump * 0.20);
 
             // Blend smoothly across the ground plunge line
             vec3 F0       = mix(scaleF0, damF0, groundMask);

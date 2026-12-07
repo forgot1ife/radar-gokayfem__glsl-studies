@@ -200,22 +200,36 @@ float getUpperToeArc(vec3 p, float upperToeY) {
 }
 
 // TIG "stack of dimes" crescent ripple height along the fillet weld crown
+// Includes organic hand-fed puddle spacing jitter + concentric stop crater at +WELD_X
 float evalWeldRipples(vec3 p) {
     float dy = p.y - BASE_H;
     float dz = p.z - WEB_FACE;
     float s = (dz - dy) / max(LEG_LEN, 0.01);
 
-    float puddleCurve = 0.034 * s * s;
-    float rippleCoord = (p.x - puddleCurve) * 23.0;
-    float fracR = fract(rippleCoord);
-    float crest = smoothstep(0.0, 0.36, fracR) * (1.0 - smoothstep(0.36, 1.0, fracR));
-    float subRipple = 0.5 + 0.5 * sin(rippleCoord * TAU * 2.0 + 1.1);
-    float jitter = noise2(vec2(floor(rippleCoord) * 0.73, s * 3.5));
+    // Organic hand-fed TIG torch travel jitter (breaks uniform accordion look!)
+    float xWarp = p.x + 0.011 * sin(p.x * 6.8 + 0.4) + 0.008 * (noise2(vec2(p.x * 5.2, 1.9)) - 0.5);
+    float puddleCurve = 0.038 * s * s;
+    float rippleCoord = (xWarp - puddleCurve) * 21.5;
+    float idx = floor(rippleCoord);
+    float fracR = rippleCoord - idx;
+    float dabRand = hash12(vec2(idx, 7.31));
 
-    float spine = exp(-4.8 * s * s) * 0.0055;
-    float amp = mix(0.0065, 0.0102, jitter);
-    float endTaper = smoothstep(WELD_X + 0.01, WELD_X - 0.06, abs(p.x));
-    return (crest * amp + subRipple * 0.0016 + spine) * (1.0 - smoothstep(0.68, 0.98, abs(s))) * endTaper;
+    // Asymmetric solidification freeze ridge: crisp trailing crest, smooth fused puddle face
+    float crest = smoothstep(0.0, 0.32, fracR) * (1.0 - smoothstep(0.32, 1.0, fracR));
+    float subRipple = 0.5 + 0.5 * sin(rippleCoord * TAU * 2.0 + 1.1);
+    float jitter = mix(0.68, 1.24, dabRand) * (0.85 + 0.30 * noise2(vec2(idx * 0.73, s * 3.5)));
+
+    // Subtle raised weld centerline spine + end taper
+    float spine = exp(-5.0 * s * s) * 0.0052;
+    float amp = 0.0078 * jitter;
+    float endTaper = smoothstep(WELD_X + 0.01, WELD_X - 0.075, abs(p.x));
+
+    // Authentic recessed TIG stop crater with concentric freeze rings near x = +WELD_X - 0.045
+    float rCrater = length(vec2((p.x - (WELD_X - 0.055)) * 1.1, s * 0.14));
+    float craterDip = -0.014 * smoothstep(0.068, 0.010, rCrater)
+                    + 0.0022 * sin(rCrater * 145.0) * smoothstep(0.072, 0.018, rCrater);
+
+    return (crest * amp + subRipple * 0.0016 + spine) * (1.0 - smoothstep(0.66, 0.98, abs(s))) * endTaper + craterDip;
 }
 
 // Returns vec3(dist, baseMatId, peenBlend)
@@ -240,20 +254,20 @@ vec3 mapHeroInfo(vec3 pWorld) {
     dWeb = smax(dWeb, webCorner, 0.015);
     dWeb = max(dWeb, -p.y);
 
-    // 3. TIG Fillet Weld Bead along the inside corner
+    // 3. TIG Fillet Weld Bead along the inside corner (with realistic tapered start/stop tails!)
     float dy = p.y - BASE_H;
     float dz = p.z - WEB_FACE;
     float wob = weldToeWobble(p.x);
-    // Subtle tapered weld start/stop at ends
-    float endShape = smoothstep(WELD_X + 0.02, WELD_X - 0.07, abs(p.x));
-    float leg = LEG_LEN * mix(0.84, 1.0, endShape) + wob;
+    // Smooth tapered fillet weld start/stop run-in and crater tail (no blunt sausage end!)
+    float endShape = smoothstep(WELD_X + 0.025, WELD_X - 0.11, abs(p.x));
+    float leg = LEG_LEN * mix(0.58, 1.0, endShape) + wob * endShape;
 
     float dDiag = (dy + dz - leg) * 0.70710678;
     float crossS = (dz - dy) / max(leg, 0.01);
-    float crownBulge = 0.024 * max(1.0 - crossS * crossS, 0.0);
-    float dWeldX = abs(p.x) - (WELD_X - 0.022);
+    float crownBulge = 0.024 * max(1.0 - crossS * crossS, 0.0) * mix(0.35, 1.0, endShape);
+    float dWeldX = abs(p.x) - (WELD_X - 0.028);
     float dWeldRaw = max(dDiag - crownBulge, max(-dy - 0.02, -dz - 0.02));
-    dWeldRaw = length(max(vec2(dWeldRaw, dWeldX), 0.0)) + min(max(dWeldRaw, dWeldX), 0.0) - 0.018;
+    dWeldRaw = length(max(vec2(dWeldRaw, dWeldX), 0.0)) + min(max(dWeldRaw, dWeldX), 0.0) - 0.020;
 
     if (dWeldRaw < 0.055 && dy > -0.01 && dz > -0.01) {
         dWeldRaw -= evalWeldRipples(p);
@@ -613,8 +627,8 @@ void main() {
             vec3 nLoc = normalize(dirToLocal(N));
             float NdotV_macro = max(dot(N, V), 0.02);
 
-            float endShape = smoothstep(WELD_X + 0.02, WELD_X - 0.07, abs(pLoc.x));
-            float leg = LEG_LEN * mix(0.84, 1.0, endShape) + weldToeWobble(pLoc.x);
+            float endShape = smoothstep(WELD_X + 0.025, WELD_X - 0.11, abs(pLoc.x));
+            float leg = LEG_LEN * mix(0.58, 1.0, endShape) + weldToeWobble(pLoc.x) * endShape;
             float lowerToeZ = WEB_FACE + leg + 0.004;
             float upperToeY = BASE_H + leg + 0.004;
 
@@ -665,25 +679,33 @@ void main() {
                     rough = mix(rough, 0.46, spMask);
                 }
             } else {
-                // 3: TIG Fillet Weld Crown (stacked ripples + golden-straw/violet temper oxide glaze)
+                // 3: TIG Fillet Weld Crown (organic stacked ripples, solidification chevrons & silicate islands)
                 float dy = pLoc.y - BASE_H;
                 float dz = pLoc.z - WEB_FACE;
                 float s = (dz - dy) / max(leg, 0.01);
 
-                float ripplePhase = (pLoc.x - 0.034 * s * s) * 23.0;
+                float xWarp = pLoc.x + 0.011 * sin(pLoc.x * 6.8 + 0.4) + 0.008 * (noise2(vec2(pLoc.x * 5.2, 1.9)) - 0.5);
+                float ripplePhase = (xWarp - 0.038 * s * s) * 21.5;
                 float grain = fbm2(vec2(ripplePhase * 1.4, s * 16.0));
-                float micro = noise2(vec2(pLoc.x * 95.0, s * 60.0)) - 0.5;
-                mN = normalize(N + dirFromLocal(vec3(micro * 0.10, -micro * 0.07, micro * 0.07)));
+                // Fine epitaxial dendritic solidification chevrons growing inward toward weld centerline!
+                float chevron = sin((pLoc.x * 160.0 - abs(s) * 44.0) + 1.8 * grain) * 0.5 + 0.5;
+                float micro = noise2(vec2(pLoc.x * 110.0, s * 70.0)) - 0.5;
+                mN = normalize(N + dirFromLocal(vec3(micro * 0.10 + (chevron - 0.5) * 0.06, -micro * 0.07, micro * 0.07)));
 
                 float oxStr = 0.0;
-                vec3 crownTint = evalHeatTintF0(0.025 + 0.055 * abs(s) + 0.03 * grain, pLoc.x, NdotV_macro, vec3(0.76, 0.72, 0.66), oxStr);
-                F0 = mix(vec3(0.76, 0.71, 0.64), crownTint, 0.54);
+                vec3 crownTint = evalHeatTintF0(0.022 + 0.058 * abs(s) + 0.032 * grain, pLoc.x, NdotV_macro, vec3(0.76, 0.72, 0.66), oxStr);
+                F0 = mix(vec3(0.76, 0.71, 0.64), crownTint, 0.58);
+                // Slightly warmer golden-straw temper right in the recessed TIG stop crater
+                float rCrater = length(vec2((pLoc.x - (WELD_X - 0.055)) * 1.1, s * 0.14));
+                F0 = mix(F0, vec3(0.62, 0.42, 0.24), smoothstep(0.065, 0.015, rCrater) * 0.48);
 
-                float slag = smoothstep(0.74, 0.85, fbm2(vec2(pLoc.x * 18.0 + 3.2, s * 14.0)));
-                F0 = mix(F0, vec3(0.16, 0.14, 0.12), slag * 0.72);
-                rough = clamp(0.23 + 0.14 * grain - 0.08 * slag, 0.13, 0.44);
-                metallic = mix(0.95, 0.25, slag);
-                diffCol = mix(vec3(0.11, 0.09, 0.07), vec3(0.04, 0.035, 0.03), slag);
+                // Tiny glassy dark silica slag droplets tucked inside ripple valleys
+                float valley = 1.0 - smoothstep(0.15, 0.55, abs(fract(ripplePhase) - 0.32));
+                float slag = smoothstep(0.70, 0.82, fbm2(vec2(pLoc.x * 22.0 + 3.2, s * 16.0))) * (0.4 + 0.6 * valley);
+                F0 = mix(F0, vec3(0.14, 0.12, 0.10), slag * 0.78);
+                rough = clamp(0.21 + 0.15 * grain - 0.09 * slag + 0.03 * chevron, 0.12, 0.44);
+                metallic = mix(0.95, 0.22, slag);
+                diffCol = mix(vec3(0.11, 0.09, 0.07), vec3(0.035, 0.030, 0.025), slag);
             }
 
             // Smoothly blend Cold-Worked Burnished Peened Weld Toe properties (zero hard color seam!)

@@ -279,12 +279,15 @@ DendriteData evalDendrites(vec2 xy) {
     float chillBlend = 1.0 - smoothstep(0.12, 0.23, y);
     float chillGrains = smoothstep(0.30, 0.72, fbm2(xy * 32.0 + vec2(3.1, 1.7)));
 
-    // Combine dendritic tree structure smoothly
+    // Smooth-max capillary fillet blending between primary trunk and secondary/tertiary arms
     float armsCombined = max(secArm, tertMask * 0.85);
-    float solidCrystal = max(trunkCore, armsCombined * 0.94);
-    // Coalescence deeper in solid ingot (arms thicken and partially merge)
-    float deepSolid = smoothstep(0.30, 0.70, belowTip);
-    solidCrystal = clamp(solidCrystal + 0.14 * deepSolid * smoothstep(0.25, 0.75, fbm2(xy * 26.0)), 0.0, 1.0);
+    float aVal = trunkCore;
+    float bVal = armsCombined * 0.94;
+    float hFillet = clamp(0.5 + 0.5 * (bVal - aVal) / 0.16, 0.0, 1.0);
+    float solidCrystal = mix(aVal, bVal, hFillet) + 0.16 * hFillet * (1.0 - hFillet);
+    // Coalescence deeper in solid ingot (arms thicken and partially merge via Ostwald ripening)
+    float deepSolid = smoothstep(0.28, 0.72, belowTip);
+    solidCrystal = clamp(solidCrystal + 0.16 * deepSolid * smoothstep(0.25, 0.75, fbm2(xy * 26.0)), 0.0, 1.0);
     solidCrystal = mix(solidCrystal, max(solidCrystal, chillGrains * 0.82), chillBlend * 0.65);
 
     // Melt fraction: 0 below solidus, 0..1 inside mushy zone, 1 in open liquid pool above tips
@@ -353,6 +356,10 @@ vec2 mapHeroMat(vec3 pWorld) {
     float dRingGroove = abs(length(p.xz) - 0.635) - 0.013;
     float dGrooveBox = max(dRingGroove, CHILL_H - 0.015 - p.y);
     dChill = smax(dChill, -dGrooveBox, 0.004);
+    // Four perimeter thermocouple / clamp bolt pockets on chill plate corners
+    vec2 pBolt = abs(p.xz);
+    float dClampHole = max(length(pBolt - vec2(0.49, 0.49)) - 0.036, CHILL_H - 0.042 - p.y);
+    dChill = smax(dChill, -dClampHole, 0.004);
     dChill = max(dChill, -p.y);
 
     // 2. Main Cylindrical Alloy Ingot Body (y = CHILL_H .. INGOT_TOP)
@@ -448,16 +455,16 @@ float calcAO(vec3 p, vec3 n) {
 }
 
 // -----------------------------------------------------------------------------
-// Calibrated Physical Blackbody Thermal Emission Ramp (deep cherry -> rich molten amber)
-// Kept well inside filmic dynamic range so convection & dendrite tips never blow out!
+// Calibrated Physical Blackbody Thermal Emission Ramp (deep cherry -> fiery molten amber)
+// Tuned for rich molten contrast so convection eddies & advancing dendrite tips never wash out!
 // -----------------------------------------------------------------------------
 vec3 blackbodyGlow(float temp01) {
     float t = clamp(temp01, 0.0, 1.0);
     vec3 c0 = vec3(0.0);
-    vec3 c1 = vec3(0.32, 0.014, 0.002); // dull cherry red
-    vec3 c2 = vec3(0.92, 0.15, 0.008);  // forging crimson-orange
-    vec3 c3 = vec3(1.42, 0.44, 0.042);  // glowing liquidus orange-amber
-    vec3 c4 = vec3(1.86, 0.88, 0.18);   // hot molten gold core (rich fire, no pastel washout)
+    vec3 c1 = vec3(0.28, 0.012, 0.002); // dull cherry red
+    vec3 c2 = vec3(0.86, 0.13, 0.008);  // forging crimson-orange
+    vec3 c3 = vec3(1.26, 0.36, 0.032);  // fiery molten orange-amber
+    vec3 c4 = vec3(1.62, 0.72, 0.12);   // incandescent liquidus gold-orange (never pastel cream!)
     vec3 col = mix(c0, c1, smoothstep(0.00, 0.28, t));
     col = mix(col, c2, smoothstep(0.24, 0.56, t));
     col = mix(col, c3, smoothstep(0.52, 0.84, t));
@@ -752,61 +759,63 @@ void main() {
                                        -grad.y * 0.009 + grainTiltY * dd.solidMask,
                                        0.0);
 
-                // Subtle fluid convection ripples in the upper molten zone
-                vec2 flowP = pLoc.xy * 7.5 + vec2(0.20 * cos(TAU * phase), -0.25 * sin(TAU * phase));
-                float conv = fbm2(flowP + 1.1 * vec2(fbm2(flowP + 3.1), fbm2(flowP + 6.7)));
+                // Subtle fluid convection ripples & thermal plumes in the upper molten zone
+                vec2 flowP = pLoc.xy * 7.2 + vec2(0.24 * cos(TAU * phase), -0.28 * sin(TAU * phase));
+                float conv = fbm2(flowP + 1.35 * vec2(fbm2(flowP + 3.1), fbm2(flowP + 6.7)));
+                float convFine = fbm2(flowP * 2.4 + vec2(-0.18 * sin(TAU * phase), 0.22 * cos(TAU * phase)));
                 float convX = fbm2(flowP + vec2(0.08, 0.0)) - conv;
                 float convY = fbm2(flowP + vec2(0.0, 0.08)) - conv;
-                locPerturb += vec3(-convX, -convY, 0.0) * 1.4 * dd.meltFrac;
+                locPerturb += vec3(-convX, -convY, 0.0) * 1.9 * dd.meltFrac;
 
-                float microEtch = (noise2(pLoc.xy * 180.0) - 0.5) * 0.08 * (1.0 - dd.meltFrac);
+                // Fine lamellar eutectic micro-texture inside recessed interdendritic valleys
+                float eutLam = sin((pLoc.x * 220.0 + pLoc.y * 165.0) + 2.4 * fbm2(pLoc.xy * 45.0)) * 0.5 + 0.5;
+                float microEtch = (noise2(pLoc.xy * 190.0) - 0.5) * 0.09 * (1.0 - dd.meltFrac)
+                                + (eutLam - 0.5) * 0.08 * (1.0 - dd.solidMask) * (1.0 - dd.meltFrac);
                 mN = normalize(N + dirFromLocal(locPerturb + vec3(microEtch, -microEtch, 0.0)));
 
-                // Metallurgical segregation: bright silver-nickel dendrite arms vs copper-bronze eutectic
-                float colonyTone = mix(0.84, 1.16, dd.colonyId);
-                vec3 dendriteF0 = vec3(0.85, 0.88, 0.92) * colonyTone;
-                vec3 eutecticF0 = vec3(0.42, 0.34, 0.27);
-                vec3 meltF0     = mix(vec3(0.82, 0.58, 0.34), vec3(0.32, 0.22, 0.16), smoothstep(0.55, 0.80, conv));
+                // Metallurgical segregation: bright silver-nickel dendrite arms vs copper-bronze lamellar eutectic
+                float colonyTone = mix(0.82, 1.18, dd.colonyId);
+                vec3 dendriteF0 = vec3(0.86, 0.89, 0.93) * colonyTone;
+                vec3 eutecticF0 = mix(vec3(0.36, 0.28, 0.22), vec3(0.56, 0.44, 0.34), eutLam * 0.7);
+                vec3 meltF0     = mix(vec3(0.86, 0.56, 0.30), vec3(0.26, 0.16, 0.11), smoothstep(0.42, 0.76, conv));
 
                 F0 = mix(eutecticF0, dendriteF0, dd.solidMask);
-                F0 = mix(F0, meltF0, dd.meltFrac * 0.90);
+                F0 = mix(F0, meltF0, dd.meltFrac * 0.92);
 
-                diffCol = mix(vec3(0.09, 0.068, 0.048), vec3(0.15, 0.16, 0.18), dd.solidMask);
-                diffCol = mix(diffCol, vec3(0.12, 0.06, 0.02), dd.meltFrac);
+                diffCol = mix(vec3(0.08, 0.058, 0.042), vec3(0.15, 0.16, 0.18), dd.solidMask);
+                diffCol = mix(diffCol, vec3(0.10, 0.045, 0.015), dd.meltFrac);
                 F0 *= (1.0 - 0.24 * dd.boundaryMask);
 
-                rough = mix(0.46, 0.19, dd.solidMask);
-                rough = mix(rough, mix(0.16, 0.44, smoothstep(0.58, 0.82, conv)), dd.meltFrac);
-                metallic = mix(0.84, 0.96, max(dd.solidMask, dd.meltFrac * (1.0 - smoothstep(0.60, 0.82, conv))));
+                rough = mix(0.48 - 0.08 * eutLam, 0.18, dd.solidMask);
+                rough = mix(rough, mix(0.13, 0.46, smoothstep(0.46, 0.78, conv)), dd.meltFrac);
+                metallic = mix(0.84, 0.96, max(dd.solidMask, dd.meltFrac * (1.0 - smoothstep(0.52, 0.78, conv))));
 
-                // Calibrated thermal gradient: dark cherry -> fiery orange mush -> swirling amber melt
+                // High-contrast molten thermal convection: fiery incandescent channels + cooler dark-crimson eddies
                 float relH = pLoc.y - dd.frontPos;
-                float baseTemp = smoothstep(-0.24, 0.14, relH);
-                // Interdendritic mushy liquid channels glow hotter than the protruding solid crystal cores!
-                float channelBoost = (1.0 - dd.solidMask) * smoothstep(-0.19, 0.04, relH) * 0.36;
-                // Dark cooling oxide/convection wisps inside the liquidus pool keep the top richly textured!
-                float convDrop = smoothstep(0.48, 0.82, conv) * 0.36 * dd.meltFrac;
-                float temp = clamp(baseTemp * 0.72 + channelBoost + dd.meltFrac * 0.26 - convDrop, 0.0, 1.0);
+                float baseTemp = smoothstep(-0.24, 0.15, relH);
+                float channelBoost = (1.0 - dd.solidMask) * smoothstep(-0.19, 0.04, relH) * 0.38;
+                float eddyCool = (smoothstep(0.38, 0.76, conv) * 0.46 + (1.0 - convFine) * 0.16) * dd.meltFrac;
+                float temp = clamp(baseTemp * 0.74 + channelBoost + dd.meltFrac * 0.24 - eddyCool, 0.0, 1.0);
                 // Slightly cooler solid dendrite tips stay readable as metallic silhouettes in the glowing mush
-                temp *= mix(1.0, 0.62, dd.solidMask * smoothstep(-0.08, 0.08, relH));
+                temp *= mix(1.0, 0.56, dd.solidMask * smoothstep(-0.08, 0.08, relH));
 
                 if (uLightMode != 1) {
                     emissive = blackbodyGlow(temp) * smoothstep(-0.24, -0.02, relH);
                 }
             } else {
-                // 4. Molten Alloy Top Meniscus Pool (swirling rich orange-amber liquid + dark oxide dross)
-                vec2 pFlow = pLoc.xz * 5.0 + vec2(0.22 * cos(TAU * phase), 0.22 * sin(TAU * phase));
-                float swirl = fbm2(pFlow + 1.5 * vec2(fbm2(pFlow + 3.1), fbm2(pFlow + 7.4)));
-                float drossMask = smoothstep(0.52, 0.74, swirl);
+                // 4. Molten Alloy Top Meniscus Pool (deep swirling fiery amber liquid + dark oxidized dross ribbons)
+                vec2 pFlow = pLoc.xz * 5.2 + vec2(0.24 * cos(TAU * phase), 0.24 * sin(TAU * phase));
+                float swirl = fbm2(pFlow + 1.65 * vec2(fbm2(pFlow + 3.1), fbm2(pFlow + 7.4)));
+                float drossMask = smoothstep(0.44, 0.72, swirl);
 
-                F0 = mix(vec3(0.88, 0.62, 0.36), vec3(0.20, 0.16, 0.14), drossMask);
-                diffCol = mix(vec3(0.14, 0.07, 0.02), vec3(0.06, 0.05, 0.05), drossMask);
-                rough = mix(0.14, 0.58, drossMask);
-                metallic = mix(0.95, 0.32, drossMask);
+                F0 = mix(vec3(0.90, 0.58, 0.30), vec3(0.18, 0.14, 0.12), drossMask);
+                diffCol = mix(vec3(0.13, 0.06, 0.018), vec3(0.05, 0.042, 0.040), drossMask);
+                rough = mix(0.12, 0.58, drossMask);
+                metallic = mix(0.96, 0.30, drossMask);
 
-                float temp = clamp(0.84 - 0.44 * drossMask + 0.14 * (1.0 - swirl), 0.0, 1.0);
+                float temp = clamp(0.86 - 0.54 * drossMask + 0.14 * (1.0 - swirl), 0.0, 1.0);
                 if (uLightMode != 1) {
-                    emissive = blackbodyGlow(temp) * mix(0.95, 0.24, drossMask);
+                    emissive = blackbodyGlow(temp) * mix(0.96, 0.20, drossMask);
                 }
             }
 

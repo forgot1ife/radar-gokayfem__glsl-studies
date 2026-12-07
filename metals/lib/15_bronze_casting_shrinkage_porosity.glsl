@@ -364,14 +364,16 @@ vec3 sampleStudioEnv(vec3 dir, float rough, int lightMode) {
     float phase = getPhase();
     float lSweep = sin(TAU * phase) * 0.24;
 
-    // Front-elevated key softbox directly illuminating the vertical milled bronze face & cavity interior!
-    vec3 s1 = normalize(vec3(-0.28 + lSweep, 0.44, 0.85));
-    vec3 s2 = normalize(vec3( 0.74, 0.48, 0.47 - lSweep * 0.4));
+    // Front-elevated linear softbox directly catching the gleaming vertical milled golden-bronze face!
+    vec3 s1 = normalize(vec3(-0.22 + lSweep, 0.36, 0.90));
+    vec3 s2 = normalize(vec3( 0.72, 0.44, 0.53 - lSweep * 0.4));
     vec3 s3 = normalize(vec3(-0.14, 0.56, -0.82));
 
-    float b1 = pow(max(dot(d, s1), 0.0), sharp * 0.72);
-    float b2 = pow(max(dot(d, s2), 0.0), sharp * 0.75);
+    float b1 = pow(max(dot(d, s1), 0.0), sharp * 0.52);
+    float b2 = pow(max(dot(d, s2), 0.0), sharp * 0.68);
     float b3 = pow(max(dot(d, s3), 0.0), sharp * 0.85);
+    // Broad vertical studio reflector panel facing the milled cross-section for liquid golden bronze sheen
+    float frontPanel = smoothstep(0.35, 0.88, d.z) * smoothstep(-0.15, 0.65, d.y);
 
     if (lightMode == 2) {
         vec3 sg = normalize(vec3(0.92, 0.22, 0.34));
@@ -381,9 +383,10 @@ vec3 sampleStudioEnv(vec3 dir, float rough, int lightMode) {
         env += vec3(2.85, 2.95, 3.10) * b3;
         env += vec3(0.65, 0.68, 0.74) * b1 * 0.45;
     } else {
-        env += vec3(2.25, 2.12, 1.98) * b1;
-        env += vec3(0.96, 1.04, 1.16) * b2;
+        env += vec3(2.35, 2.22, 2.06) * b1;
+        env += vec3(1.00, 1.08, 1.18) * b2;
         env += vec3(1.18, 1.22, 1.32) * b3;
+        env += vec3(0.46, 0.45, 0.44) * frontPanel;
     }
 
     if (lightMode == 1) {
@@ -574,78 +577,80 @@ void main() {
             vec3 mN = N;
 
             if (matId < 1.5) {
-                // 1. As-Cast Outer Tin-Bronze Foundry Skin (sand-stippled + rich antique umber-bronze patina)
+                // 1. As-Cast Outer Tin-Bronze Foundry Skin (deep oxidized antique umber-bronze + sand stipple)
                 float sand = fbm3(pLoc * 26.0);
                 float fineSand = noise3(pLoc * 110.0);
                 float patina = fbm3(pLoc * 8.5 + vec3(2.3, 5.1, 1.7));
 
-                vec3 rawCastBronze = vec3(0.68, 0.45, 0.22);
-                vec3 darkFoundry   = vec3(0.28, 0.19, 0.12);
-                vec3 verdigrisHint = vec3(0.22, 0.33, 0.27);
+                vec3 rawCastBronze = vec3(0.46, 0.28, 0.14);
+                vec3 darkFoundry   = vec3(0.18, 0.12, 0.072);
+                vec3 verdigrisHint = vec3(0.16, 0.26, 0.20);
 
-                F0 = mix(rawCastBronze, darkFoundry, smoothstep(0.30, 0.78, patina));
+                F0 = mix(rawCastBronze, darkFoundry, smoothstep(0.28, 0.76, patina));
                 float crevice = clamp((1.0 - ao) * 1.4, 0.0, 1.0);
-                F0 = mix(F0, verdigrisHint, crevice * smoothstep(0.55, 0.85, patina) * 0.30);
+                F0 = mix(F0, verdigrisHint, crevice * smoothstep(0.52, 0.84, patina) * 0.34);
 
-                diffCol = mix(vec3(0.10, 0.068, 0.032), vec3(0.055, 0.044, 0.030), patina);
-                rough = clamp(0.46 + 0.18 * sand + 0.08 * fineSand, 0.32, 0.74);
-                metallic = mix(0.84, 0.56, patina * 0.55);
+                diffCol = mix(vec3(0.075, 0.048, 0.022), vec3(0.038, 0.028, 0.018), patina);
+                rough = clamp(0.48 + 0.18 * sand + 0.08 * fineSand, 0.34, 0.76);
+                metallic = mix(0.80, 0.52, patina * 0.58);
 
                 vec3 sandBump = vec3(
                     noise3(pLoc * 75.0 + vec3(0.2, 0.0, 0.0)) - 0.5,
                     noise3(pLoc * 75.0 + vec3(0.0, 0.2, 0.0)) - 0.5,
                     noise3(pLoc * 75.0 + vec3(0.0, 0.0, 0.2)) - 0.5
                 );
-                mN = normalize(N + sandBump * 0.19);
+                mN = normalize(N + sandBump * 0.21);
             } else if (matId < 2.5) {
                 // 2. Precision Face-Milled Golden Tin-Bronze Cross-Section Face
-                vec2 millCenter = vec2(0.52, 0.72);
+                // Delicate micro-brushed circular fly-cutter arcs (crisp satin metal, zero coarse banding!)
+                vec2 millCenter = vec2(0.56, 0.76);
                 float rMill = length(pLoc.xy - millCenter);
-                float millArc = sin(rMill * 310.0) * 0.5 + 0.5;
-                float millFine = sin(rMill * 720.0) * 0.5 + 0.5;
+                float angMill = atan(pLoc.y - millCenter.y, pLoc.x - millCenter.x);
+                float millMicro = (noise2(vec2(rMill * 185.0, angMill * 4.0)) - 0.5);
+                float millFine  = (noise2(vec2(rMill * 420.0, angMill * 9.0)) - 0.5);
 
                 float grainMottle = fbm2(pLoc.xy * 18.0 + vec2(4.2, 1.9));
                 // Gleaming bright warm phosphor/tin-bronze freshly machined interior!
-                vec3 brightBronze = vec3(0.97, 0.74, 0.40);
-                vec3 tinRichPhase = vec3(0.88, 0.68, 0.44);
-                F0 = mix(brightBronze, tinRichPhase, grainMottle * 0.40) * mix(0.96, 1.04, millArc);
+                vec3 brightBronze = vec3(0.98, 0.75, 0.38);
+                vec3 tinRichPhase = vec3(0.88, 0.68, 0.42);
+                F0 = mix(brightBronze, tinRichPhase, grainMottle * 0.38) * (1.0 + 0.05 * millMicro);
 
                 // Subtle localized bronze tarnish halo right next to shrinkage pores
                 float hs = hotSpotField(pLoc);
-                float haloTarnish = smoothstep(0.85, 0.25, hs) * 0.15;
-                F0 = mix(F0, vec3(0.72, 0.48, 0.24), haloTarnish);
+                float haloTarnish = smoothstep(0.88, 0.25, hs) * 0.16;
+                F0 = mix(F0, vec3(0.72, 0.46, 0.22), haloTarnish);
 
-                diffCol = vec3(0.20, 0.13, 0.055);
-                rough = clamp(0.18 + 0.05 * millArc + 0.04 * grainMottle + 0.04 * haloTarnish, 0.14, 0.32);
-                metallic = 0.96;
+                diffCol = vec3(0.20, 0.13, 0.050);
+                rough = clamp(0.16 + 0.045 * abs(millMicro) + 0.035 * grainMottle + 0.04 * haloTarnish, 0.13, 0.28);
+                metallic = 0.97;
 
                 vec2 radDir = normalize(pLoc.xy - millCenter + vec2(1e-5));
                 vec3 tangLoc = vec3(radDir.x, radDir.y, 0.0);
-                mN = normalize(N + dirFromLocal(tangLoc) * ((millArc - 0.5) * 0.042 + (millFine - 0.5) * 0.020));
+                mN = normalize(N + dirFromLocal(tangLoc) * (millMicro * 0.022 + millFine * 0.014));
             } else {
                 // 3. Raw Internal Shrinkage Cavity Walls, Protruding Dendrites & Interdendritic Pores
                 float depthIn = clamp((CUT_Z - pLoc.z) / 0.18, 0.0, 1.0);
-                float crys = fbm3(pLoc * 55.0 + vec3(3.1, 6.2, 1.9));
-                float dendTipGlint = smoothstep(0.40, 0.78, crys);
+                float crys = fbm3(pLoc * 58.0 + vec3(3.1, 6.2, 1.9));
+                float dendTipGlint = smoothstep(0.42, 0.76, crys);
 
                 // Deep oxidized Cu2O russet-brown crevices contrasting with glinting golden dendrite tips!
-                vec3 deepTarnish   = vec3(0.30, 0.14, 0.075);
-                vec3 midCavity     = vec3(0.60, 0.34, 0.16);
-                vec3 dendTipBronze = vec3(0.94, 0.66, 0.32);
+                vec3 deepTarnish   = vec3(0.22, 0.095, 0.048);
+                vec3 midCavity     = vec3(0.56, 0.30, 0.13);
+                vec3 dendTipBronze = vec3(0.96, 0.68, 0.32);
 
-                F0 = mix(midCavity, deepTarnish, depthIn * 0.74);
-                F0 = mix(F0, dendTipBronze, dendTipGlint * 0.75);
+                F0 = mix(midCavity, deepTarnish, depthIn * 0.76);
+                F0 = mix(F0, dendTipBronze, dendTipGlint * 0.78);
 
-                diffCol = mix(vec3(0.10, 0.050, 0.022), vec3(0.060, 0.028, 0.015), depthIn);
-                rough = clamp(0.54 - 0.26 * dendTipGlint + 0.12 * depthIn, 0.24, 0.72);
-                metallic = mix(0.72, 0.94, dendTipGlint);
+                diffCol = mix(vec3(0.095, 0.044, 0.018), vec3(0.048, 0.022, 0.011), depthIn);
+                rough = clamp(0.54 - 0.28 * dendTipGlint + 0.12 * depthIn, 0.22, 0.74);
+                metallic = mix(0.70, 0.95, dendTipGlint);
 
                 vec3 dendBump = vec3(
-                    noise3(pLoc * 115.0 + vec3(0.25, 0.0, 0.0)) - 0.5,
-                    noise3(pLoc * 115.0 + vec3(0.0, 0.25, 0.0)) - 0.5,
-                    noise3(pLoc * 115.0 + vec3(0.0, 0.0, 0.25)) - 0.5
+                    noise3(pLoc * 125.0 + vec3(0.25, 0.0, 0.0)) - 0.5,
+                    noise3(pLoc * 125.0 + vec3(0.0, 0.25, 0.0)) - 0.5,
+                    noise3(pLoc * 125.0 + vec3(0.0, 0.0, 0.25)) - 0.5
                 );
-                mN = normalize(N + dendBump * 0.28);
+                mN = normalize(N + dendBump * 0.30);
             }
 
             vec3 lit = evalDirectLight(mN, V, keyDir, keyCol * shKey, diffCol, F0, rough, metallic)
