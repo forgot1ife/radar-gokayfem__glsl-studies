@@ -1,9 +1,10 @@
 #version 300 es
 // Feather barbule hooklets (Pennaceous avian vane interlock mechanism)
-// Standalone procedural GLSL ES 3.00 study of parallel primary barbs (rami),
-// crisscrossing scrolled proximal bow-barbules, and distal hook-barbules whose
-// curved J-shaped hamuli (hooklets) clasp directly around the rolled proximal
-// catch rails in a Velcro-like zipping lattice.
+// Detailed standalone procedural GLSL ES 3.00 study of iridescent fibrous primary
+// feather barbs (rami), tapered curved scrolled proximal bow-barbules with cellular
+// keratin striations and overhanging dorsal catch rails, and segmented distal
+// hook-barbules bearing fine dorsal cilia and exact crossing-aligned curved golden-amber
+// J-shaped hamuli (hooklets) clasping underneath each scroll lip.
 precision highp float;
 precision highp int;
 
@@ -20,10 +21,10 @@ const float TAU = 6.28318530718;
 
 // Material IDs
 const float MAT_STAGE    = 0.0;
-const float MAT_BARB     = 1.0; // Primary feather barb (ramus)
-const float MAT_PROXIMAL = 2.0; // Proximal scrolled bow-barbule (catch rail)
-const float MAT_DISTAL   = 3.0; // Distal barbule blade & pennulum
-const float MAT_HOOKLET  = 4.0; // Curved translucent amber hooklets (hamuli)
+const float MAT_BARB     = 1.0; // Primary feather barb (ramus) with fibrous iridescent cortex
+const float MAT_PROXIMAL = 2.0; // Tapered scrolled proximal bow-barbule (parchment-pearl rail)
+const float MAT_DISTAL   = 3.0; // Segmented cellular distal hook-barbule & dorsal cilia
+const float MAT_HOOKLET  = 4.0; // Curved translucent amber-gold hooklets (hamuli)
 
 // -----------------------------------------------------------------------------
 // Hash & Procedural Noise (David Hoskins)
@@ -76,11 +77,6 @@ float smax(float a, float b, float k) {
     return -smin(-a, -b, k);
 }
 
-mat2 rot2(float a) {
-    float c = cos(a), s = sin(a);
-    return mat2(c, -s, s, c);
-}
-
 vec2 sdCapsuleT(vec3 p, vec3 a, vec3 b, float ra, float rb) {
     vec3 pa = p - a;
     vec3 ba = b - a;
@@ -91,16 +87,6 @@ vec2 sdCapsuleT(vec3 p, vec3 a, vec3 b, float ra, float rb) {
 // -----------------------------------------------------------------------------
 // Aerodynamic Flex & Exact Crisscross Interlock Geometry (3.0s seamless loop)
 // -----------------------------------------------------------------------------
-// Proximal barbules run from REAR barb (z = +0.46) toward FRONT barb (z = -0.32)
-//   with line equation:  x_prox(z) = xRoot_p + (Z_REAR - z) * PROX_SLOPE
-//   so dx/dz = -PROX_SLOPE = -0.55.
-// Distal barbules run from FRONT barb (z = -0.46) toward REAR barb (z = +0.34)
-//   with line equation:  x_dist(z) = xRoot_d + (z - Z_FRONT) * DIST_SLOPE
-//   so dx/dz = +DIST_SLOPE = +0.55!
-// Because dx/dz has OPPOSITE signs (-0.55 vs +0.55), the two sets of barbules
-// crisscross at an ~58 deg interlocking diamond trellis, and we can compute the
-// EXACT intersection z_cross where each distal barbule crosses over each proximal
-// scroll rail so every curved J-shaped hooklet physically wraps around a rail!
 const float Z_FRONT    = -0.46;
 const float Z_REAR     =  0.46;
 const float BARB_PITCH =  0.185;
@@ -117,7 +103,6 @@ float vaneArchY(float x) {
     return 0.28 + 0.055 * cos(x * 0.78) + flex;
 }
 
-// Local unzip lift factor (right end shows gentle tension unzipping; uOpen unzips wider)
 float unzipFactor(float x) {
     float ph = vanePhase();
     float wave = 0.5 + 0.5 * sin(TAU * ph - 0.5);
@@ -126,18 +111,19 @@ float unzipFactor(float x) {
     return clamp(edgeLift * (0.45 + 0.55 * openAmt) + 0.06 * wave * smoothstep(-0.3, 0.9, x), 0.0, 1.0);
 }
 
-// Exact dorsal scroll rail Y height of a proximal barbule at (x, z)
 float proximalRailY(float x, float z, float uz) {
     float zStart = Z_REAR + 0.030 * uz;
     float zEnd   = -0.26;
     float s = clamp((zStart - z) / (zStart - zEnd), 0.0, 1.0);
     float yBase = vaneArchY(x) - 0.044 + 0.026 * sin(s * PI * 0.88) - 0.012 * uz * s;
-    float bladeH = mix(0.050, 0.028, smoothstep(0.05, 0.95, s));
-    return yBase + bladeH + 0.004;
+    float bladeH = mix(0.050, 0.022, smoothstep(0.05, 0.96, s));
+    return yBase + bladeH + 0.003;
 }
 
 // -----------------------------------------------------------------------------
-// 1. Primary Feather Barbs (Rami)
+// 1. Sculpted Fibrous Primary Feather Barbs (Rami)
+//    Teardrop dorsal keel, fine longitudinal keratin cortex fibrils, and sculpted
+//    basal barbule attachment sockets along the inner wall.
 // -----------------------------------------------------------------------------
 vec3 sdPrimaryBarbs(vec3 p) {
     float ph = vanePhase();
@@ -155,16 +141,20 @@ vec3 sdPrimaryBarbs(vec3 p) {
         float by = vaneArchY(p.x) + ((bi == 0) ? 0.006 : -0.014);
 
         vec3 q = vec3(p.x + ((bi == 0) ? shearX : -shearX), p.y - by, p.z - bz);
-        // Sculpted laterally-compressed ovoid ramus blade (slightly slimmer so camera never blocks!)
         float yNorm = clamp(q.y / 0.11, -1.0, 1.0);
-        float rx = mix(0.052, 0.028, smoothstep(-0.7, 0.9, yNorm));
-        vec2 e = vec2(q.z / rx, q.y / 0.095);
-        float dCross = (length(e) - 1.0) * min(rx, 0.095);
+        // Sculpted blade-like ramus with crisper dorsal keratin keel crest
+        float rx = mix(0.052, 0.022, smoothstep(-0.65, 0.95, yNorm));
+        vec2 e = vec2(q.z / rx, q.y / 0.098);
+        float dCross = (length(e) - 1.0) * min(rx, 0.098);
 
-        // Longitudinal keratin cortex micro-fluting + attachment ridges
-        float stria = sin(q.y * 125.0 + q.z * 55.0 + p.x * 3.0) * 0.0014;
+        // Multi-scale longitudinal keratin cortex micro-fluting + fibrous striations
+        // (faded smoothly at extreme dorsal/ventral crests so zero detached contour threads form)
+        float crestFade = smoothstep(0.92, 0.50, abs(yNorm));
+        float stria = (sin(q.y * 165.0 + q.z * 70.0 + p.x * 2.5) * 0.0014
+                    + sin(q.y * 340.0 - q.z * 110.0) * 0.0005) * crestFade;
+        // Raised periodic attachment bosses where barbules root into the ramus wall
         float nodeWave = 0.5 + 0.5 * cos((p.x + ((bi == 0) ? 0.0 : 0.09)) * (TAU / BARB_PITCH));
-        float attach = 0.0038 * nodeWave * exp(-((q.y - 0.015) * (q.y - 0.015)) / (0.036 * 0.036));
+        float attach = 0.0048 * pow(nodeWave, 2.0) * exp(-((q.y - 0.018) * (q.y - 0.018)) / (0.032 * 0.032));
 
         float dBarb = dCross + stria - attach;
         dBarb = smax(dBarb, abs(p.x) - 1.65, 0.04);
@@ -174,11 +164,13 @@ vec3 sdPrimaryBarbs(vec3 p) {
             aux = clamp(yNorm * 0.5 + 0.5, 0.0, 1.0);
         }
     }
-    return vec3(dBest, MAT_BARB, aux);
+    return vec3(dBest * 0.80, MAT_BARB, aux);
 }
 
 // -----------------------------------------------------------------------------
-// 2. Proximal Scrolled Bow-Barbules (lower crisscross layer with rolled catch rail)
+// 2. Tapered Curved Scrolled Proximal Bow-Barbules (catch rails)
+//    Organic curved leaf-tapered ends (no blunt rectangular cuts!), crisp cellular
+//    keratin transverse joints, and a deeply sculpted overhanging C-scroll catch rail!
 // -----------------------------------------------------------------------------
 vec3 sdProximalBarbule(vec3 p, float idx) {
     float xRoot = idx * BARB_PITCH;
@@ -201,41 +193,46 @@ vec3 sdProximalBarbule(vec3 p, float idx) {
     }
 
     float invLen = inversesqrt(1.0 + PROX_SLOPE * PROX_SLOPE);
-    float lat = dx * invLen; // perpendicular across the scroll ribbon
+    float lat = dx * invLen;
 
-    float bladeH = mix(0.050, 0.028, smoothstep(0.05, 0.95, s));
-    float thick  = mix(0.0075, 0.0048, s);
+    // Graceful organic taper toward the free tip (s -> 1) so ends look like real feather lamellae!
+    float tipTaper = smoothstep(1.02, 0.72, s);
+    float bladeH = mix(0.050, 0.022, smoothstep(0.05, 0.96, s)) * mix(0.45, 1.0, tipTaper);
+    float thick  = mix(0.0068, 0.0040, s);
 
-    // Curved C-scroll bow profile: lower vertical stem curving cleanly out into a
-    // prominent overhanging cylindrical catch lip at lat = +0.020 so the distal hooklet
-    // has an open concave pocket underneath the scroll lip (zero blade piercing!).
+    // Curved C-scroll bow profile overhanging cleanly at lat = +0.022
     float yFrac = clamp((dy + bladeH) / max(2.0 * bladeH, 0.01), 0.0, 1.0);
-    float scrollCurve = 0.016 * yFrac * yFrac; // curls outward toward +lat at top!
+    float scrollCurve = 0.017 * yFrac * yFrac;
     float bowLat = lat - scrollCurve;
+
+    // Curved organic tip termination instead of a flat vertical chop
+    float curvedEnd = zEnd + 0.042 * (1.0 - yFrac) * (1.0 - yFrac);
+    float dEnds = max(p.z - zStart, curvedEnd - p.z);
+
     float dBlade = max(abs(bowLat) - thick, abs(dy) - bladeH);
-    float dEnds  = max(p.z - zStart, zEnd - p.z);
-    dBlade = smax(dBlade, dEnds, 0.010);
+    dBlade = smax(dBlade, dEnds, 0.012);
 
-    // Rolled dorsal scroll flange (overhanging cylindrical catch rail at lat = +0.022!)
+    // Rolled cylindrical overhanging dorsal catch rail at lat = +0.022
     vec2 railOff = vec2(lat - 0.022, dy - (bladeH + 0.003));
-    float railR  = mix(0.0125, 0.0095, smoothstep(0.1, 0.95, s));
+    float railR  = mix(0.0120, 0.0082, smoothstep(0.1, 0.95, s)) * mix(0.55, 1.0, tipTaper);
     float dRail  = length(railOff) - railR;
-    dRail = smax(dRail, dEnds + 0.008, 0.008);
+    dRail = smax(dRail, dEnds + 0.008, 0.009);
 
-    // Subtle cellular segmentation along keratin scroll blade
-    float microSeg = sin(s * 38.0) * 0.0010;
-    float dProx = smin(dBlade, dRail, 0.005) + microSeg;
+    // Crisp cellular keratin segmentation grooves + fine longitudinal trough striae!
+    float cellNode = 0.0014 * sin(s * 54.0);
+    float longStria = 0.0008 * sin(yFrac * 24.0);
+    float dProx = smin(dBlade, dRail, 0.0048) + cellNode + longStria;
 
-    float railMask = smoothstep(0.022, 0.0, length(railOff) - railR);
-    return vec3(dProx * 0.90, MAT_PROXIMAL, clamp(0.28 * s + 0.72 * railMask, 0.0, 1.0));
+    float railMask = smoothstep(0.020, 0.0, length(railOff) - railR);
+    float segHighlight = 0.5 + 0.5 * sin(s * 54.0);
+    return vec3(dProx * 0.90, MAT_PROXIMAL, clamp(0.22 * segHighlight + 0.78 * railMask, 0.0, 1.0));
 }
 
 // -----------------------------------------------------------------------------
-// 3. Distal Hook-Barbules (upper crisscross layer + EXACT rail-clasping J-hooklets!)
+// 3. Segmented Distal Hook-Barbules + Dorsal Cilia + Sleek Curved J-Hooklets!
 // -----------------------------------------------------------------------------
 vec3 sdDistalBarbuleWithHooklets(vec3 p, float idx) {
     float ph = vanePhase();
-    // Smooth rhythmic shearing glide along the scroll rails (3.0s loop)
     float shear = 0.026 * sin(TAU * ph);
     float xRoot = idx * BARB_PITCH + shear;
     float uz = unzipFactor(xRoot);
@@ -244,18 +241,16 @@ vec3 sdDistalBarbuleWithHooklets(vec3 p, float idx) {
     float zEnd   = 0.34;
     float s = clamp((p.z - zStart) / (zEnd - zStart), 0.0, 1.0);
 
-    // OPPOSITE slope (+DIST_SLOPE) so distal barbules crisscross cleanly OVER proximal barbules!
     float xCenter = xRoot + (p.z - zStart) * DIST_SLOPE;
-    // Rides cleanly above the proximal catch rails, lifting up smoothly in the unzip zone
     float liftY = 0.050 * uz * smoothstep(0.12, 0.85, s);
     float yCenter = vaneArchY(xCenter) + 0.044 + 0.016 * sin(s * PI * 0.85) - 0.010 * s + liftY;
 
     float dx = p.x - xCenter;
     float dy = p.y - yCenter;
-    if (abs(dx) > 0.14 || dy > 0.09 || dy < -0.15 || p.z < zStart - 0.07 || p.z > zEnd + 0.07) {
+    if (abs(dx) > 0.14 || dy > 0.10 || dy < -0.15 || p.z < zStart - 0.07 || p.z > zEnd + 0.07) {
         vec3 boxD = vec3(
             max(abs(dx) - 0.075, 0.0),
-            max(max(dy - 0.055, -0.12 - dy), 0.0),
+            max(max(dy - 0.065, -0.12 - dy), 0.0),
             max(max(zStart - p.z, p.z - zEnd), 0.0)
         );
         return vec3(length(boxD) + 0.02, MAT_DISTAL, 0.0);
@@ -264,36 +259,36 @@ vec3 sdDistalBarbuleWithHooklets(vec3 p, float idx) {
     float invLen = inversesqrt(1.0 + DIST_SLOPE * DIST_SLOPE);
     float lat = dx * invLen;
 
-    // Flattened proximal-end blade tapering into a rounded slender pennulum rod
-    float hBlade = mix(0.028, 0.010, smoothstep(0.0, 0.65, s));
-    float wBlade = mix(0.010, 0.0075, smoothstep(0.0, 0.85, s));
-    vec2 shaftE = vec2(lat / wBlade, dy / hBlade);
+    // Segmented pennulum shaft: wider sculpted basal blade tapering into jointed cellular rod!
+    float hBlade = mix(0.028, 0.0095, smoothstep(0.0, 0.65, s));
+    float wBlade = mix(0.0095, 0.0068, smoothstep(0.0, 0.88, s));
+    // Distinct cellular keratin nodes (bamboo-like imbricated avian barbule joints!)
+    float cellWave = pow(0.5 + 0.5 * cos(s * 16.0 * TAU), 4.0);
+    float nodeFlare = 1.0 + 0.22 * cellWave * smoothstep(0.12, 0.90, s);
+    vec2 shaftE = vec2(lat / (wBlade * nodeFlare), dy / (hBlade * nodeFlare));
     float dShaft = (length(shaftE) - 1.0) * min(wBlade, hBlade);
 
-    // Fine dorsal cilia teeth along upper ridge of the distal pennulum
-    float cilia = 0.0028 * pow(max(0.0, sin(s * 44.0)), 4.0) * smoothstep(0.25, 0.88, s) * smoothstep(-0.004, 0.012, dy);
-    dShaft -= cilia;
+    // Fine sculpted dorsal cilia barbs projecting gracefully up-and-forward from cellular nodes!
+    float ciliaPulse = pow(max(0.0, sin((s * 16.0 - dy * 14.0) * TAU)), 6.0);
+    float ciliaEnv = smoothstep(0.22, 0.88, s) * smoothstep(-0.002, 0.014, dy) * smoothstep(0.032, 0.012, dy);
+    dShaft -= 0.0042 * ciliaPulse * ciliaEnv;
+    // Longitudinal keratin micro-striations
+    dShaft += 0.0007 * sin(dy * 240.0 + lat * 200.0);
 
     float dEnds = max(zStart - p.z, p.z - zEnd);
     dShaft = smax(dShaft, dEnds, 0.008);
 
     float dBest = dShaft;
     float matBest = MAT_DISTAL;
-    float auxBest = s;
+    float auxBest = clamp(s * 0.65 + cellWave * 0.35, 0.0, 1.0);
 
     // -------------------------------------------------------------------------
-    // EXACT Crossing-Aligned Curved J-Shaped Hooklets (Hamuli)!
-    // Solve where this distal barbule crosses proximal barbule j:
-    //   xRoot + (z - zStart)*DIST_SLOPE = j*BARB_PITCH + (Z_REAR - z)*PROX_SLOPE
-    //   z_cross(j) = (j*BARB_PITCH + Z_REAR*PROX_SLOPE - xRoot + zStart*DIST_SLOPE) / (PROX_SLOPE + DIST_SLOPE)
-    // Every crossing inside z in [-0.22, +0.28] receives a curved amber J-hooklet
-    // that descends beside the proximal catch rail and curls cleanly UNDERNEATH it!
+    // Sleek, Tapered, Crossing-Aligned Curved J-Shaped Hooklets (Hamuli)!
     // -------------------------------------------------------------------------
     if (dy < 0.024 && p.z > -0.28 && p.z < 0.34) {
         float dHooks = 1e5;
         float hookAux = 0.0;
 
-        // Estimate nearest proximal index j whose crossing z_cross is closest to p.z
         float jEst = floor(((xRoot + (p.z - zStart) * DIST_SLOPE) - (Z_REAR - p.z) * PROX_SLOPE) / BARB_PITCH + 0.5);
 
         for (int hj = -1; hj <= 1; hj++) {
@@ -302,7 +297,6 @@ vec3 sdDistalBarbuleWithHooklets(vec3 p, float idx) {
             float zPStart = Z_REAR + 0.030 * uzP;
             float zCross = (jp * BARB_PITCH + zPStart * PROX_SLOPE - xRoot + zStart * DIST_SLOPE) / (PROX_SLOPE + DIST_SLOPE);
 
-            // Only place hooklets along the active mid-span overlap zone
             if (zCross < -0.22 || zCross > 0.28) continue;
 
             float sc = clamp((zCross - zStart) / (zEnd - zStart), 0.0, 1.0);
@@ -314,33 +308,26 @@ vec3 sdDistalBarbuleWithHooklets(vec3 p, float idx) {
             vec3 hp = p - vec3(xCross, yDistCross, zCross);
             if (dot(hp, hp) > 0.020) continue;
 
-            // Align hooklet plane strictly perpendicular to the proximal catch rail!
-            // Proximal barbule tangent in XZ is (-PROX_SLOPE, 1), so normal across rail is (1, PROX_SLOPE).
             vec2 railN = normalize(vec2(1.0, PROX_SLOPE));
             vec2 railT = vec2(-railN.y, railN.x);
-            // Local coordinates: qh.x = across proximal rail, qh.y = vertical, qh.z = along proximal rail
             vec3 qh = vec3(dot(hp.xz, railN), hp.y, dot(hp.xz, railT));
 
-            // Vertical drop from distal shaft down to just beneath the overhanging scroll lip
             float drop = clamp((yDistCross - yRailCross) + 0.014, 0.036, 0.064);
-            // When unzipped (uz > 0), hooklet curls open slightly in profile while lifted clear of rail
             float openCurl = 0.007 * uz;
 
-            // 5-point sculpted J-hooklet wrapping cleanly OUTSIDE the overhanging scroll rail
-            // (at lat = +0.022) and curling snugly INTO the open concave pocket underneath the lip
-            // (stopping at qh.x = +0.012 so it clasps tightly with ZERO piercing through the blade!)
-            vec3 h0 = vec3( 0.006, -0.004,  0.000);
-            vec3 h1 = vec3( 0.034, -drop * 0.36, 0.002);
-            vec3 h2 = vec3( 0.040 + openCurl, -drop * 0.88, 0.003);
+            // Sleeker, sharper, organically tapered claw-hooklet wrapping cleanly under the scroll rail!
+            vec3 h0 = vec3( 0.005, -0.003,  0.000);
+            vec3 h1 = vec3( 0.033, -drop * 0.34, 0.002);
+            vec3 h2 = vec3( 0.039 + openCurl, -drop * 0.86, 0.003);
             vec3 h3 = vec3( 0.024 + openCurl * 0.5, -drop * 1.12, 0.003);
-            vec3 h4 = vec3( 0.013, -drop * 0.86, 0.002);
+            vec3 h4 = vec3( 0.013, -drop * 0.84, 0.002);
 
-            vec2 c0 = sdCapsuleT(qh, h0, h1, 0.0085, 0.0072);
-            vec2 c1 = sdCapsuleT(qh, h1, h2, 0.0072, 0.0062);
-            vec2 c2 = sdCapsuleT(qh, h2, h3, 0.0062, 0.0052);
-            vec2 c3 = sdCapsuleT(qh, h3, h4, 0.0052, 0.0032);
+            vec2 c0 = sdCapsuleT(qh, h0, h1, 0.0078, 0.0064);
+            vec2 c1 = sdCapsuleT(qh, h1, h2, 0.0064, 0.0054);
+            vec2 c2 = sdCapsuleT(qh, h2, h3, 0.0054, 0.0042);
+            vec2 c3 = sdCapsuleT(qh, h3, h4, 0.0042, 0.0022);
 
-            float dh = smin(smin(c0.x, c1.x, 0.004), smin(c2.x, c3.x, 0.004), 0.004);
+            float dh = smin(smin(c0.x, c1.x, 0.0038), smin(c2.x, c3.x, 0.0038), 0.0038);
             float tH = c0.y * 0.25;
             float dm = c0.x;
             if (c1.x < dm) { dm = c1.x; tH = 0.25 + c1.y * 0.25; }
@@ -353,7 +340,7 @@ vec3 sdDistalBarbuleWithHooklets(vec3 p, float idx) {
             }
         }
 
-        float dJoin = smin(dBest, dHooks, 0.0045);
+        float dJoin = smin(dBest, dHooks, 0.0042);
         if (dHooks < dBest + 0.002) {
             dBest = dJoin;
             matBest = MAT_HOOKLET;
@@ -377,7 +364,6 @@ vec3 mapHeroFull(vec3 p) {
 
     vec3 best = sdPrimaryBarbs(p);
 
-    // Nearest 3 proximal bow-barbules (center-first)
     float xProxEst = p.x - (Z_REAR - p.z) * PROX_SLOPE;
     float fProx = floor(xProxEst / BARB_PITCH + 0.5);
     for (int k = 0; k < 3; k++) {
@@ -388,7 +374,6 @@ vec3 mapHeroFull(vec3 p) {
         if (sp.x < best.x) best = sp;
     }
 
-    // Nearest 3 distal hook-barbules (center-first)
     float ph = vanePhase();
     float shear = 0.026 * sin(TAU * ph);
     float xDistEst = p.x - (p.z - Z_FRONT) * DIST_SLOPE - shear;
@@ -420,7 +405,7 @@ float mapScene(vec3 p) {
 // Unit-Weight Tetrahedral Normals (Quilez)
 // -----------------------------------------------------------------------------
 vec3 calcNormalHero(vec3 p) {
-    const float h = 0.00042;
+    const float h = 0.00038;
     const vec2 k = vec2(1.0, -1.0);
     return normalize(
         k.xyy * mapHero(p + k.xyy * h) +
@@ -432,11 +417,11 @@ vec3 calcNormalHero(vec3 p) {
 
 float calcSoftShadow(vec3 ro, vec3 rd, float tMax, float k) {
     float res = 1.0;
-    float t = 0.016;
+    float t = 0.015;
     for (int i = 0; i < 48; i++) {
         float h = mapHero(ro + rd * t);
         res = min(res, k * h / t);
-        t += max(h, 0.009);
+        t += max(h, 0.0085);
         if (res < 0.01 || t > tMax) break;
     }
     return clamp(res, 0.0, 1.0);
@@ -451,7 +436,7 @@ float calcAO(vec3 p, vec3 n) {
         occ += (h - d) * sca;
         sca *= 0.72;
     }
-    return clamp(1.0 - 2.4 * occ, 0.18, 1.0);
+    return clamp(1.0 - 2.6 * occ, 0.16, 1.0);
 }
 
 // -----------------------------------------------------------------------------
@@ -459,22 +444,22 @@ float calcAO(vec3 p, vec3 n) {
 // -----------------------------------------------------------------------------
 vec3 evalEnv(vec3 rd, int lightMode) {
     float y = clamp(rd.y, -1.0, 1.0);
-    vec3 lowCol  = vec3(0.032, 0.036, 0.046);
-    vec3 midCol  = vec3(0.072, 0.080, 0.098);
-    vec3 highCol = vec3(0.145, 0.158, 0.185);
+    vec3 lowCol  = vec3(0.024, 0.028, 0.038);
+    vec3 midCol  = vec3(0.058, 0.066, 0.084);
+    vec3 highCol = vec3(0.125, 0.138, 0.168);
 
     if (lightMode == 1) {
-        lowCol  = vec3(0.062);
-        midCol  = vec3(0.130);
-        highCol = vec3(0.220);
+        lowCol  = vec3(0.056);
+        midCol  = vec3(0.122);
+        highCol = vec3(0.210);
     } else if (lightMode == 2) {
-        lowCol  = vec3(0.028, 0.032, 0.042);
-        midCol  = vec3(0.062, 0.070, 0.086);
-        highCol = vec3(0.122, 0.134, 0.158);
+        lowCol  = vec3(0.022, 0.026, 0.036);
+        midCol  = vec3(0.050, 0.058, 0.074);
+        highCol = vec3(0.105, 0.118, 0.144);
     } else if (lightMode == 3) {
-        lowCol  = vec3(0.038, 0.042, 0.052);
-        midCol  = vec3(0.088, 0.095, 0.112);
-        highCol = vec3(0.175, 0.182, 0.205);
+        lowCol  = vec3(0.032, 0.036, 0.046);
+        midCol  = vec3(0.076, 0.084, 0.102);
+        highCol = vec3(0.158, 0.168, 0.194);
     }
 
     vec3 env = mix(lowCol, midCol, smoothstep(-0.25, 0.22, y));
@@ -482,17 +467,17 @@ vec3 evalEnv(vec3 rd, int lightMode) {
 
     vec3 keyDir = (lightMode == 2) ? normalize(vec3(-0.92, 0.18,  0.34))
                 : (lightMode == 3) ? normalize(vec3( 0.06, 0.30,  0.95))
-                :                    normalize(vec3(-0.52, 0.70,  0.48));
+                :                    normalize(vec3(-0.52, 0.68,  0.50));
     vec3 fillDir = normalize(vec3(0.75, 0.45, -0.48));
     vec3 rimDir  = normalize(vec3(0.18, 0.36,  0.91));
 
-    vec3 keyTint  = (lightMode == 1) ? vec3(1.0) : vec3(1.06, 0.98, 0.86);
-    vec3 fillTint = (lightMode == 1) ? vec3(0.84) : vec3(0.72, 0.84, 1.02);
-    vec3 rimTint  = (lightMode == 1) ? vec3(0.95) : vec3(1.08, 0.92, 0.70);
+    vec3 keyTint  = (lightMode == 1) ? vec3(1.0) : vec3(1.06, 0.98, 0.85);
+    vec3 fillTint = (lightMode == 1) ? vec3(0.84) : vec3(0.70, 0.84, 1.04);
+    vec3 rimTint  = (lightMode == 1) ? vec3(0.95) : vec3(1.10, 0.90, 0.66);
 
-    env += smoothstep(0.84, 0.97, dot(rd, keyDir))  * 0.95 * keyTint;
-    env += smoothstep(0.76, 0.95, dot(rd, fillDir)) * 0.38 * fillTint;
-    env += smoothstep(0.84, 0.97, dot(rd, rimDir))  * ((lightMode == 3) ? 1.35 : 0.68) * rimTint;
+    env += smoothstep(0.84, 0.97, dot(rd, keyDir))  * 0.92 * keyTint;
+    env += smoothstep(0.76, 0.95, dot(rd, fillDir)) * 0.36 * fillTint;
+    env += smoothstep(0.84, 0.97, dot(rd, rimDir))  * ((lightMode == 3) ? 1.40 : 0.72) * rimTint;
     return env;
 }
 
@@ -517,7 +502,7 @@ vec3 F_Schlick(float cosTheta, vec3 F0) {
 
 vec3 keratinIridescence(float NoV, float phaseShift) {
     float t = clamp(NoV, 0.0, 1.0);
-    float ang = 2.6 * (1.0 - t) + phaseShift;
+    float ang = 2.8 * (1.0 - t) + phaseShift;
     return 0.5 + 0.5 * cos(vec3(0.0, 2.05, 4.15) + ang);
 }
 
@@ -552,7 +537,7 @@ vec3 shadeLight(
         float wrap = clamp((dot(N, L) + 0.58) / 1.58, 0.0, 1.0);
         float back = clamp(dot(V, -L) * 0.5 + 0.5, 0.0, 1.0);
         back = back * back * sqrt(back);
-        outCol += sssTint * sssAmt * (wrap * 0.42 + back * 0.92) * lightCol;
+        outCol += sssTint * sssAmt * (wrap * 0.42 + back * 0.96) * lightCol;
     }
     return outCol;
 }
@@ -573,14 +558,12 @@ vec3 renderSample(vec2 uv) {
     vec3 ro, ta;
     float focal;
     if (uCamMode == 1) {
-        // Unobstructed ~2.5x Macro camera angled obliquely so the curved amber J-hooklets
-        // clasping right underneath the overhanging ivory scroll lips read in crystal profile!
+        // ~2.5x Macro focused tightly on the segmented amber distal hook-barbules,
+        // fine dorsal cilia, and curved golden hamuli clasping around scrolled parchment rails!
         ro = vec3( 0.36, 0.56, -0.34);
         ta = vec3(-0.02, 0.30,  0.04);
-        focal = 2.22;
+        focal = 2.24;
     } else {
-        // Hero elevated 3/4 view framing both primary barbs + the full woven crisscross
-        // trellis of amber hook-barbules clasping onto ivory scrolled bow-barbules
         ro = vec3( 0.36, 1.18, -1.48);
         ta = vec3( 0.04, 0.28,  0.00);
         focal = 1.85;
@@ -599,7 +582,7 @@ vec3 renderSample(vec2 uv) {
     for (int i = 0; i < 165; i++) {
         vec3 p = ro + rd * t;
         float d = mapScene(p);
-        float hitEps = 0.00038 * (1.0 + t * 0.22);
+        float hitEps = 0.00036 * (1.0 + t * 0.22);
         if (d < hitEps) {
             if (d < 0.0 && i > 0) {
                 float a = tPrev;
@@ -615,7 +598,7 @@ vec3 renderSample(vec2 uv) {
             break;
         }
         tPrev = t;
-        t += clamp(d * 0.58, 0.00018, 0.22);
+        t += clamp(d * 0.56, 0.00018, 0.20);
         if (t > tMax) break;
     }
 
@@ -643,62 +626,61 @@ vec3 renderSample(vec2 uv) {
         vec3 sssTint = vec3(0.0);
 
         if (matId == MAT_STAGE) {
-            // Matte charcoal-indigo microscopy platen so delicate lattice shadows read cleanly
-            float grain = fbm3(p * 12.0);
+            float grain = fbm3(p * 14.0);
             float rad = smoothstep(3.0, 0.25, length(p.xz));
-            vec3 baseSt = mix(vec3(0.045, 0.050, 0.062), vec3(0.105, 0.112, 0.130), rad);
+            vec3 baseSt = mix(vec3(0.036, 0.040, 0.052), vec3(0.092, 0.098, 0.116), rad);
             albedo = baseSt * (0.94 + 0.12 * grain);
-            rough = 0.78 + 0.08 * grain;
-            F0 = vec3(0.028);
+            rough = 0.80 + 0.08 * grain;
+            F0 = vec3(0.026);
         } else if (matId == MAT_BARB) {
-            // Primary feather barb: deep dark slate-indigo & warm umber keratin with subtle sheen
-            float stria = noise3(vec3(p.x * 22.0, p.y * 95.0, p.z * 95.0));
-            vec3 iri = keratinIridescence(NoV, 2.5 + 0.4 * p.x);
-            vec3 umberBase = vec3(0.16, 0.11, 0.08);
-            vec3 deepIndigo = vec3(0.06, 0.11, 0.18);
-            vec3 ridgeCol = mix(umberBase, deepIndigo, smoothstep(0.15, 0.80, aux));
-            albedo = mix(ridgeCol, ridgeCol * 0.72 + iri * vec3(0.10, 0.22, 0.34), 0.35) * (0.88 + 0.20 * stria);
-            rough = 0.34 + 0.08 * stria;
-            F0 = vec3(0.050, 0.058, 0.068);
-            clearcoat = 0.30;
+            // Fibrous kingfisher-indigo & bronze-emerald iridescent primary feather barb!
+            float fibril = noise3(vec3(p.x * 36.0, p.y * 145.0, p.z * 145.0));
+            vec3 iri = keratinIridescence(NoV, 2.3 + 0.5 * p.x);
+            vec3 bronzeUmber = vec3(0.14, 0.09, 0.06);
+            vec3 deepKing    = vec3(0.04, 0.10, 0.17);
+            vec3 ridgeCol = mix(bronzeUmber, deepKing, smoothstep(0.15, 0.82, aux));
+            albedo = mix(ridgeCol, ridgeCol * 0.62 + iri * vec3(0.08, 0.24, 0.34), 0.44) * (0.84 + 0.28 * fibril);
+            rough = 0.28 + 0.12 * fibril;
+            F0 = vec3(0.052, 0.064, 0.076);
+            clearcoat = 0.34;
             ccRough = 0.14;
             sssAmt = 0.08;
-            sssTint = vec3(0.32, 0.40, 0.50);
+            sssTint = vec3(0.26, 0.40, 0.50);
         } else if (matId == MAT_PROXIMAL) {
-            // Proximal scrolled bow-barbule: cool champagne-taupe keratin with bright ivory scroll rail
-            float stria = noise3(p * 65.0);
-            vec3 bladeCol = vec3(0.36, 0.34, 0.32);
-            vec3 railCol  = vec3(0.74, 0.70, 0.62);
-            albedo = mix(bladeCol, railCol, aux) * (0.90 + 0.16 * stria);
-            rough = 0.34;
-            F0 = vec3(0.045);
-            clearcoat = 0.28;
-            ccRough = 0.14;
-            sssAmt = 0.42;
-            sssTint = vec3(0.84, 0.78, 0.66);
+            // Translucent warm smoked-parchment & mother-of-pearl proximal scroll rail!
+            float stria = noise3(vec3(p.x * 85.0, p.y * 120.0, p.z * 85.0));
+            vec3 bladeCol = vec3(0.28, 0.25, 0.23);
+            vec3 railCol  = vec3(0.62, 0.57, 0.49);
+            albedo = mix(bladeCol, railCol, aux) * (0.88 + 0.20 * stria);
+            rough = 0.36;
+            F0 = vec3(0.044);
+            clearcoat = 0.24;
+            ccRough = 0.16;
+            sssAmt = 0.40;
+            sssTint = vec3(0.80, 0.72, 0.58);
         } else if (matId == MAT_DISTAL) {
-            // Distal hook-barbule: rich chestnut-bronze to warm amber keratin shaft
-            float stria = noise3(p * 68.0);
-            vec3 baseK = vec3(0.38, 0.20, 0.09);
-            vec3 tipK  = vec3(0.62, 0.36, 0.14);
-            albedo = mix(baseK, tipK, smoothstep(0.08, 0.90, aux)) * (0.90 + 0.18 * stria);
-            rough = 0.28;
+            // Segmented tortoiseshell-bronze to translucent honey-amber distal barbule!
+            float stria = noise3(p * 92.0);
+            vec3 nodeDark = vec3(0.24, 0.11, 0.045);
+            vec3 shaftAmb = vec3(0.56, 0.30, 0.10);
+            albedo = mix(shaftAmb, nodeDark, smoothstep(0.58, 0.94, aux) * 0.65) * (0.88 + 0.22 * stria);
+            rough = 0.26;
             F0 = vec3(0.052);
-            clearcoat = 0.38;
-            ccRough = 0.12;
-            sssAmt = 0.52;
-            sssTint = vec3(0.92, 0.58, 0.22);
+            clearcoat = 0.40;
+            ccRough = 0.11;
+            sssAmt = 0.54;
+            sssTint = vec3(0.92, 0.56, 0.18);
         } else {
-            // MAT_HOOKLET: Translucent glowing honey-amber J-shaped hamuli (hooklets)
-            vec3 rootGold = vec3(0.66, 0.36, 0.10);
-            vec3 tipAmber = vec3(0.95, 0.68, 0.24);
-            albedo = mix(rootGold, tipAmber, smoothstep(0.10, 0.90, aux));
-            rough = 0.20;
+            // MAT_HOOKLET: Glowing translucent honey-gold curved hamuli claws!
+            vec3 rootBrown = vec3(0.54, 0.26, 0.07);
+            vec3 tipHoney  = vec3(0.94, 0.64, 0.18);
+            albedo = mix(rootBrown, tipHoney, smoothstep(0.10, 0.88, aux));
+            rough = 0.18;
             F0 = vec3(0.058);
-            clearcoat = 0.52;
-            ccRough = 0.09;
-            sssAmt = 0.76;
-            sssTint = vec3(1.00, 0.72, 0.26);
+            clearcoat = 0.54;
+            ccRough = 0.08;
+            sssAmt = 0.82;
+            sssTint = vec3(1.00, 0.72, 0.22);
         }
 
         if (uLightMode == 1) {
@@ -712,11 +694,11 @@ vec3 renderSample(vec2 uv) {
         vec3 keyDir, fillDir, rimDir;
         vec3 keyCol, fillCol, rimCol;
         if (uLightMode == 1) {
-            keyDir  = normalize(vec3(-0.52, 0.70,  0.48));
+            keyDir  = normalize(vec3(-0.52, 0.68,  0.50));
             fillDir = normalize(vec3( 0.75, 0.45, -0.48));
             rimDir  = normalize(vec3( 0.18, 0.36,  0.91));
             keyCol  = vec3(2.85);
-            fillCol = vec3(0.75);
+            fillCol = vec3(0.74);
             rimCol  = vec3(1.15);
         } else if (uLightMode == 2) {
             keyDir  = normalize(vec3(-0.92, 0.18,  0.34));
@@ -726,7 +708,6 @@ vec3 renderSample(vec2 uv) {
             fillCol = vec3(0.46, 0.56, 0.72);
             rimCol  = vec3(1.12, 1.00, 0.84);
         } else if (uLightMode == 3) {
-            // Backlit golden translucency through the amber hooklets & scrolled barbules
             keyDir  = normalize(vec3( 0.06, 0.30,  0.95));
             fillDir = normalize(vec3(-0.55, 0.56, -0.62));
             rimDir  = normalize(vec3( 0.30, 0.38,  0.87));
@@ -734,12 +715,12 @@ vec3 renderSample(vec2 uv) {
             fillCol = vec3(0.56, 0.70, 0.90);
             rimCol  = vec3(1.95, 1.62, 1.18);
         } else {
-            keyDir  = normalize(vec3(-0.52, 0.70,  0.48));
+            keyDir  = normalize(vec3(-0.52, 0.68,  0.50));
             fillDir = normalize(vec3( 0.75, 0.45, -0.48));
             rimDir  = normalize(vec3( 0.18, 0.36,  0.91));
-            keyCol  = vec3(3.15, 2.95, 2.62);
-            fillCol = vec3(0.62, 0.78, 0.98);
-            rimCol  = vec3(1.42, 1.26, 1.02);
+            keyCol  = vec3(3.15, 2.94, 2.60);
+            fillCol = vec3(0.60, 0.76, 0.96);
+            rimCol  = vec3(1.48, 1.28, 0.98);
         }
 
         float sh = calcSoftShadow(p + N * 0.008, keyDir, 2.6, 14.0);
@@ -754,7 +735,7 @@ vec3 renderSample(vec2 uv) {
         vec3 envDiff = evalEnv(N, uLightMode);
         vec3 envSpec = evalEnv(R, uLightMode);
         vec3 Fv = F_Schlick(NoV, F0);
-        lit += (1.0 - Fv) * albedo * envDiff * 0.42 * ao;
+        lit += (1.0 - Fv) * albedo * envDiff * 0.40 * ao;
         lit += Fv * envSpec * (1.0 - rough * 0.72) * 0.50 * ao;
 
         float fog = 1.0 - exp(-0.025 * t * t);
@@ -768,13 +749,12 @@ void main() {
     vec2 baseUv = (gl_FragCoord.xy - 0.5 * uResolution) / minRes;
     float px = 1.0 / minRes;
 
-    // 2-tap rotated supersampling for silky crisp curved hooklets & catch rails
     vec3 col = 0.5 * (
         renderSample(baseUv + vec2(-0.28, -0.18) * px) +
         renderSample(baseUv + vec2( 0.28,  0.18) * px)
     );
 
-    col *= 1.08;
+    col *= 1.06;
     col = acesToneMap(col);
     float vig = 1.0 - 0.14 * dot(baseUv, baseUv);
     col *= clamp(vig, 0.78, 1.0);

@@ -1,9 +1,11 @@
 #version 300 es
 // Chiton overlapping plates (Polyplacophora — Tonicella-inspired 8-valve dorsal armor)
-// Standalone procedural GLSL ES 3.00 study of eight tightly imbricated calcareous shell
-// valves (semicircular head valve, six tripartite intermediate valves with posterior beaks,
-// raised triangular lateral areas & sliding articulamentum laminae, domed tail valve)
-// completely encircled by a plump spicule-studded muscular girdle arching over basalt rock.
+// Detailed standalone procedural GLSL ES 3.00 study of eight tightly imbricated
+// calcareous shell valves (head valve with radial ribs, six tripartite intermediate
+// valves with pointed posterior beaks, raised beaded triangular lateral areas,
+// commarginal chevron growth terraces, micro-aesthete pits & pale sliding
+// articulamentum laminae, plus domed tail valve) encircled 360 deg by a dark banded
+// muscular girdle shingled with imbricated oval calcareous scales over coastal basalt.
 precision highp float;
 precision highp int;
 
@@ -20,9 +22,9 @@ const float TAU = 6.28318530718;
 
 // Material IDs
 const float MAT_BENCH   = 0.0;
-const float MAT_ROCK    = 1.0; // Dark wet intertidal basalt cobble
-const float MAT_GIRDLE  = 2.0; // Deep olive-umber banded spiculose muscular girdle
-const float MAT_VALVE   = 3.0; // Lined-chiton calcareous dorsal valves (I-VIII)
+const float MAT_ROCK    = 1.0; // Wet intertidal coastal basalt cobble
+const float MAT_GIRDLE  = 2.0; // Dark banded muscular perinotum with imbricated oval scales
+const float MAT_VALVE   = 3.0; // Lined-chiton calcareous tegmentum valves (I-VIII)
 const float MAT_LAMINA  = 4.0; // Pale ivory sliding articulamentum shelf
 
 // -----------------------------------------------------------------------------
@@ -99,12 +101,10 @@ float chitonPhase() {
     return fract(uTime / 3.0);
 }
 
-// Exact upper rock dome surface height beneath the chiton
 float rockDomeY(vec2 xz) {
     return 0.26 * exp(-(xz.x * xz.x * 0.62 + xz.y * xz.y * 0.95)) + 0.07;
 }
 
-// Chiton dorsal spine arch hugging the rock dome + rhythmic crawling/flexing wave!
 float spineY(float x) {
     float ph = chitonPhase();
     float openAmt = clamp(uOpen, 0.0, 1.0);
@@ -119,26 +119,21 @@ float spineSlope(float x) {
     return (spineY(x + e) - spineY(x - e)) / (2.0 * e);
 }
 
-// Oval body half-width of the complete chiton (including girdle rim)
 float chitonHalfWidth(float x) {
     float u = clamp(x / 0.98, -1.0, 1.0);
     float asym = 1.0 - 0.04 * u;
     return 0.58 * asym * sqrt(max(1.0 - u * u, 0.0001));
 }
 
-// Wet coastal basalt cobble resting cleanly on specimen bench y = 0
 float sdCobble(vec3 p) {
     float b = length(p - vec3(0.0, 0.14, 0.0)) - 1.55;
     if (b > 0.25) return b;
 
     vec3 q = p - vec3(0.0, 0.06, 0.0);
     float dRock = sdEllipsoid(q, vec3(1.30, 0.34, 1.02));
-    // Subtle matte crystalline basalt fracture texture (never blobby)
-    float grain = (fbm3(p * 3.8 + vec3(4.1, 1.7, 2.9)) - 0.5) * 0.022
-                + (noise3(p * 18.0) - 0.5) * 0.004;
+    float grain = (fbm3(p * 3.8 + vec3(4.1, 1.7, 2.9)) - 0.5) * 0.020
+                + (noise3(p * 22.0) - 0.5) * 0.004;
     dRock += grain;
-    // Conform top contour strictly beneath rockDomeY(p.xz) so the chiton's girdle
-    // sits flush ON TOP of the rock around all 360 deg with zero rock poking through!
     float dTop = p.y - (rockDomeY(p.xz) - 0.004 + grain * 0.35);
     dRock = smax(dRock, dTop, 0.055);
     dRock = smax(dRock, -p.y + 0.002, 0.032);
@@ -146,8 +141,7 @@ float sdCobble(vec3 p) {
 }
 
 // -----------------------------------------------------------------------------
-// Continuous Plump Spicule-Studded Muscular Girdle (Perinotum)
-// Completely encircles all 8 calcareous valves with an organic margin!
+// Dark Banded Muscular Girdle (Perinotum) Shingled with Imbricated Oval Scales!
 // -----------------------------------------------------------------------------
 vec3 sdGirdle(vec3 p) {
     if (abs(p.x) > 1.15 || abs(p.z) > 0.75 || p.y > 0.65 || p.y < 0.0) {
@@ -157,59 +151,60 @@ vec3 sdGirdle(vec3 p) {
     float rOval = length(vec2(p.x / 0.96, p.z / 0.57));
     float ph = chitonPhase();
     float openAmt = clamp(uOpen, 0.0, 1.0);
-    // Girdle underside conforms directly to the rock dome; upper rim swells plumply above it!
     float rockY = rockDomeY(p.xz);
     float flexLift = (0.032 * sin(TAU * ph - p.x * 2.3) * exp(-p.x * p.x * 0.45)
                    + 0.085 * openAmt * exp(-p.x * p.x * 1.15)) * (1.0 - 0.65 * clamp(rOval * rOval, 0.0, 1.0));
-    // Plump convex pillow height profile tapering smoothly at the outer foot rim
     float rimHeight = mix(0.115, 0.038, smoothstep(0.58, 1.00, rOval));
     float yCenter = rockY + flexLift + rimHeight * 0.48;
 
     float dPlan = (rOval - 1.00) * 0.56;
     float dVert = abs(p.y - yCenter) - (rimHeight * 0.56);
     float dGirdle = smax(dPlan, dVert, 0.036);
-    // Keep bottom smoothly fused to the stone surface
     dGirdle = smax(dGirdle, -(p.y - (rockY - 0.015)), 0.020);
 
-    // Subtle depressed collar sulcus where the 8 valves tuck into the muscular perinotum
     float rValves = length(vec2(p.x / 0.72, p.z / 0.40));
     float sulcus = exp(-((rValves - 0.96) * (rValves - 0.96)) / (0.075 * 0.075));
     dGirdle += 0.014 * sulcus * smoothstep(yCenter - 0.01, yCenter + 0.05, p.y);
 
-    // Fine organic imbricated girdle scales / calcareous spicules across outer perinotum
-    float spicule = 0.0;
-    if (dGirdle < 0.035 && rOval > 0.64) {
+    // Imbricated overlapping oval calcareous girdle scales (angled outward like fish/reptile
+    // micro-scales rather than round uniform dots!)
+    float scaleRelief = 0.0;
+    if (dGirdle < 0.035 && rOval > 0.62) {
         float ang = atan(p.z, p.x);
-        float warpG = (fbm3(p * 11.0) - 0.5) * 0.45;
-        vec2 gUV = vec2(ang * 28.0 + warpG, rOval * 28.0 + warpG * 0.5);
+        float warpG = (fbm3(p * 10.5) - 0.5) * 0.55;
+        vec2 gUV = vec2(ang * 24.0 + warpG, rOval * 26.0 + warpG * 0.4);
         gUV.x += 0.5 * floor(gUV.y);
         vec2 gi = floor(gUV);
         vec2 gf = fract(gUV) - 0.5;
-        vec2 jit = (vec2(hash13(vec3(gi, 1.3)), hash13(vec3(gi, 7.9))) - 0.5) * 0.24;
-        float bump = smoothstep(0.46, 0.14, length(gf - jit));
-        spicule = bump;
-        dGirdle -= bump * 0.0042 * smoothstep(0.66, 0.84, rOval) * smoothstep(1.03, 0.93, rOval);
+        vec2 jit = (vec2(hash13(vec3(gi, 1.3)), hash13(vec3(gi, 7.9))) - 0.5) * 0.22;
+        vec2 qScale = gf - jit;
+        // Elongated shingle scale sloping outward along +y (increasing rOval)
+        float ovalDist = length(vec2(qScale.x * 1.15, qScale.y * 0.85));
+        float shingleSlope = clamp(0.55 + qScale.y * 0.95, 0.0, 1.0);
+        float bump = smoothstep(0.48, 0.14, ovalDist) * shingleSlope;
+        // Micro-striation across each scale
+        float scaleRib = 0.12 * cos(qScale.x * 24.0);
+        scaleRelief = clamp(bump + bump * scaleRib, 0.0, 1.0);
+        dGirdle -= scaleRelief * 0.0052 * smoothstep(0.65, 0.84, rOval) * smoothstep(1.03, 0.92, rOval);
     }
 
-    return vec3(dGirdle * 0.85, MAT_GIRDLE, clamp(smoothstep(0.65, 1.0, rOval) * 0.55 + spicule * 0.45, 0.0, 1.0));
+    return vec3(dGirdle * 0.85, MAT_GIRDLE, clamp(smoothstep(0.65, 1.0, rOval) * 0.40 + scaleRelief * 0.60, 0.0, 1.0));
 }
 
 // -----------------------------------------------------------------------------
 // Eight Tightly Imbricated Overlapping Calcareous Valves (Plates I - VIII)
-// Packed closely along x in [-0.55, +0.55] so all 8 plates nest inside the girdle
-// and overlap cleanly like roof shingles with pointed posterior beaks!
+// True commarginal chevron growth terraces (zero bullseye rings!), beaded radial
+// ribs on raised triangular lateral areas, crisp posterior beaks & micro-aesthete pits!
 // -----------------------------------------------------------------------------
 const int NUM_PLATES = 8;
 
 vec4 sdChitonPlate(vec3 p, int idx) {
     float fi = float(idx);
-    float uPos = (fi / 7.0) * 2.0 - 1.0; // -1.0 (head) .. +1.0 (tail)
-    // Compact spacing (~0.156) ensures tight realistic roof-tile imbrication with zero gaps!
+    float uPos = (fi / 7.0) * 2.0 - 1.0;
     float px = uPos * 0.545;
 
     float sy = spineY(px);
     float slope = spineSlope(px);
-    // Lateral plate half-width stays cleanly inside the surrounding muscular girdle (~70% width)
     float hw = chitonHalfWidth(px) * 0.69;
 
     vec3 center = vec3(px, sy + 0.074, 0.0);
@@ -218,8 +213,6 @@ vec4 sdChitonPlate(vec3 p, int idx) {
         return vec4(bDist, MAT_VALVE, 0.0, fi);
     }
 
-    // Articulated pitch: each valve tilts cleanly posterior-up (+x) so its median beak
-    // overlaps crisply OVER the recessed anterior margin (-x) of the next valve with zero clipping!
     float openAmt = clamp(uOpen, 0.0, 1.0);
     float ph = chitonPhase();
     float imbPitch = 0.22 + 0.055 * openAmt + 0.022 * sin(TAU * ph - fi * 0.52);
@@ -232,57 +225,63 @@ vec4 sdChitonPlate(vec3 p, int idx) {
     float zAbs  = abs(q.z);
     float zNorm = clamp(zAbs / max(hw, 0.05), 0.0, 1.40);
 
-    // Classic chiton peaked roof-arch cross-section sloping down laterally into the girdle!
-    float roofArch = 0.076 * (1.0 - 0.88 * zNorm * zNorm) + 0.015 * exp(-(zNorm * zNorm) / 0.09);
-    // Prominent posterior median beak (apex) overlapping the next valve!
-    float beakExt = (idx < 7) ? (0.052 * exp(-(zNorm * zNorm) / 0.14)) : 0.0;
+    // Classic chiton peaked roof-arch sloping smoothly laterally into the girdle
+    float roofArch = 0.076 * (1.0 - 0.88 * zNorm * zNorm) + 0.014 * exp(-(zNorm * zNorm) / 0.08);
+    // Crisp pointed posterior median beak overlapping the next valve!
+    float beakExt = (idx < 7) ? (0.054 * exp(-(zNorm * zNorm) / 0.12)) : 0.0;
 
     float dBest = 1e5;
     float matBest = MAT_VALVE;
     float auxBest = 0.0;
 
     if (idx == 0) {
-        // --- PLATE I: Semicircular Anterior Head Valve ---
-        vec2 ovalH = vec2((q.x + 0.015) / 0.185, q.z / (hw * 1.12));
+        // --- PLATE I: Semicircular Anterior Head Valve (seamless overlap over Plate II!) ---
+        // Match Plate II's posterior roofArch profile cleanly along the posterior beak rim
+        // so Plate I overlaps Plate II smoothly with zero midline notch!
+        vec2 ovalH = vec2((q.x + 0.012) / 0.195, q.z / (hw * 1.10));
         float dPlan = (length(ovalH) - 1.0) * 0.15;
-        // Gently chevron-notched posterior margin with central overlapping beak
-        float postEdge = q.x - (0.088 + beakExt - 0.044 * zNorm * zNorm);
-        dPlan = smax(dPlan, postEdge, 0.018);
+        float postEdge = q.x - (0.082 + beakExt - 0.036 * zNorm * zNorm);
+        dPlan = smax(dPlan, postEdge, 0.016);
 
-        float headDome = 0.084 * sqrt(max(1.0 - clamp(dot(ovalH, ovalH) * 0.85, 0.0, 0.96), 0.04))
-                       + 0.014 * smoothstep(-0.02, 0.09, q.x);
-        float dShell = smax(dPlan, abs(q.y - (headDome - 0.012)) - 0.015, 0.011);
         float rHead = length(ovalH);
-        float aHead = atan(q.z, -(q.x - 0.08));
-        float radRibs = 0.0028 * cos(aHead * 18.0) * smoothstep(0.18, 0.95, rHead);
-        float growth  = 0.0018 * sin(rHead * 28.0);
+        float aHead = atan(q.z, -(q.x - 0.09));
+        // Smooth dome rising smoothly toward the posterior apex/beak matching Plate II's height
+        float headDome = mix(0.036, 0.090, smoothstep(1.0, 0.12, rHead))
+                       * (1.0 - 0.35 * zNorm * zNorm)
+                       + 0.014 * smoothstep(-0.04, 0.09, q.x);
+        // Sculpted radial beaded ribs & delicate commarginal growth terraces on head valve
+        float radRibs = 0.0028 * cos(aHead * 22.0) * smoothstep(0.20, 0.96, rHead);
+        float growth  = 0.0014 * sin(rHead * 24.0) * smoothstep(0.25, 0.95, rHead);
+        float dShell  = smax(dPlan, abs(q.y - (headDome - 0.010)) - 0.014, 0.010);
         dShell = smax(dShell, -q.y - 0.055, 0.012) - radRibs + growth;
 
         dBest = dShell;
         matBest = MAT_VALVE;
         auxBest = clamp(rHead, 0.0, 1.0);
     } else if (idx == 7) {
-        // --- PLATE VIII: Posterior Tail Valve with Elevated Mucro ---
-        vec2 ovalT = vec2((q.x - 0.032) / 0.185, q.z / (hw * 1.10));
+        // --- PLATE VIII: Posterior Tail Valve with Elevated Mucro & Radial Post-Mucronal Ribs ---
+        vec2 ovalT = vec2((q.x - 0.028) / 0.185, q.z / (hw * 1.08));
         float dPlan = (length(ovalT) - 1.0) * 0.15;
-        float antEdge = -(q.x + 0.095 - 0.030 * zNorm * zNorm);
-        dPlan = smax(dPlan, antEdge, 0.020);
+        float antEdge = -(q.x + 0.098 - 0.030 * zNorm * zNorm);
+        dPlan = smax(dPlan, antEdge, 0.018);
 
-        float tailDome = 0.074 * sqrt(max(1.0 - clamp(dot(ovalT, ovalT), 0.0, 0.98), 0.02));
-        float mucro = 0.016 * exp(-dot(vec2(q.x - 0.005, q.z), vec2(q.x - 0.005, q.z)) / (0.042 * 0.042));
-        float dShell = smax(dPlan, abs(q.y - (tailDome + mucro - 0.014)) - 0.022, 0.014);
         float rTail = length(ovalT);
-        float growth = 0.0020 * sin(rTail * 26.0);
-        dShell = smax(dShell, -q.y - 0.055, 0.012) + growth;
+        float aTail = atan(q.z, q.x + 0.02);
+        float antTuck = -0.022 * smoothstep(0.0, -0.095, q.x);
+        float tailDome = mix(0.034, 0.084, smoothstep(1.0, 0.14, rTail)) * (1.0 - 0.30 * zNorm * zNorm) + antTuck;
+        float mucro = 0.015 * exp(-dot(vec2(q.x + 0.005, q.z), vec2(q.x + 0.005, q.z)) / (0.040 * 0.040));
+        float radTail = 0.0024 * cos(aTail * 20.0) * smoothstep(0.0, 0.10, q.x) * smoothstep(0.22, 0.95, rTail);
+        float growth = 0.0012 * sin(rTail * 22.0) * smoothstep(0.28, 0.95, rTail);
+        float dShell = smax(dPlan, abs(q.y - (tailDome + mucro - 0.010)) - 0.014, 0.010);
+        dShell = smax(dShell, -q.y - 0.055, 0.012) - radTail + growth;
 
         dBest = dShell;
         matBest = MAT_VALVE;
         auxBest = clamp(rTail, 0.0, 1.0);
     } else {
         // --- PLATES II-VII: Tightly Overlapping Tripartite Intermediate Valves ---
-        // Organic butterfly/chevron planform sweeping gracefully back at the flanks
         float sweepX = -0.028 * zNorm * zNorm;
-        float xFront = -0.105 + sweepX; // generously tucks underneath preceding valve!
+        float xFront = -0.105 + sweepX;
         float xBack  =  0.078 + beakExt + sweepX;
         float xMid   = 0.5 * (xFront + xBack);
         float xHalf  = 0.5 * (xBack - xFront);
@@ -291,38 +290,44 @@ vec4 sdChitonPlate(vec3 p, int idx) {
         float dz = zAbs - hw;
         float dPlan = length(max(vec2(dx, dz), 0.0)) + min(max(dx, dz), 0.0) - 0.022;
 
-        // Characteristic polyplacophoran DIAGONAL RIDGE dividing the raised triangular
+        // Characteristic polyplacophoran DIAGONAL RIDGE separating the raised triangular
         // lateral area (posterior-lateral wedge) from the central jugal/pleural field!
-        float diagLine = (q.x - 0.020) + 0.140 * zNorm;
-        float latAreaMask = smoothstep(-0.018, 0.022, diagLine) * smoothstep(0.15, 0.35, zNorm);
-        float diagRidge = 0.0095 * exp(-(diagLine * diagLine) / (0.017 * 0.017)) * smoothstep(0.12, 0.45, zNorm);
+        float diagLine = (q.x - 0.018) + 0.145 * zNorm;
+        float latAreaMask = smoothstep(-0.016, 0.022, diagLine) * smoothstep(0.15, 0.34, zNorm);
+        float diagRidge = 0.0095 * exp(-(diagLine * diagLine) / (0.015 * 0.015)) * smoothstep(0.12, 0.45, zNorm);
 
-        // Raised triangular lateral area + fine commarginal growth arcs
-        float latLift = 0.0080 * latAreaMask;
-        float growthCoord = length(vec2((q.x - 0.055) * 2.3, zNorm * 1.15));
-        float growthLines = 0.0020 * sin(growthCoord * 36.0);
-        float pleuralStria = 0.0012 * sin(zAbs * 110.0) * (1.0 - latAreaMask) * smoothstep(0.12, 0.42, zNorm);
+        // Raised triangular lateral area sculpted with RADIAL BEADED RIBS!
+        float latAng = atan(zAbs, max(0.12 - q.x, 0.02));
+        float latRadRibs = 0.0024 * cos(latAng * 26.0) * latAreaMask;
+        // Authentic commarginal chevron growth terraces parallel to the outer plate edge
+        // (eliminates artificial circular bullseye rings on the dorsal crown!)
+        float chevronCoord = (q.x - sweepX) * 28.0 + zNorm * 14.0;
+        float growthTerrace = 0.0014 * sin(chevronCoord) * smoothstep(0.18, 0.90, zNorm);
+        // Fine longitudinal pleural micro-grooves in the central pleural area
+        float pleuralGrooves = 0.0014 * sin(zAbs * 130.0) * (1.0 - latAreaMask) * smoothstep(0.10, 0.38, zNorm);
         float keel = 0.008 * exp(-(zNorm * zNorm) / 0.05);
 
-        // Classic beveled anterior tuck: anterior margin dips smoothly under the preceding
-        // valve's overhanging posterior beak so every overlap seam is razor-clean with zero clipping!
         float antTuck = -0.022 * smoothstep(0.0, -0.095, q.x);
-        float ySurf = roofArch + latLift + diagRidge + keel + antTuck - 0.010;
+        float ySurf = roofArch + 0.0075 * latAreaMask + diagRidge + keel + antTuck - 0.010;
         float thick = mix(0.0135, 0.0105, smoothstep(0.3, 1.0, zNorm));
         float dValve = smax(dPlan, abs(q.y - ySurf) - thick, 0.010);
-        dValve += growthLines + pleuralStria;
+        dValve += growthTerrace + pleuralGrooves - latRadRibs;
+
+        // Subtle microscopic aesthete sensory pores visible in Macro close-up!
+        if (dValve < 0.016) {
+            float pit = smoothstep(0.84, 0.96, noise3(q * 155.0 + vec3(fi * 3.1, 1.4, 2.7)));
+            dValve += pit * 0.0016;
+        }
 
         dBest = dValve;
         matBest = MAT_VALVE;
         auxBest = clamp(0.15 + 0.55 * latAreaMask + 0.30 * smoothstep(0.0, 1.0, zNorm), 0.0, 1.0);
 
-        // --- Subtle Curved Sliding Anterior Sutural Laminae (Articulamentum) ---
-        // Smooth rounded pearly-ivory shelves tucked right beneath the anterior lip;
-        // peek out delicately at the arched crest and slide further out when uOpen = 1!
-        if (q.x < -0.065) {
-            vec2 lamE = vec2((q.x + 0.118) / 0.042, (zAbs - hw * 0.46) / (hw * 0.36));
+        // --- Pale Sliding Anterior Sutural Laminae (Articulamentum) ---
+        if (q.x < -0.068) {
+            vec2 lamE = vec2((q.x + 0.118) / 0.040, (zAbs - hw * 0.46) / (hw * 0.35));
             float dLamPlan = (length(lamE) - 1.0) * 0.040;
-            float dLam = smax(dLamPlan, abs(q.y - (roofArch - 0.024)) - 0.008, 0.005);
+            float dLam = smax(dLamPlan, abs(q.y - (roofArch - 0.026)) - 0.0075, 0.005);
             if (dLam < dBest) {
                 dBest = dLam;
                 matBest = MAT_LAMINA;
@@ -350,7 +355,6 @@ vec4 mapHeroFull(vec3 p) {
         best = vec4(g.x, g.y, g.z, 0.0);
     }
 
-    // Nearest 3 overlapping plates along X (center-first)
     float uEst = clamp((p.x / 0.545) * 0.5 + 0.5, 0.0, 1.0) * 7.0;
     int iCenter = int(clamp(floor(uEst + 0.5), 0.0, 7.0));
 
@@ -380,10 +384,10 @@ float mapScene(vec3 p) {
 }
 
 // -----------------------------------------------------------------------------
-// Unit-Weight Tetrahedral SDF Normals (Quilez)
+// Unit-Weight Tetrahedral Normals (Quilez)
 // -----------------------------------------------------------------------------
 vec3 calcNormalHero(vec3 p) {
-    const float h = 0.00055;
+    const float h = 0.00050;
     const vec2 k = vec2(1.0, -1.0);
     return normalize(
         k.xyy * mapHero(p + k.xyy * h) +
@@ -396,7 +400,7 @@ vec3 calcNormalHero(vec3 p) {
 float calcSoftShadow(vec3 ro, vec3 rd, float tMax, float k) {
     float res = 1.0;
     float t = 0.018;
-    for (int i = 0; i < 44; i++) {
+    for (int i = 0; i < 46; i++) {
         float h = mapHero(ro + rd * t);
         res = min(res, k * h / t);
         t += max(h, 0.012);
@@ -414,7 +418,7 @@ float calcAO(vec3 p, vec3 n) {
         occ += (h - d) * sca;
         sca *= 0.72;
     }
-    return clamp(1.0 - 2.6 * occ, 0.14, 1.0);
+    return clamp(1.0 - 2.7 * occ, 0.14, 1.0);
 }
 
 // -----------------------------------------------------------------------------
@@ -422,22 +426,22 @@ float calcAO(vec3 p, vec3 n) {
 // -----------------------------------------------------------------------------
 vec3 evalEnv(vec3 rd, int lightMode) {
     float y = clamp(rd.y, -1.0, 1.0);
-    vec3 lowCol  = vec3(0.042, 0.050, 0.060);
-    vec3 midCol  = vec3(0.092, 0.106, 0.122);
-    vec3 highCol = vec3(0.175, 0.195, 0.218);
+    vec3 lowCol  = vec3(0.036, 0.044, 0.054);
+    vec3 midCol  = vec3(0.082, 0.096, 0.112);
+    vec3 highCol = vec3(0.162, 0.182, 0.206);
 
     if (lightMode == 1) {
-        lowCol  = vec3(0.065);
-        midCol  = vec3(0.135);
-        highCol = vec3(0.230);
+        lowCol  = vec3(0.060);
+        midCol  = vec3(0.130);
+        highCol = vec3(0.222);
     } else if (lightMode == 2) {
-        lowCol  = vec3(0.036, 0.042, 0.052);
-        midCol  = vec3(0.076, 0.088, 0.104);
-        highCol = vec3(0.142, 0.160, 0.184);
+        lowCol  = vec3(0.032, 0.038, 0.048);
+        midCol  = vec3(0.070, 0.082, 0.098);
+        highCol = vec3(0.135, 0.152, 0.176);
     } else if (lightMode == 3) {
-        lowCol  = vec3(0.040, 0.050, 0.062);
-        midCol  = vec3(0.092, 0.110, 0.132);
-        highCol = vec3(0.172, 0.198, 0.226);
+        lowCol  = vec3(0.036, 0.046, 0.058);
+        midCol  = vec3(0.086, 0.104, 0.126);
+        highCol = vec3(0.165, 0.190, 0.218);
     }
 
     vec3 env = mix(lowCol, midCol, smoothstep(-0.25, 0.20, y));
@@ -445,15 +449,15 @@ vec3 evalEnv(vec3 rd, int lightMode) {
 
     vec3 keyDir = (lightMode == 2) ? normalize(vec3(-0.92, 0.20,  0.34))
                 : (lightMode == 3) ? normalize(vec3( 0.12, 0.34, -0.93))
-                :                    normalize(vec3(-0.56, 0.68,  0.47));
+                :                    normalize(vec3(-0.56, 0.66,  0.49));
     vec3 fillDir = normalize(vec3(0.76, 0.48, 0.44));
     vec3 rimDir  = normalize(vec3(0.18, 0.40, -0.90));
 
-    vec3 keyTint  = (lightMode == 1) ? vec3(1.0) : vec3(1.05, 0.99, 0.91);
-    vec3 fillTint = (lightMode == 1) ? vec3(0.85) : vec3(0.76, 0.90, 1.04);
+    vec3 keyTint  = (lightMode == 1) ? vec3(1.0) : vec3(1.05, 0.99, 0.90);
+    vec3 fillTint = (lightMode == 1) ? vec3(0.85) : vec3(0.74, 0.88, 1.04);
     vec3 rimTint  = (lightMode == 1) ? vec3(0.95) : vec3(0.94, 0.99, 1.05);
 
-    env += smoothstep(0.84, 0.97, dot(rd, keyDir))  * 0.92 * keyTint;
+    env += smoothstep(0.84, 0.97, dot(rd, keyDir))  * 0.90 * keyTint;
     env += smoothstep(0.76, 0.95, dot(rd, fillDir)) * 0.36 * fillTint;
     env += smoothstep(0.84, 0.97, dot(rd, rimDir))  * ((lightMode == 3) ? 1.25 : 0.60) * rimTint;
     return env;
@@ -530,13 +534,12 @@ vec3 renderSample(vec2 uv) {
     vec3 ro, ta;
     float focal;
     if (uCamMode == 1) {
-        // ~2.5x Macro focused on intermediate valves III-V: imbricated beaks, raised
-        // diagonal lateral-area ridges, Tonicella zigzag stripes & dark spiculose girdle!
+        // ~2.5x Macro focused on intermediate valves III-V: imbricated beaks, beaded
+        // triangular lateral areas, micro-aesthete pits & dark shingled girdle!
         ro = vec3(-0.26, 0.94, 0.88);
         ta = vec3(-0.02, 0.34, 0.14);
-        focal = 2.15;
+        focal = 2.18;
     } else {
-        // Hero 3/4 view framing the complete oval 8-plate chiton & surrounding girdle on basalt
         ro = vec3(-0.46, 1.50, 2.08);
         ta = vec3( 0.00, 0.26, 0.02);
         focal = 1.92;
@@ -555,7 +558,7 @@ vec3 renderSample(vec2 uv) {
     for (int i = 0; i < 155; i++) {
         vec3 p = ro + rd * t;
         float d = mapScene(p);
-        float hitEps = 0.00046 * (1.0 + t * 0.25);
+        float hitEps = 0.00044 * (1.0 + t * 0.24);
         if (d < hitEps) {
             if (d < 0.0 && i > 0) {
                 float a = tPrev;
@@ -571,7 +574,7 @@ vec3 renderSample(vec2 uv) {
             break;
         }
         tPrev = t;
-        t += clamp(d * 0.62, 0.00020, 0.28);
+        t += clamp(d * 0.60, 0.00020, 0.26);
         if (t > tMax) break;
     }
 
@@ -594,88 +597,91 @@ vec3 renderSample(vec2 uv) {
         float rough = 0.50;
         vec3 F0 = vec3(0.04);
         float clearcoat = 0.0;
-        float ccRough = 0.16;
+        float ccRough = 0.18;
         float sssAmt = 0.0;
         vec3 sssTint = vec3(0.0);
 
         if (matId == MAT_BENCH) {
-            float grain = fbm3(p * 8.0);
+            float grain = fbm3(p * 10.0);
             float rad = smoothstep(4.2, 0.4, length(p.xz));
-            albedo = mix(vec3(0.055, 0.062, 0.072), vec3(0.115, 0.125, 0.138), rad) * (0.94 + 0.12 * grain);
-            rough = 0.78 + 0.08 * grain;
-            F0 = vec3(0.028);
+            albedo = mix(vec3(0.048, 0.054, 0.064), vec3(0.102, 0.112, 0.126), rad) * (0.94 + 0.12 * grain);
+            rough = 0.80 + 0.08 * grain;
+            F0 = vec3(0.026);
         } else if (matId == MAT_ROCK) {
-            // Dark wet coastal basalt cobble with subtle pink coralline crusts
-            float f1 = fbm3(p * 4.2 + vec3(3.1, 1.2, 6.4));
-            float f2 = noise3(p * 28.0);
-            vec3 basaltDark = vec3(0.032, 0.038, 0.046);
-            vec3 basaltMid  = vec3(0.078, 0.086, 0.095);
-            vec3 coralline  = vec3(0.24, 0.12, 0.14);
+            // Finely textured dark wet coastal basalt with subtle coralline pink mineral crusts
+            float f1 = fbm3(p * 4.5 + vec3(3.1, 1.2, 6.4));
+            float f2 = noise3(p * 38.0);
+            float f3 = noise3(p * 95.0);
+            vec3 basaltDark = vec3(0.028, 0.034, 0.042);
+            vec3 basaltMid  = vec3(0.068, 0.076, 0.086);
+            vec3 coralline  = vec3(0.24, 0.11, 0.13);
             albedo = mix(basaltDark, basaltMid, f1);
-            float corMask = smoothstep(0.68, 0.86, fbm3(p * 7.5 + vec3(8.2, 0.3, 2.4))) * smoothstep(0.04, 0.18, p.y);
-            albedo = mix(albedo, coralline, corMask * 0.38);
-            albedo *= (0.88 + 0.20 * f2);
-            rough = mix(0.64, 0.84, f1);
-            F0 = vec3(0.034);
+            float corMask = smoothstep(0.68, 0.86, fbm3(p * 8.0 + vec3(8.2, 0.3, 2.4))) * smoothstep(0.04, 0.18, p.y);
+            albedo = mix(albedo, coralline, corMask * 0.42);
+            albedo *= (0.86 + 0.24 * f2) * (0.93 + 0.14 * f3);
+            rough = mix(0.66, 0.86, f1);
+            F0 = vec3(0.032);
             clearcoat = 0.10;
             ccRough = 0.24;
         } else if (matId == MAT_GIRDLE) {
-            // Deep olive-umber & dark chocolate-banded muscular spiculose perinotum girdle!
+            // Rich dark banded olive-espresso & deep ochre muscular girdle with imbricated oval scales!
             float ang = atan(p.z, p.x);
-            float band = 0.5 + 0.5 * cos(ang * 14.0 + fbm3(p * 8.0) * 1.4);
-            float gran = noise3(p * 54.0);
-            vec3 darkChoc = vec3(0.055, 0.042, 0.032);
-            vec3 mossOliv = vec3(0.115, 0.112, 0.068);
-            vec3 warmOchr = vec3(0.220, 0.145, 0.088);
-            albedo = mix(darkChoc, mix(mossOliv, warmOchr, 0.45), smoothstep(0.22, 0.80, band));
-            // Subtle pale calcareous tips on individual girdle spicules/scales
-            albedo = mix(albedo, vec3(0.30, 0.25, 0.18), aux * 0.34);
-            albedo *= (0.86 + 0.24 * gran);
-            rough = mix(0.68, 0.48, aux);
+            float band = 0.5 + 0.5 * cos(ang * 12.0 + fbm3(p * 7.0) * 1.5);
+            float gran = noise3(p * 64.0);
+            vec3 espresso = vec3(0.035, 0.026, 0.022);
+            vec3 mossDark = vec3(0.075, 0.082, 0.045);
+            vec3 burntAmb = vec3(0.175, 0.105, 0.055);
+            albedo = mix(espresso, mix(mossDark, burntAmb, 0.46), smoothstep(0.20, 0.82, band));
+            // Individual shingled scale crests catch warm ochre-bronze highlights
+            albedo = mix(albedo, vec3(0.24, 0.18, 0.11), aux * 0.45);
+            albedo *= (0.84 + 0.28 * gran);
+            rough = mix(0.72, 0.46, aux);
             F0 = vec3(0.034);
             clearcoat = 0.12;
             ccRough = 0.24;
-            sssAmt = 0.10;
-            sssTint = vec3(0.32, 0.20, 0.10);
+            sssAmt = 0.08;
+            sssTint = vec3(0.28, 0.16, 0.08);
         } else if (matId == MAT_VALVE) {
-            // Rich Lined Chiton (Tonicella lineata): deep crimson-terracotta, chocolate-burgundy
-            // zigzag chevron bands, warm ivory-cream lines, and subtle coastal jade-teal accents!
+            // Museum-grade Lined Chiton (Tonicella lineata): rich crimson-terracotta, deep
+            // mahogany-burgundy fine zigzag stripes, warm parchment ivory & crisp Pacific-teal chevrons!
             float pSeed = plateId * 1.73;
             float zAbs = abs(p.z);
-            float warp = (fbm3(p * 11.0 + vec3(pSeed, 2.1, 4.7)) - 0.5) * 0.10;
-            float zig = sin((p.x * 28.0 - zAbs * 34.0) + sin(zAbs * 46.0 + pSeed) * 1.55 + warp * 14.0 + pSeed * 2.0);
-            float creamBand = smoothstep(0.55, 0.88, zig);
-            float darkLine  = smoothstep(-0.82, -0.32, zig) * (1.0 - smoothstep(-0.32, 0.12, zig));
+            float warp = (fbm3(p * 12.0 + vec3(pSeed, 2.1, 4.7)) - 0.5) * 0.09;
+            float zig = sin((p.x * 30.0 - zAbs * 36.0) + sin(zAbs * 48.0 + pSeed) * 1.6 + warp * 14.0 + pSeed * 2.0);
+            float creamBand = smoothstep(0.58, 0.90, zig);
+            float darkLine  = smoothstep(-0.85, -0.28, zig) * (1.0 - smoothstep(-0.28, 0.15, zig));
 
             float plateTone = 0.5 + 0.5 * sin(plateId * 2.1 + 0.8);
-            vec3 terracotta = mix(vec3(0.42, 0.11, 0.075), vec3(0.52, 0.18, 0.10), plateTone);
-            vec3 warmCream  = vec3(0.72, 0.60, 0.44);
-            vec3 deepMaroon = vec3(0.11, 0.032, 0.030);
-            vec3 jadeFleck  = vec3(0.14, 0.34, 0.32);
+            vec3 crimsonTerr = mix(vec3(0.36, 0.085, 0.060), vec3(0.48, 0.155, 0.085), plateTone);
+            vec3 parchment   = vec3(0.68, 0.55, 0.39);
+            vec3 mahogany    = vec3(0.085, 0.022, 0.024);
+            vec3 pacificTeal = vec3(0.095, 0.30, 0.30);
 
-            albedo = mix(terracotta, warmCream, creamBand * 0.70);
-            albedo = mix(albedo, deepMaroon, darkLine * 0.82);
-            // Distinct Tonicella coastal teal-jade chevron ticks on lateral triangles
-            float tealFleck = smoothstep(0.54, 0.86, aux) * smoothstep(0.52, 0.84, sin(zAbs * 58.0 + p.x * 36.0 + pSeed));
-            albedo = mix(albedo, jadeFleck, tealFleck * 0.48);
-            albedo *= (0.88 + 0.18 * noise3(p * 64.0));
+            albedo = mix(crimsonTerr, parchment, creamBand * 0.68);
+            albedo = mix(albedo, mahogany, darkLine * 0.85);
+            // Crisp Tonicella teal chevron bands on raised triangular lateral areas!
+            float tealStripe = smoothstep(0.50, 0.84, aux) * smoothstep(0.48, 0.84, sin(zAbs * 62.0 + p.x * 38.0 + pSeed));
+            albedo = mix(albedo, pacificTeal, tealStripe * 0.58);
+            // Fine shell micro-grain & subtle aesthete pore darkening
+            float microGrain = noise3(p * 82.0);
+            albedo *= (0.86 + 0.22 * microGrain);
 
-            rough = 0.36;
-            F0 = vec3(0.045);
-            clearcoat = 0.26;
-            ccRough = 0.20;
-            sssAmt = 0.10;
-            sssTint = vec3(0.72, 0.26, 0.15);
+            rough = 0.40 + 0.08 * microGrain;
+            F0 = vec3(0.044);
+            clearcoat = 0.20;
+            ccRough = 0.22;
+            sssAmt = 0.09;
+            sssTint = vec3(0.68, 0.22, 0.13);
         } else {
-            // MAT_LAMINA: Pearly ivory sliding articulamentum shelf tucked under anterior lip
-            float grain = noise3(p * 50.0);
-            albedo = mix(vec3(0.64, 0.60, 0.52), vec3(0.80, 0.76, 0.68), aux) * (0.93 + 0.12 * grain);
-            rough = 0.48;
-            F0 = vec3(0.042);
-            clearcoat = 0.15;
-            ccRough = 0.18;
-            sssAmt = 0.18;
-            sssTint = vec3(0.85, 0.78, 0.64);
+            // MAT_LAMINA: Pearly ivory sliding articulamentum shelf
+            float grain = noise3(p * 54.0);
+            albedo = mix(vec3(0.60, 0.56, 0.48), vec3(0.76, 0.72, 0.64), aux) * (0.92 + 0.14 * grain);
+            rough = 0.52;
+            F0 = vec3(0.040);
+            clearcoat = 0.12;
+            ccRough = 0.22;
+            sssAmt = 0.16;
+            sssTint = vec3(0.82, 0.74, 0.60);
         }
 
         if (uLightMode == 1) {
@@ -688,7 +694,7 @@ vec3 renderSample(vec2 uv) {
         vec3 keyDir, fillDir, rimDir;
         vec3 keyCol, fillCol, rimCol;
         if (uLightMode == 1) {
-            keyDir  = normalize(vec3(-0.56, 0.68,  0.47));
+            keyDir  = normalize(vec3(-0.56, 0.66,  0.49));
             fillDir = normalize(vec3( 0.76, 0.48,  0.44));
             rimDir  = normalize(vec3( 0.18, 0.40, -0.90));
             keyCol  = vec3(2.85);
@@ -705,16 +711,16 @@ vec3 renderSample(vec2 uv) {
             keyDir  = normalize(vec3( 0.12, 0.34, -0.93));
             fillDir = normalize(vec3(-0.52, 0.56,  0.64));
             rimDir  = normalize(vec3(-0.42, 0.34, -0.84));
-            keyCol  = vec3(3.60, 3.38, 3.05);
+            keyCol  = vec3(3.55, 3.35, 3.02);
             fillCol = vec3(0.56, 0.72, 0.90);
-            rimCol  = vec3(1.65, 1.54, 1.35);
+            rimCol  = vec3(1.62, 1.52, 1.34);
         } else {
-            keyDir  = normalize(vec3(-0.56, 0.68,  0.47));
+            keyDir  = normalize(vec3(-0.56, 0.66,  0.49));
             fillDir = normalize(vec3( 0.76, 0.48,  0.44));
             rimDir  = normalize(vec3( 0.18, 0.40, -0.90));
             keyCol  = vec3(3.05, 2.88, 2.58);
-            fillCol = vec3(0.60, 0.76, 0.94);
-            rimCol  = vec3(1.20, 1.32, 1.46);
+            fillCol = vec3(0.58, 0.74, 0.92);
+            rimCol  = vec3(1.22, 1.34, 1.48);
         }
 
         float sh = calcSoftShadow(p + N * 0.010, keyDir, 3.0, 12.0);
@@ -729,8 +735,8 @@ vec3 renderSample(vec2 uv) {
         vec3 envDiff = evalEnv(N, uLightMode);
         vec3 envSpec = evalEnv(R, uLightMode);
         vec3 Fv = F_Schlick(max(dot(N, V), 0.0), F0);
-        lit += (1.0 - Fv) * albedo * envDiff * 0.40 * ao;
-        lit += Fv * envSpec * (1.0 - rough * 0.78) * 0.45 * ao;
+        lit += (1.0 - Fv) * albedo * envDiff * 0.38 * ao;
+        lit += Fv * envSpec * (1.0 - rough * 0.78) * 0.42 * ao;
 
         float fog = 1.0 - exp(-0.022 * t * t);
         col = mix(lit, evalEnv(rd, uLightMode) * 0.82, clamp(fog, 0.0, 0.86));
