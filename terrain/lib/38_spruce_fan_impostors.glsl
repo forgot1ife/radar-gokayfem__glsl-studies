@@ -91,10 +91,10 @@ const float EXPLICIT_REF = 132.0;
 
 const vec3 EYE_HERO = vec3(-16.0, 7.6, -42.0);
 const vec3 LOOK_HERO = vec3(3.0, 14.5, 62.0);
-const vec3 EYE_CLOSE = vec3(9.5, 3.6, -15.5);
-const vec3 LOOK_CLOSE = vec3(19.0, 6.2, 22.0);
-const vec3 EYE_REV = vec3(14.0, 12.5, 76.0);
-const vec3 LOOK_REV = vec3(-10.0, 3.0, -24.0);
+const vec3 EYE_CLOSE = vec3(-22.8, 4.3, -29.5);
+const vec3 LOOK_CLOSE = vec3(4.5, 7.2, 22.0);
+const vec3 EYE_REV = vec3(-3.5, 14.5, 72.0);
+const vec3 LOOK_REV = vec3(-12.0, 3.5, -36.0);
 const vec3 SUN_HERO = vec3(-0.74, 0.36, 0.57);
 
 // Glacial alluvial fan apex sits at the valley gorge mouth at (-10, 165)
@@ -133,6 +133,31 @@ float braidedChannel(vec2 p, out float mainStream) {
   return c;
 }
 
+// True 3D heightfield glacial erratic boulders & alluvial cobble mounds (returns bump height in metres)
+float erraticBoulders(vec2 p) {
+  vec2 cell = floor(p / 5.4);
+  float h = 0.0;
+  for (int j = -1; j <= 1; j++) {
+    for (int i = -1; i <= 1; i++) {
+      vec2 id = cell + vec2(float(i), float(j));
+      vec3 rnd = hash32(id + vec2(51.3, 87.9));
+      if (rnd.z < 0.72) continue;
+      vec2 ctr = (id + 0.22 + 0.56 * rnd.xy) * 5.4;
+      vec2 d = p - ctr;
+      float r = 0.48 + 0.78 * fract(rnd.z * 7.3);
+      float ang = rnd.x * TAU;
+      vec2 dr = mat2(cos(ang), -sin(ang), sin(ang), cos(ang)) * d;
+      float dist2 = dot(dr / vec2(r * 1.25, r * 0.85), dr / vec2(r * 1.25, r * 0.85));
+      if (dist2 < 1.0) {
+        float dome = sqrt(max(0.0, 1.0 - dist2));
+        float facet = 0.80 + 0.20 * vnoise(p * 3.8 + rnd.xy * 11.0);
+        h = max(h, r * 0.58 * dome * facet);
+      }
+    }
+  }
+  return h;
+}
+
 float height(vec2 p) {
   vec2 dApex = p - FAN_APEX;
   float r = length(dApex);
@@ -153,19 +178,27 @@ float height(vec2 p) {
   float peaks = alpineMask * (76.0 * ridgeFbm(p * vec2(0.0052, 0.0048) + vec2(1.4, -0.8)) +
                               48.0 * sq(fbm3(p * 0.0068 + 3.2)) +
                               18.0 * ridgeFbm(p * 0.014 - 2.1));
-  // Far horizon massif
+  // Far horizon massif (+Z headwall) + distant down-valley glacial rim hills (-Z for reverse view!)
   float farPeaks = band(260.0, 560.0, p.y) * (105.0 * ridgeFbm(p * 0.0036 + 5.1) + 42.0 * fbm3(p * 0.009));
+  float southRim = band(-140.0, -460.0, p.y) * (58.0 * ridgeFbm(p * 0.0046 + vec2(8.3, 2.1)) +
+                                                 24.0 * fbm3(p * 0.011));
 
   // Micro-relief on fan terraces (boulder hummocks, old channel bars)
   float micro = (1.65 * fbm4(p * 0.032) + 0.38 * fbm3(p * 0.12)) * (1.0 - 0.65 * alpineMask);
 
-  // Braided wash incision
+  // Organic domain-warped braided wash incision with gently stepped alluvial cobble bars (no hard ditch seam)
   float streamD;
   float ch = braidedChannel(p, streamD);
-  float channelCut = (1.0 - band(0.45, 1.35, ch)) * 1.45;
-  float streamCut = (1.0 - band(0.35, 1.15, streamD)) * 0.55;
+  float bankWarp = 0.24 * (fbm3(p * 0.14 + vec2(3.1, -2.4)) - 0.5);
+  float chOrg = ch + bankWarp;
+  // Two-step alluvial terrace bank: inner active wash + gentler vegetated shingle bench
+  float channelCut = (1.0 - band(0.32, 1.42, chOrg)) * 1.15 + (1.0 - band(0.85, 1.85, chOrg)) * 0.32;
+  float streamCut = (1.0 - band(0.28, 1.18, streamD + 0.14 * bankWarp)) * 0.52;
+  // True 3D glacial erratic boulders scattered on fan terraces and gravel margins (suppressed in active stream)
+  float boulderMask = band(0.85, 1.55, streamD) * (1.0 - alpineMask) * band(180.0, 110.0, abs(p.y));
+  float boulders = boulderMask > 0.01 ? erraticBoulders(p) * boulderMask : 0.0;
 
-  return fanH + peaks + farPeaks + micro - channelCut - streamCut;
+  return fanH + peaks + farPeaks + southRim + micro + boulders - channelCut - streamCut;
 }
 
 // Water surface sits slightly above the deepest braided thread floor
@@ -400,8 +433,11 @@ void intersectExplicitSpruce(vec3 o, vec3 v, SpruceInst sp, float startDist, flo
 
   float prevT = t;
   vec3 d1 = vec3(0.0);
-  // Grounded tapered trunk extending 0.45 m into terrain so it never floats on slopes
-  intersectLimb(o, v, origin - vec3(0.0, 0.45, 0.0), tip, 0.11 + 0.17 * sp.age, 0.02, sp.barkCol,
+  // Grounded tapered trunk with subtle root buttress flare into the fan terrace
+  float baseR = 0.11 + 0.17 * sp.age;
+  intersectLimb(o, v, origin - vec3(0.0, 0.45, 0.0), origin + vec3(0.0, 0.65, 0.0), baseR * 1.38, baseR * 0.96, sp.barkCol * 0.78,
+                t, norm, albedo, matId, occl, d1);
+  intersectLimb(o, v, origin + vec3(0.0, 0.40, 0.0), tip, baseR * 0.98, 0.02, sp.barkCol,
                 t, norm, albedo, matId, occl, d1);
 
   int count = shadowPass ? 10 : (startDist < 38.0 ? 22 : 16);
@@ -474,10 +510,10 @@ ImpostorSample evalImpostorSlice(vec2 uv, float viewIdx, SpruceInst sp, float wi
   float crownT = sat((u - sp.skirtFrac) / max(1.0 - sp.skirtFrac, 0.1));
   float coneR = pow(max(1.0 - 0.95 * crownT, 0.0), 0.88) * band(sp.skirtFrac - 0.03, sp.skirtFrac + 0.07, u);
 
-  // View-dependent whorl projection: project discrete 3D whorl tiers onto this azimuth view
-  // Each viewIdx sees distinct bough extensions left/right and front/back depth relief!
-  float tierFreq = 11.5 + 4.5 * sp.age;
-  float tierCoord = crownT * tierFreq;
+  // View-dependent whorl projection: irregular non-periodic tier warping breaks up pagoda regularity
+  float tierFreq = 10.5 + 5.0 * sp.age;
+  float tierWarp = 0.65 * (vnoise(vec2(crownT * 3.8 + sp.seed * 17.0, viewIdx * 1.7 + x * 1.4)) - 0.5);
+  float tierCoord = crownT * tierFreq + tierWarp;
   float tierIdx = floor(tierCoord);
   float tierFrac = tierCoord - tierIdx;
 
@@ -489,11 +525,11 @@ ImpostorSample evalImpostorSlice(vec2 uv, float viewIdx, SpruceInst sp, float wi
   float projX2 = cos(boughAng2);
   float projZ2 = sin(boughAng2);
 
-  // Sharp, scalloped horizontal-drooping spruce bough arms matching explicit 3D whorls
-  float sideBias = 0.28 * projX * sign(x) + 0.18 * projX2 * cos(tierCoord * PI);
-  float droopCurve = 0.28 * ax * (1.0 - 0.45 * crownT);
-  float tierWave = pow(0.5 + 0.5 * sin((tierCoord + droopCurve * 3.4) * TAU + projX * 1.6), 1.45);
-  float boughTip = band(0.32, 0.88, tierWave);
+  // Irregular drooping spruce bough arms matching explicit 3D whorls (varied reach left vs right)
+  float sideBias = 0.34 * projX * sign(x) + 0.22 * projX2 * cos(tierCoord * PI + sp.seed * 5.0);
+  float droopCurve = 0.30 * ax * (1.0 - 0.45 * crownT);
+  float tierWave = pow(0.5 + 0.5 * sin((tierCoord + droopCurve * 3.2) * TAU + projX * 1.8), 1.35);
+  float boughTip = band(0.28, 0.86, tierWave);
 
   // High-frequency needle spray clumping seeded by discrete viewIdx + tree seed
   vec2 sliceCoord = vec2(x * 4.4 + az * 1.15, u * 13.5 + sp.seed * 7.0);
@@ -502,7 +538,7 @@ ImpostorSample evalImpostorSlice(vec2 uv, float viewIdx, SpruceInst sp, float wi
                 0.16 * vnoise(sliceCoord * 12.4 + vec2(viewIdx * 5.7, 1.3));
   float fineNeedles = vnoise(sliceCoord * 14.5 + vec2(viewIdx * 5.7, 1.3));
 
-  float edgeR = coneR * (0.64 + 0.44 * boughTip + sideBias) + (clump - 0.48) * 0.34 * coneR;
+  float edgeR = coneR * (0.62 + 0.46 * boughTip + sideBias) + (clump - 0.48) * 0.38 * coneR;
   float signedEdge = edgeR - ax;
 
   // Crisp inter-whorl sky gaps near outer tips & narrow spire top (matches explicit branching!)
@@ -513,8 +549,9 @@ ImpostorSample evalImpostorSlice(vec2 uv, float viewIdx, SpruceInst sp, float wi
                      band(sp.skirtFrac - 0.02, sp.skirtFrac + 0.05, u) *
                      (1.0 - band(0.96, 1.01, u));
 
-  // Exposed lower trunk below the bough skirt (plus occasional glimpse through crown gaps)
-  float trunkHalfW = mix(0.082, 0.016, u) * (0.72 + 0.32 * sp.age);
+  // Exposed lower trunk below the bough skirt with root-collar flare & mossy base contact
+  float rootFlare = 1.0 + 0.45 * (1.0 - band(0.0, 0.09, u));
+  float trunkHalfW = mix(0.082, 0.016, u) * (0.72 + 0.32 * sp.age) * rootFlare;
   float trunkMask = 1.0 - band(trunkHalfW * 0.72, trunkHalfW * 1.22, ax);
   float trunkVis = trunkMask * (1.0 - band(sp.skirtFrac + 0.02, sp.skirtFrac + 0.14, u));
   // Thin spire leader visible through upper gaps
@@ -531,8 +568,10 @@ ImpostorSample evalImpostorSlice(vec2 uv, float viewIdx, SpruceInst sp, float wi
     s.depthOff = 0.12 * nz;
     s.normalLocal = normalize(vec3(nx, 0.0, nz));
     float barkVar = 0.55 + 0.45 * vnoise(vec2(nx * 6.0 + az * 2.0, u * 26.0));
-    s.albedo = sp.barkCol * barkVar;
-    s.occl = 0.50 + 0.32 * nz;
+    // Darken root-collar base slightly for natural ground-contact anchoring
+    float baseContact = 0.62 + 0.38 * band(0.0, 0.08, u);
+    s.albedo = sp.barkCol * barkVar * baseContact;
+    s.occl = (0.48 + 0.32 * nz) * baseContact;
     return s;
   }
 
@@ -759,56 +798,63 @@ float treeGroundAO(vec2 q) {
   return ao;
 }
 
-  // Terrain albedo: braided glacial cobbles, subalpine moss/duff terraces, granite scree, snow peaks
+// Terrain albedo: braided glacial cobbles, subalpine moss/duff terraces, 3D erratics, granite scree, snow peaks
 vec3 terrainMaterial(vec3 p, vec3 N, float px, out float cobbleMask, out float snowMask) {
   vec2 q = p.xz;
   float streamD;
   float ch = braidedChannel(q, streamD);
-  float bankNoise = 0.18 * (fbm3(q * 0.22) - 0.5);
-  cobbleMask = 1.0 - band(0.58, 1.24, ch + bankNoise);
+  float bankNoise = 0.28 * (fbm3(q * 0.16 + vec2(3.1, -2.4)) - 0.5) + 0.12 * (vnoise(q * 0.62) - 0.5);
+  cobbleMask = 1.0 - band(0.54, 1.36, ch + bankNoise);
 
   float f = fbm4(q * 0.14);
-  float cobbleFade = 1.0 - band(0.03, 0.24, px);
+  float cobbleFade = 1.0 - band(0.03, 0.26, px);
   // Multi-scale glacial shingle & rounded granite/slate river cobbles
   float cobbleLarge = vnoise(q * 1.9 + 1.4 * fbm3(q * 0.45));
   float cobbleFine = vnoise(q * 7.8 + 2.1 * cobbleLarge);
   float cobbleSpeck = 0.55 * cobbleLarge + 0.45 * cobbleFine;
-  vec3 stoneLight = vec3(0.44, 0.42, 0.39);
-  vec3 stoneMid = vec3(0.26, 0.25, 0.24);
-  vec3 stoneDark = vec3(0.13, 0.135, 0.14);
+  vec3 stoneLight = vec3(0.42, 0.40, 0.37);
+  vec3 stoneMid = vec3(0.24, 0.235, 0.225);
+  vec3 stoneDark = vec3(0.11, 0.118, 0.125);
   vec3 gravelDry = mix(stoneDark, mix(stoneMid, stoneLight, band(0.32, 0.78, cobbleSpeck)), 0.42 + 0.58 * cobbleFade);
-  // Subtle dry silt bars interwoven along the gravel wash
-  gravelDry = mix(gravelDry, vec3(0.34, 0.31, 0.27), band(0.55, 0.85, f) * 0.38);
-  vec3 gravelWet = mix(vec3(0.085, 0.095, 0.098), vec3(0.16, 0.17, 0.165), cobbleSpeck);
-  float wetMargin = 1.0 - band(0.70, 1.48, streamD + 0.25 * (f - 0.5));
-  vec3 washCol = mix(gravelDry, gravelWet, wetMargin * 0.86);
+  // Interwoven dry silt & sedge-colonized upper shingle bars
+  gravelDry = mix(gravelDry, vec3(0.32, 0.29, 0.25), band(0.55, 0.85, f) * 0.35);
+  vec3 gravelWet = mix(vec3(0.075, 0.088, 0.092), vec3(0.15, 0.16, 0.155), cobbleSpeck);
+  float wetMargin = 1.0 - band(0.68, 1.48, streamD + 0.24 * (f - 0.5));
+  vec3 washCol = mix(gravelDry, gravelWet, wetMargin * 0.88);
 
-  // Vegetated fan terraces: needle duff, feather moss, olive-russet subalpine heath & lichened erratics
-  vec3 duff = mix(vec3(0.078, 0.058, 0.034), vec3(0.140, 0.102, 0.054), f);
-  vec3 moss = mix(vec3(0.052, 0.102, 0.038), vec3(0.142, 0.162, 0.055), fbm3(q * 0.42));
-  vec3 heath = vec3(0.165, 0.118, 0.055);
+  // Vegetated fan terraces: needle duff, feather moss, olive-russet subalpine heath
+  vec3 duff = mix(vec3(0.074, 0.054, 0.030), vec3(0.135, 0.098, 0.050), f);
+  vec3 moss = mix(vec3(0.048, 0.098, 0.034), vec3(0.138, 0.158, 0.052), fbm3(q * 0.42));
+  vec3 heath = vec3(0.175, 0.112, 0.048);
   vec3 terraceCol = mix(moss, duff, band(0.34, 0.70, fbm3(q * 0.085 + 3.1)));
-  terraceCol = mix(terraceCol, heath, band(0.62, 0.86, fbm3(q * 0.19 - 4.2)) * 0.45);
-  // Scattered mossy glacial erratic boulders on terrace edges
-  float erratics = band(0.78, 0.90, vnoise(q * 0.65 + 3.7)) * cobbleFade;
-  terraceCol = mix(terraceCol, vec3(0.28, 0.29, 0.28), erratics * 0.72);
+  terraceCol = mix(terraceCol, heath, band(0.60, 0.85, fbm3(q * 0.19 - 4.2)) * 0.48);
 
   // Distant dense spruce canopy floor darkening (continuous understory beyond impostor range)
   float distCanopy = band(160.0, 290.0, length(q - EYE_HERO.xz)) * (1.0 - band(38.0, 64.0, p.y));
-  vec3 farForest = mix(vec3(0.024, 0.064, 0.038), vec3(0.042, 0.084, 0.060), fbm3(q * 0.07));
+  vec3 farForest = mix(vec3(0.022, 0.062, 0.036), vec3(0.040, 0.082, 0.058), fbm3(q * 0.07));
   terraceCol = mix(terraceCol, farForest, distCanopy * 0.78);
 
   vec3 baseCol = mix(terraceCol, washCol, cobbleMask);
 
-  // Alpine granite scree & rugged cliff faces on high ridges
-  float highRock = band(36.0, 72.0, p.y + 10.0 * (f - 0.5));
-  float cliff = 1.0 - band(0.52, 0.84, N.y);
-  vec3 granite = mix(vec3(0.13, 0.145, 0.165), vec3(0.29, 0.30, 0.32), fbm4(q * 0.09 + p.y * 0.06));
-  baseCol = mix(baseCol, granite, sat(max(highRock * 0.85, cliff * band(18.0, 48.0, p.y))));
+  // True 3D displaced glacial erratic boulders shaded as lichen-mottled granite (matches height()!)
+  float bH = abs(q.y) < 160.0 ? erraticBoulders(q) : 0.0;
+  if (bH > 0.03) {
+    float lichen = band(0.55, 0.82, vnoise(q * 3.4 + 7.2)) * band(0.45, 0.88, N.y);
+    vec3 erraticRock = mix(vec3(0.18, 0.19, 0.20), vec3(0.36, 0.35, 0.33), fbm3(q * 2.5));
+    erraticRock = mix(erraticRock, vec3(0.18, 0.24, 0.10), lichen * 0.65);
+    baseCol = mix(baseCol, erraticRock, band(0.03, 0.18, bH));
+  }
 
-  // High-altitude glacial snowfields & couloirs
-  snowMask = band(66.0, 118.0, p.y + 16.0 * (f - 0.4)) * band(0.46, 0.78, N.y + 0.16 * (f - 0.5));
-  vec3 snowCol = mix(vec3(0.74, 0.81, 0.89), vec3(0.94, 0.96, 0.98), f);
+  // Alpine granite scree & stratified cliff faces on high ridges
+  float highRock = band(36.0, 72.0, p.y + 10.0 * (f - 0.5));
+  float cliff = 1.0 - band(0.50, 0.84, N.y);
+  float strata = 0.5 + 0.5 * sin(p.y * 0.45 + 6.0 * fbm3(q * 0.04));
+  vec3 granite = mix(vec3(0.095, 0.108, 0.128), vec3(0.27, 0.28, 0.30), fbm4(q * 0.09 + p.y * 0.06) * 0.7 + 0.3 * strata);
+  baseCol = mix(baseCol, granite, sat(max(highRock * 0.88, cliff * band(18.0, 48.0, p.y))));
+
+  // High-altitude glacial snowfields & sunlit couloirs (exposed dark rock faces stay dramatic!)
+  snowMask = band(64.0, 118.0, p.y + 18.0 * (f - 0.38)) * band(0.54, 0.82, N.y + 0.14 * (f - 0.5));
+  vec3 snowCol = mix(vec3(0.72, 0.80, 0.89), vec3(0.95, 0.97, 0.99), f);
   baseCol = mix(baseCol, snowCol, snowMask);
   return baseCol;
 }

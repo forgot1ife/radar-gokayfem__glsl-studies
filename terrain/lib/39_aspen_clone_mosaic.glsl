@@ -91,10 +91,10 @@ const float TREE_CELL = 4.6;
 
 const vec3 EYE_HERO = vec3(-20.0, 9.2, -46.0);
 const vec3 LOOK_HERO = vec3(5.0, 14.5, 58.0);
-const vec3 EYE_CLOSE = vec3(-9.5, 3.2, -20.5);
-const vec3 LOOK_CLOSE = vec3(7.5, 6.4, 8.0);
-const vec3 EYE_REV = vec3(18.0, 13.5, 76.0);
-const vec3 LOOK_REV = vec3(-12.0, 4.5, -26.0);
+const vec3 EYE_CLOSE = vec3(-2.5, 3.2, -25.0);
+const vec3 LOOK_CLOSE = vec3(9.5, 6.2, 6.0);
+const vec3 EYE_REV = vec3(18.0, 14.5, 76.0);
+const vec3 LOOK_REV = vec3(-12.0, 5.5, -26.0);
 const vec3 SUN_HERO = vec3(-0.76, 0.34, 0.55);
 
 // Winding grassy meadow swale / wind-scoured understory corridor through the moraine
@@ -106,6 +106,31 @@ float meadowSwale(vec2 p) {
   // Secondary small grassy glade on right midground flank
   float glade2 = length((p - vec2(26.0, 18.0)) * vec2(0.85, 1.15)) / 10.5;
   return min(d / max(w, 2.5), glade2);
+}
+
+// True 3D heightfield glacial erratic boulders protruding from moraine till & meadow swales
+float moraineErratics(vec2 p) {
+  vec2 cell = floor(p / 6.2);
+  float h = 0.0;
+  for (int j = -1; j <= 1; j++) {
+    for (int i = -1; i <= 1; i++) {
+      vec2 id = cell + vec2(float(i), float(j));
+      vec3 rnd = hash32(id + vec2(43.7, 91.3));
+      if (rnd.z < 0.76) continue;
+      vec2 ctr = (id + 0.20 + 0.60 * rnd.xy) * 6.2;
+      vec2 d = p - ctr;
+      float r = 0.52 + 0.88 * fract(rnd.z * 6.7);
+      float ang = rnd.x * TAU;
+      vec2 dr = mat2(cos(ang), -sin(ang), sin(ang), cos(ang)) * d;
+      float dist2 = dot(dr / vec2(r * 1.28, r * 0.84), dr / vec2(r * 1.28, r * 0.84));
+      if (dist2 < 1.0) {
+        float dome = sqrt(max(0.0, 1.0 - dist2));
+        float facet = 0.82 + 0.18 * vnoise(p * 3.4 + rnd.xy * 13.0);
+        h = max(h, r * 0.52 * dome * facet);
+      }
+    }
+  }
+  return h;
 }
 
 // Hummocky knob-and-kettle glacial moraine amphitheater rising toward distant foothills & alpine peaks
@@ -127,11 +152,15 @@ float height(vec2 p) {
   // Exposed gravelly till boulder mounds (local dry understory gaps)
   float knob = band(0.68, 0.90, fbm3(p * 0.048 + 9.2)) * 2.2;
 
-  // Rolling distant forested foothills & hazy alpine mountain range on the horizon
+  // Rolling distant forested foothills & hazy alpine mountain range (+Z hero & -Z reverse horizon!)
   float foothills = band(120.0, 320.0, p.y) * (58.0 * sq(fbm3(p * 0.0068 + 1.8)) + 24.0 * fbm3(p * 0.015));
   float farRange = band(270.0, 580.0, p.y) * (112.0 * ridgeFbm(p * vec2(0.0042, 0.0048) + 4.3) + 34.0 * fbm3(p * 0.008));
+  float southHorizon = band(-130.0, -480.0, p.y) * (72.0 * ridgeFbm(p * 0.0045 + vec2(6.4, 1.9)) +
+                                                    28.0 * fbm3(p * 0.010));
 
-  return 3.0 + moraineRidge + bowl + hummocks + knob - swaleDip + foothills + farRange;
+  float erratics = abs(p.y) < 160.0 ? moraineErratics(p) * band(160.0, 95.0, abs(p.y)) : 0.0;
+
+  return 3.0 + moraineRidge + bowl + hummocks + knob + erratics - swaleDip + foothills + farRange + southHorizon;
 }
 
 // ============================================================================
@@ -358,6 +387,59 @@ void intersectAspenLimb(vec3 o, vec3 v, vec3 foot, vec3 tip, float r0, float r1,
   t = at;
 }
 
+// Explicit close-range fluttering quaking-aspen leaf blades & terminal twigs for crisp foreground & macro views
+bool intersectAspenLamina(vec3 o, vec3 v, vec3 c, vec3 r, vec3 leafBase, float seed, float nearT, float farT,
+                          float quake, inout float t, inout vec3 norm, inout vec3 albedo, inout float shimmer) {
+  bool hit = false;
+  // Terminal fine dark branchlet inside spray
+  vec3 twigDir = normalize(vec3(0.45 * cos(seed * 19.0), 0.78, 0.45 * sin(seed * 19.0)));
+  vec3 q = o - c;
+  vec3 crossRay = cross(v, twigDir);
+  float rr = dot(crossRay, crossRay);
+  if (rr > 1e-4) {
+    float at = dot(cross(twigDir, q), crossRay) / rr;
+    vec3 nearP = q + v * at;
+    float axial = dot(nearP, twigDir);
+    vec3 delta = nearP - twigDir * axial;
+    if (at >= nearT && at < min(farT, t) && abs(axial) < 0.85 * r.x && dot(delta, delta) < 0.015 * 0.015) {
+      t = at;
+      norm = normalize(delta + vec3(1e-4));
+      albedo = vec3(0.18, 0.17, 0.15);
+      shimmer = 0.0;
+      hit = true;
+    }
+  }
+  // 20 fluttering coin-shaped quaking-aspen leaves distributed around the twiglet
+  for (int j = 0; j < 20; j++) {
+    float fj = float(j);
+    float a = fj * 2.39996 + seed * 13.0;
+    float elev = 0.78 * (hash12(vec2(fj, seed * 7.1)) - 0.5);
+    vec3 dir = normalize(vec3(cos(a), elev, sin(a)));
+    // Petiole flutter tilts each individual coin leaf smoothly in the 3-second loop
+    float fl = sin(3.0 * (quake + fj * 0.73)) * 0.42;
+    vec3 side = normalize(cross(vec3(0.0, 1.0, 0.0), dir + vec3(0.01, 0.0, 0.01)));
+    vec3 up = normalize(cross(side, dir) + side * fl);
+    vec3 lc = c + dir * (0.20 + 0.72 * hash12(vec2(seed * 11.0, fj))) * r;
+    float denom = dot(v, up);
+    if (abs(denom) < 0.04) continue;
+    float at = dot(lc - o, up) / denom;
+    if (at < nearT || at >= min(farT, t)) continue;
+    vec3 rel = o + v * at - lc;
+    float sz = 0.14 + 0.08 * hash12(vec2(fj + 3.0, seed * 5.0));
+    float lx = dot(rel, dir) / (sz * 1.15);
+    float ly = dot(rel, side) / sz;
+    if (lx * lx + ly * ly < 1.0) {
+      t = at;
+      norm = denom < 0.0 ? up : -up;
+      float vVar = 0.74 + 0.50 * hash12(vec2(fj * 2.1, seed * 17.0));
+      albedo = leafBase * vVar;
+      shimmer = 0.5 + 0.5 * sin(3.0 * (quake + fj * 0.73));
+      hit = true;
+    }
+  }
+  return hit;
+}
+
 void intersectAspenCluster(vec3 o, vec3 v, vec3 center, vec3 radii, vec3 leafBase, float seed,
                            float crownU, float tauP, bool shadowPass, bool refDetail,
                            inout float t, inout vec3 norm, inout vec3 albedo, inout int matId,
@@ -375,6 +457,29 @@ void intersectAspenCluster(vec3 o, vec3 v, vec3 center, vec3 radii, vec3 leafBas
   float farT = min(t, mid + halfSpan);
   if (farT <= nearT) return;
 
+  // Fast petiole flutter phase (integer harmonic 3*tauP for signature quaking-aspen shimmer!)
+  float quake = sin(3.0 * tauP + seed * TAU + center.x * 0.4 + center.z * 0.3);
+
+  // Explicit individual leaf-blade & twiglet lamina pass for close foreground & macro inspection!
+  float lamRange = refDetail ? 48.0 : 25.0;
+  if (!shadowPass && nearT < lamRange) {
+    float lt = t;
+    vec3 ln, la;
+    float lsh;
+    if (intersectAspenLamina(o, v, center, radii, leafBase, seed, nearT, farT, tauP + seed * TAU,
+                             lt, ln, la, lsh)) {
+      t = lt;
+      norm = ln;
+      albedo = la;
+      occl = sat(0.68 + 0.30 * crownU);
+      shimmer = lsh;
+      matId = 2;
+      return;
+    }
+    // Very close sprays remain genuinely lacy (transparent sky gaps between leaf blades!)
+    if (nearT < lamRange * 0.68) return;
+  }
+
   float at = nearT;
   vec3 radial = b + at * a;
   vec3 pos = o + at * v;
@@ -383,27 +488,26 @@ void intersectAspenCluster(vec3 o, vec3 v, vec3 center, vec3 radii, vec3 leafBas
   bool found = false;
   int steps = shadowPass ? 6 : (refDetail ? 15 : 11);
   float stride = max(0.020, (mid + halfSpan - nearT) / float(steps));
-  // Fast petiole flutter phase (integer harmonic 3*tauP for signature quaking-aspen shimmer!)
-  float quake = sin(3.0 * tauP + seed * TAU + center.x * 0.4 + center.z * 0.3);
 
   for (int j = 0; j < 15; j++) {
     if (j >= steps || at >= farT) break;
     radial = b + at * a;
     pos = o + v * at;
-    vec2 field = pos.xz * 1.85 + pos.y * vec2(0.62, -0.74);
-    float clump = 0.54 * vnoise(field * 2.1 + seed * 13.0) +
-                  0.30 * vnoise((pos.xy + pos.z * 0.48) * 5.6 + seed * 7.0) +
-                  0.16 * vnoise((pos.zy - pos.x * 0.42) * 11.2 + seed * 3.0);
+    vec2 field = pos.xz * 2.0 + pos.y * vec2(0.66, -0.78);
+    float clump = 0.50 * vnoise(field * 2.3 + seed * 13.0) +
+                  0.32 * vnoise((pos.xy + pos.z * 0.48) * 6.2 + seed * 7.0) +
+                  0.18 * vnoise((pos.zy - pos.x * 0.42) * 12.8 + seed * 3.0);
     // Airy coin-like quaking aspen leaf texture with crisp sky gaps between twigs
-    float leafCoin = vnoise(pos.xz * 11.5 + pos.y * 9.5 + vec2(quake * 0.32, -quake * 0.24));
-    float micro = (1.0 - band(28.0, 120.0, at)) * (leafCoin - 0.5);
+    float leafCoin = vnoise(pos.xz * 13.0 + pos.y * 10.5 + vec2(quake * 0.32, -quake * 0.24));
+    float micro = (1.0 - band(28.0, 125.0, at)) * (leafCoin - 0.5);
     float r2 = dot(radial, radial);
-    // Lobed irregular aspen twig silhouette (breaks up smooth spherical puffball edges!)
+    // Feathery multi-lobed branchlet silhouette breaks up spherical puffball contours!
     float ang = atan(radial.z, radial.x);
-    float lobe = 0.16 * sin(ang * 5.0 + seed * 17.0 + radial.y * 2.5) +
-                 0.10 * cos(ang * 3.0 - seed * 9.0);
+    float lobe = 0.22 * sin(ang * 5.0 + seed * 17.0 + radial.y * 2.8) +
+                 0.14 * cos(ang * 3.0 - seed * 9.0) +
+                 0.10 * sin(ang * 7.0 + seed * 23.0);
     float fill = 1.0 - r2 + lobe * length(radial);
-    if (fill > 0.38 + (clump - 0.44) * 1.62 + micro * 0.68) {
+    if (fill > 0.44 + (clump - 0.44) * 1.68 + micro * 0.78) {
       found = true;
       leaves = clump + 0.48 * micro;
       coin = leafCoin;
@@ -416,16 +520,16 @@ void intersectAspenCluster(vec3 o, vec3 v, vec3 center, vec3 radii, vec3 leafBas
   vec3 gN = normalize(radial / radii);
   vec2 f = pos.xz + pos.y * vec2(0.55, -0.70);
   // Quaking leaf normal perturbation makes sunlit leaves flutter & glint in the 3-second loop
-  vec3 leafPerturb = vec3(vnoise(f * 8.2 + 8.0 + quake * 0.42) - 0.5,
-                          vnoise(pos.xy * 8.5 - quake * 0.34) - 0.42,
-                          vnoise(f * 7.8 + 19.0 + quake * 0.38) - 0.5);
-  norm = normalize(gN + 2.35 * leafPerturb);
+  vec3 leafPerturb = vec3(vnoise(f * 9.0 + 8.0 + quake * 0.42) - 0.5,
+                          vnoise(pos.xy * 9.4 - quake * 0.34) - 0.42,
+                          vnoise(f * 8.6 + 19.0 + quake * 0.38) - 0.5);
+  norm = normalize(gN + 2.45 * leafPerturb);
   float outer = sat(0.48 * length(radial) + 0.52 * (radial.y * 0.5 + 0.5));
   // Rich sunlit leaf-coin value variation (bright luminous gold tips, darker shadowed inner twigs)
-  vec3 tint = mix(leafBase * 0.58, leafBase * vec3(1.28, 1.22, 0.90), sat(leaves * 0.65 + outer * 0.50));
-  albedo = tint * (0.52 + 0.78 * sat(leaves) + 0.28 * coin);
+  vec3 tint = mix(leafBase * 0.55, leafBase * vec3(1.30, 1.24, 0.88), sat(leaves * 0.65 + outer * 0.52));
+  albedo = tint * (0.50 + 0.80 * sat(leaves) + 0.30 * coin);
   occl = sat(0.24 + 0.76 * outer) * (0.58 + 0.42 * crownU);
-  shimmer = band(0.54, 0.90, coin) * (0.5 + 0.5 * quake);
+  shimmer = band(0.52, 0.88, coin) * (0.5 + 0.5 * quake);
   matId = 2; // trembling aspen foliage
   t = at;
 }
@@ -440,7 +544,7 @@ void visitAspenCell(vec3 o, vec3 v, vec2 id, float maxRange, float tauP, bool sh
   vec2 rel = tr.root - o.xz;
   float vv = dot(v.xz, v.xz);
   float proj = dot(rel, v.xz) / max(vv, 1e-6);
-  float boundR = tr.crownR * 1.48 + 0.4;
+  float boundR = tr.crownR * 1.55 + 0.5;
   vec2 perp = rel - proj * v.xz;
   float ds = boundR * boundR - dot(perp, perp);
   if (ds < 0.0) return;
@@ -451,27 +555,43 @@ void visitAspenCell(vec3 o, vec3 v, vec2 id, float maxRange, float tauP, bool sh
 
   float y0 = o.y + v.y * startT;
   float y1 = o.y + v.y * endT;
-  if (min(y0, y1) > tr.base + tr.h * 1.20 || max(y0, y1) < tr.base - 0.5) return;
+  if (min(y0, y1) > tr.base + tr.h * 1.22 || max(y0, y1) < tr.base - 0.5) return;
 
   vec3 origin = vec3(tr.root.x, tr.base, tr.root.y);
   // Seamless 3-second wind sway (integer harmonics of tauP)
   float wPhase = tauP - dot(tr.root, vec2(0.055, 0.042)) + tr.instHash * TAU;
   vec2 sway = vec2(sin(wPhase) + 0.30 * sin(2.0 * wPhase + 0.8),
                    0.55 * cos(wPhase + 0.5)) * (0.022 * tr.h);
-  // Subtle natural trunk crook in lower half so trunks look organic rather than rigid poles
-  vec2 crook = (hash22(id + 511.0) - 0.5) * 0.42;
+  // Organic trunk crook in lower half so trunks look wild rather than rigid poles
+  vec2 crook = (hash22(id + 511.0) - 0.5) * 0.56;
   vec3 midTrunk = origin + vec3(tr.lean.x * tr.h * 0.45 + crook.x, tr.h * 0.48, tr.lean.y * tr.h * 0.45 + crook.y);
   vec3 crownTop = origin + vec3(tr.lean.x * tr.h + sway.x, tr.h, tr.lean.y * tr.h + sway.y);
 
   float prevT = t;
   float rTrunk = 0.078 + 0.115 * tr.ageRank;
-  // Two-segment gently curved chalk-white trunk grounded 0.45 m below terrain
-  intersectAspenLimb(o, v, origin - vec3(0.0, 0.45, 0.0), midTrunk,
-                     rTrunk * 1.12, rTrunk * 0.68, tr.barkCol, tr.instHash, true,
+  // Dark fissured root-collar flare anchoring chalk-white trunk firmly into moraine leaf litter
+  intersectAspenLimb(o, v, origin - vec3(0.0, 0.45, 0.0), origin + vec3(crook.x * 0.12, 0.55, crook.y * 0.12),
+                     rTrunk * 1.48, rTrunk * 1.06, vec3(0.11, 0.10, 0.09), tr.instHash, true,
+                     t, norm, albedo, matId, occl);
+  // Two-segment gently curved chalk-white trunk
+  intersectAspenLimb(o, v, origin + vec3(crook.x * 0.08, 0.35, crook.y * 0.08), midTrunk,
+                     rTrunk * 1.08, rTrunk * 0.68, tr.barkCol, tr.instHash, true,
                      t, norm, albedo, matId, occl);
   intersectAspenLimb(o, v, midTrunk - vec3(0.0, 0.08, 0.0), mix(midTrunk, crownTop, 0.78),
                      rTrunk * 0.68, rTrunk * 0.18, tr.barkCol, tr.instHash + 0.5, false,
                      t, norm, albedo, matId, occl);
+
+  // Clonal twin sucker stem sprouting from the same rootstock (~32% of stems — authentic aspen habit!)
+  if (!shadowPass && startT < 75.0 && tr.instHash > 0.68) {
+    float twAng = tr.instHash * 27.3;
+    vec2 twDir = vec2(cos(twAng), sin(twAng));
+    vec3 twBase = origin + vec3(twDir.x * 0.24, -0.35, twDir.y * 0.24);
+    vec3 twTop = origin + vec3(twDir.x * (0.95 + 0.4 * tr.ageRank) + sway.x * 0.7,
+                               tr.h * (0.64 + 0.16 * hash12(id + 77.0)),
+                               twDir.y * (0.95 + 0.4 * tr.ageRank) + sway.y * 0.7);
+    intersectAspenLimb(o, v, twBase, twTop, rTrunk * 0.68, rTrunk * 0.14, tr.barkCol,
+                       tr.instHash + 0.83, true, t, norm, albedo, matId, occl);
+  }
 
   // Upward-reaching secondary V-forks visible through the airy autumn aspen canopy
   float forkDist = refDetail ? 145.0 : 68.0;
@@ -481,25 +601,26 @@ void visitAspenCell(vec3 o, vec3 v, vec2 id, float maxRange, float tauP, bool sh
     float fa = float(f) * 1.72 + tr.instHash * TAU;
     vec2 fDir = vec2(cos(fa), sin(fa));
     vec3 fStart = mix(midTrunk, crownTop, 0.08 + 0.20 * float(f));
-    float fLen = tr.crownR * (0.62 + 0.22 * hash12(id + float(f) * 7.3));
-    vec3 fEnd = fStart + vec3(fDir.x * fLen * 0.56 + sway.x * 0.45, fLen * 0.88, fDir.y * fLen * 0.56 + sway.y * 0.45);
+    float fLen = tr.crownR * (0.60 + 0.22 * hash12(id + float(f) * 7.3));
+    vec3 fEnd = fStart + vec3(fDir.x * fLen * 0.54 + sway.x * 0.45, fLen * 0.86, fDir.y * fLen * 0.54 + sway.y * 0.45);
     intersectAspenLimb(o, v, fStart, fEnd, rTrunk * 0.40, rTrunk * 0.12, tr.barkCol,
                        tr.instHash + float(f) * 0.31, false, t, norm, albedo, matId, occl);
   }
 
-  // Layered airy aspen crown sprays (more numerous, tighter, more delicate clusters with open sky gaps)
-  int nClusters = shadowPass ? 4 : (startT < (refDetail ? 135.0 : 75.0) ? 12 : 7);
-  for (int k = 0; k < 12; k++) {
+  // Layered lacy aspen crown sprays (asymmetric horizontal-feathered sprays with open sky lacework)
+  int nClusters = shadowPass ? 4 : (startT < (refDetail ? 135.0 : 80.0) ? 14 : 7);
+  for (int k = 0; k < 14; k++) {
     if (k >= nClusters) break;
-    float u = (float(k) + 0.30) / float(nClusters);
+    float u = (float(k) + 0.28) / float(nClusters);
     float ang = float(k) * 2.39996 + tr.instHash * TAU;
-    float spread = tr.crownR * (0.28 + 0.82 * sin(sat(u * 0.90 + 0.12) * PI)) *
-                   (0.62 + 0.40 * hash12(id + float(k) * 5.7));
-    float cy = 0.40 + 0.58 * u;
+    float spread = tr.crownR * (0.24 + 0.88 * sin(sat(u * 0.90 + 0.12) * PI)) *
+                   (0.60 + 0.44 * hash12(id + float(k) * 5.7));
+    float cy = 0.38 + 0.60 * u;
     vec3 spine = cy < 0.48 ? mix(origin, midTrunk, cy / 0.48) : mix(midTrunk, crownTop, (cy - 0.48) / 0.52);
-    vec3 cPos = spine + vec3(cos(ang) * spread, (hash12(id + float(k) * 11.1) - 0.45) * 0.65, sin(ang) * spread);
-    float rScale = (0.50 + 0.40 * (1.0 - 0.45 * u)) * (0.76 + 0.34 * hash12(id + float(k) * 19.3));
-    vec3 rad = vec3(tr.crownR * 0.46, tr.h * 0.125, tr.crownR * 0.46) * rScale;
+    vec3 cPos = spine + vec3(cos(ang) * spread, (hash12(id + float(k) * 11.1) - 0.45) * 0.68, sin(ang) * spread);
+    float rScale = (0.48 + 0.40 * (1.0 - 0.45 * u)) * (0.74 + 0.36 * hash12(id + float(k) * 19.3));
+    float ellip = 0.78 + 0.42 * hash12(id + float(k) * 29.1);
+    vec3 rad = vec3(tr.crownR * 0.50 * ellip, tr.h * 0.105, tr.crownR * 0.50 / ellip) * rScale;
     intersectAspenCluster(o, v, cPos, rad, tr.leafCol, tr.instHash + float(k) * 0.27, u, tauP, shadowPass, refDetail,
                           t, norm, albedo, matId, occl, shimmer);
   }
@@ -630,11 +751,17 @@ vec3 moraineMaterial(vec3 p, vec3 N, float px, CloneInfo ci, float hab) {
   vec3 litter = mix(humus, ci.autumnCol * 0.64, 0.38 + 0.56 * leafFlakes);
   vec3 groundCol = mix(meadow, litter, band(0.18, 0.78, hab) * (0.55 + 0.40 * f));
 
-  // Exposed gravelly glacial till & pale weathered granite moraine erratics on dry knobs
-  float knobRock = band(0.66, 0.84, fbm3(q * 0.048 + 9.2));
-  float boulders = band(0.77, 0.90, vnoise(q * 0.58 + 2.3)) * (0.48 + 0.52 * knobRock);
-  vec3 till = mix(vec3(0.22, 0.21, 0.19), vec3(0.45, 0.43, 0.40), vnoise(q * 4.4));
-  groundCol = mix(groundCol, till, sat(knobRock * 0.46 + boulders * 0.82 * detailFade));
+  // True 3D displaced weathered granite moraine erratic boulders (matches height()!) + dry till scree
+  float knobRock = band(0.68, 0.86, fbm3(q * 0.048 + 9.2));
+  vec3 till = mix(vec3(0.20, 0.19, 0.17), vec3(0.36, 0.34, 0.31), vnoise(q * 4.4));
+  groundCol = mix(groundCol, till, knobRock * 0.42);
+  float bH = abs(q.y) < 160.0 ? moraineErratics(q) : 0.0;
+  if (bH > 0.03) {
+    float lichen = band(0.54, 0.82, vnoise(q * 3.6 + 5.1)) * band(0.45, 0.88, N.y);
+    vec3 boulderCol = mix(vec3(0.18, 0.185, 0.195), vec3(0.38, 0.36, 0.33), fbm3(q * 2.8));
+    boulderCol = mix(boulderCol, vec3(0.24, 0.26, 0.11), lichen * 0.62);
+    groundCol = mix(groundCol, boulderCol, band(0.03, 0.16, bH));
+  }
 
   // Beyond explicit DDA forest range (~220 m), blend continuous clonal mosaic tapestry onto distant foothills
   float distTapestry = band(160.0, 260.0, length(q - EYE_HERO.xz)) * (1.0 - band(54.0, 82.0, p.y));
