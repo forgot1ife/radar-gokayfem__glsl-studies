@@ -141,9 +141,11 @@ float evalTertiaryBuds(vec3 q, float rb, float h, out float tipL3) {
     float w3 = 0.5 + 0.5 * cos(TAU * (a + b));
     float bud = pow(clamp(w1 * w2 * 0.62 + w3 * 0.38, 0.0, 1.0), 0.78);
 
-    float env = smoothstep(0.04, 0.18, sNorm) * (1.0 - smoothstep(0.86, 1.0, sNorm));
+    // Taper cleanly at apex and bottom
+    float env = smoothstep(0.05, 0.20, sNorm) * (1.0 - smoothstep(0.84, 1.0, sNorm));
     tipL3 = bud * env;
-    return -bud * env * s * 0.14;
+    // Conservative Lipschitz-safe displacement proportional to slant distance s
+    return -bud * env * s * 0.115;
 }
 
 // Level-2 secondary florets packed in (5, 8) Fibonacci spirals on a Level-1 tower cone
@@ -218,7 +220,7 @@ void evalLevel2Spire(vec3 p, float rb1, float h1, inout CurdEval res, bool needA
             float d2 = sdSpireCone(q, r2 * 0.90, r2 * 0.14, h2);
             float t3 = 0.0;
             if (d2 < r2 * 0.45) {
-                d2 += evalTertiaryBuds(q, r2, h2, t3);
+                d2 = (d2 + evalTertiaryBuds(q, r2, h2, t3)) * 0.86;
             }
 
             float kBlend = r2 * 0.20;
@@ -349,9 +351,9 @@ CurdEval mapRomanescoHead(vec3 p, bool needAttr) {
         }
     }
 
-    // Crisp underside boundary tucking cleanly into the basal leaf collar
-    float dBottom = -(hp.y - 0.03);
-    res.d = smax(res.d, dBottom, 0.025);
+    // Crisp underside boundary tucking cleanly above the broad basal leaf collar (prevents leaf/floret overlap noise)
+    float dBottom = -(hp.y - 0.065);
+    res.d = smax(res.d, dBottom, 0.028);
 
     return res;
 }
@@ -379,28 +381,28 @@ float mapSingleLeaf(vec3 p, float ang, float sizeScale, float curlAmt, float bre
     if (bDist > 0.08) return bDist + 0.04;
 
     float uc = clamp(u, 0.0, 1.0);
-    // Natural cupped brassica leaf arch: hugs stem base, rises along shoulder, tapers to organic pointed tip
-    float archY = 0.032 + 0.29 * sin(uc * 2.02) - 0.14 * curlAmt * uc * uc * uc;
-    float tipTaper = 1.0 - smoothstep(0.68, 1.0, uc);
-    float width = (0.04 + 0.20 * sin(pow(max(uc, 0.0001), 0.78) * PI)) * tipTaper * sizeScale;
-    float wNorm = clamp(abs(q.z) / max(width, 0.008), 0.0, 1.5);
-    float cupY = -0.042 * (1.0 - wNorm * wNorm);
-    // Organic ruffled brassica leaf edge
-    float nWave = fbm3(vec3(q.x * 5.0, q.z * 5.0, breezePhase)) - 0.5;
-    float ruffle = (sin(uc * 12.0 + sign(q.z) * 1.4 + breezePhase) * 0.015 + nWave * 0.025)
-                 * smoothstep(0.45, 1.0, wNorm) * smoothstep(0.12, 0.85, uc);
+    // Broad, lush cupped Brassica outer leaf cradling the lower shoulder with smooth organic rounded tip (zero sqrt crease!)
+    float archY = 0.028 + 0.27 * sin(uc * 2.10) - 0.11 * curlAmt * uc * uc;
+    float tipRound = 1.0 - smoothstep(0.56, 1.0, uc) * 0.88;
+    float width = (0.09 + 0.19 * sin(pow(max(uc, 0.0001), 0.72) * PI * 0.88)) * tipRound * sizeScale;
+    float wNorm = clamp(abs(q.z) / max(width, 0.012), 0.0, 1.5);
+    float cupY = -0.048 * (1.0 - wNorm * wNorm);
+    // Organic savoy/brassica leaf margin undulation
+    float nWave = fbm3(vec3(q.x * 5.8, q.z * 5.8, breezePhase)) - 0.5;
+    float ruffle = (sin(uc * 14.0 + sign(q.z) * 1.4 + breezePhase) * 0.016 + nWave * 0.028)
+                 * smoothstep(0.40, 1.0, wNorm) * smoothstep(0.10, 0.85, uc);
 
     float dy = q.y - (archY + cupY + ruffle);
     float dSide = abs(q.z) - width;
     float dLen  = max(-u, u - 1.0) * len;
 
-    // Prominent fleshy pale midrib spine tapering toward tip
-    float midrib = exp(-q.z * q.z * 320.0) * (1.0 - uc * 0.72) * 0.018;
-    float thick = 0.0085 + midrib;
+    // Fleshy celadon-white central midrib spine & subtle curved lateral vein thickness
+    float midrib = exp(-q.z * q.z * 260.0) * (1.0 - uc * 0.65) * 0.019;
+    float thick = 0.0095 + midrib;
 
     vec3 dVec = vec3(max(dLen, 0.0), max(abs(dy) - thick, 0.0), max(dSide, 0.0));
     float d = length(dVec) + min(max(dLen, max(abs(dy) - thick, dSide)), 0.0);
-    return d * 0.72;
+    return d * 0.66;
 }
 
 float mapBasalLeaves(vec3 p, out float leafMidrib) {
@@ -574,12 +576,12 @@ float calcAO(vec3 p, vec3 N) {
     float occ = 0.0;
     float sca = 1.0;
     for (int i = 0; i < 5; i++) {
-        float h = 0.012 + 0.042 * float(i);
+        float h = 0.010 + 0.044 * float(i);
         float d = map(p + N * h);
         occ += (h - d) * sca;
         sca *= 0.68;
     }
-    return clamp(1.0 - 2.35 * occ, 0.08, 1.0);
+    return clamp(1.0 - 2.85 * occ, 0.06, 1.0);
 }
 
 float calcSSS(vec3 p, vec3 N, vec3 L) {
@@ -737,22 +739,22 @@ SurfaceMat evalMaterial(vec3 p, vec3 N, SceneHit hit) {
     lp.xz = rot2(sin(uTime * 0.65) * 0.16) * lp.xz;
 
     if (hit.matId == MAT_LEAF) {
-        // Matte waxy blue-green Brassica outer basal leaves with pale fibrous ribs
-        float leafTex = fbm3(lp * 12.0);
-        float microCell = vnoise(lp * 72.0);
-        vec3 deepLeaf = vec3(0.048, 0.135, 0.082);
-        vec3 midLeaf  = vec3(0.088, 0.215, 0.115);
-        vec3 veinCol  = vec3(0.46, 0.56, 0.34);
+        // Rich dark blue-emerald Brassica basal leaves with prominent pale celadon midrib & branching veins
+        float leafTex = fbm3(lp * 13.0);
+        float microCell = vnoise(lp * 78.0);
+        vec3 deepLeaf = vec3(0.032, 0.115, 0.072);
+        vec3 midLeaf  = vec3(0.068, 0.195, 0.105);
+        vec3 veinCol  = vec3(0.56, 0.66, 0.42);
 
-        vec3 col = mix(deepLeaf, midLeaf, 0.45 * leafTex + 0.32 * smoothstep(0.04, 0.36, p.y));
-        col = mix(col, veinCol, hit.leafMidrib * 0.62);
+        vec3 col = mix(deepLeaf, midLeaf, 0.42 * leafTex + 0.32 * smoothstep(0.04, 0.34, p.y));
+        col = mix(col, veinCol, hit.leafMidrib * 0.72);
         m.albedo = col;
-        m.roughness = clamp(0.62 + 0.14 * microCell - 0.08 * hit.leafMidrib, 0.44, 0.82);
-        m.coatWeight = 0.05;
-        m.coatRough = 0.35;
-        m.sheen = 0.72; // Powdery blue-green waxy brassica epicuticular bloom
-        m.sssCol = vec3(0.32, 0.64, 0.18);
-        m.sssAmount = 0.38;
+        m.roughness = clamp(0.68 + 0.14 * microCell - 0.10 * hit.leafMidrib, 0.48, 0.86);
+        m.coatWeight = 0.03;
+        m.coatRough = 0.38;
+        m.sheen = 0.80;
+        m.sssCol = vec3(0.28, 0.60, 0.16);
+        m.sssAmount = 0.34;
 
         vec3 e = vec3(0.0025, 0.0, 0.0);
         float n0 = vnoise(lp * 58.0);
@@ -781,24 +783,24 @@ SurfaceMat evalMaterial(vec3 p, vec3 N, SceneHit hit) {
         return m;
     }
 
-    // MAT_CURD: Signature electric chartreuse-lime Romanesco meristem spires
-    float fineGran = vnoise(lp * 86.0);
-    float medVar   = fbm3(lp * 11.0 + vec3(2.4, 1.3, 4.1));
+    // MAT_CURD: Rich botanical Romanesco chartreuse-to-sage depth (deep olive crevices -> vivid lime-gold tips)
+    float fineGran = vnoise(lp * 92.0);
+    float medVar   = fbm3(lp * 12.0 + vec3(2.4, 1.3, 4.1));
     float heightMask = smoothstep(0.14, 0.98, p.y);
 
-    vec3 creviceOlive  = vec3(0.17, 0.30, 0.075);
-    vec3 midChartreuse = vec3(0.40, 0.64, 0.13);
-    vec3 brightLime    = vec3(0.62, 0.82, 0.18);
-    vec3 apexGold      = vec3(0.76, 0.88, 0.26);
+    vec3 creviceOlive  = vec3(0.11, 0.23, 0.055);
+    vec3 midChartreuse = vec3(0.34, 0.58, 0.105);
+    vec3 brightLime    = vec3(0.58, 0.79, 0.155);
+    vec3 apexGold      = vec3(0.75, 0.86, 0.24);
 
     float tip = clamp(hit.tipFactor, 0.0, 1.0);
-    vec3 col = mix(creviceOlive, midChartreuse, smoothstep(0.10, 0.56, tip));
-    col = mix(col, brightLime, smoothstep(0.46, 0.88, tip));
-    col = mix(col, apexGold, smoothstep(0.76, 1.0, tip) * (0.45 + 0.55 * heightMask));
+    vec3 col = mix(creviceOlive, midChartreuse, smoothstep(0.12, 0.58, tip));
+    col = mix(col, brightLime, smoothstep(0.48, 0.88, tip));
+    col = mix(col, apexGold, smoothstep(0.78, 1.0, tip) * (0.45 + 0.55 * heightMask));
 
-    col *= 0.91 + 0.16 * hit.spiralId;
-    col = mix(col, brightLime * 1.08, hit.tierFactor * 0.24);
-    col *= 0.94 + 0.12 * medVar;
+    col *= 0.89 + 0.20 * hit.spiralId;
+    col = mix(col, brightLime * 1.10, hit.tierFactor * 0.28);
+    col *= 0.93 + 0.14 * medVar;
 
     float dewField = vnoise(lp * 52.0 + vec3(0.0, sin(uTime * 0.4) * 0.08, 0.0));
     float dew = smoothstep(0.78, 0.90, dewField) * smoothstep(0.35, 0.85, tip);
@@ -949,12 +951,12 @@ void main() {
             rimCol  = vec3(1.65, 1.55, 1.05);
             shadowK = 8.0;
         } else {
-            keyDir  = normalize(vec3(-0.62, 0.66, 0.42));
-            keyCol  = vec3(2.55, 2.46, 2.22);
+            keyDir  = normalize(vec3(-0.68, 0.58, 0.44));
+            keyCol  = vec3(2.75, 2.62, 2.32);
             fillDir = normalize(vec3(0.70, 0.44, 0.55));
-            fillCol = vec3(0.56, 0.62, 0.68);
+            fillCol = vec3(0.44, 0.50, 0.58);
             rimDir  = normalize(vec3(0.50, 0.56, -0.66));
-            rimCol  = vec3(1.20, 1.15, 0.88);
+            rimCol  = vec3(1.35, 1.28, 0.95);
         }
 
         float shKey = calcSoftShadow(p + N * 0.008, keyDir, 0.02, 4.2, shadowK);

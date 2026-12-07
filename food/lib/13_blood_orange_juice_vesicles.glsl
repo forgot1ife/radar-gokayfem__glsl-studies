@@ -246,21 +246,18 @@ void evalCrossSectionFace(vec2 xy, out float reliefZ, inout CitrusAnatomy a) {
     vec2 vesUV2 = vec2(chevU * 23.0 + 4.1, chevV * 54.0 + 2.3);
     vec3 vSac2 = voronoi2D(vesUV2);
 
-    // Plump rounded turgid capsule profile: smooth glossy teardrop sac with wet recessed valleys
-    float dome1 = pow(smoothstep(0.015, 0.28, vSac.y), 0.72) * (1.0 - 0.36 * vSac.x * vSac.x);
-    float dome2 = smoothstep(0.02, 0.24, vSac2.y) * 0.22;
-    a.sacBulge = clamp(dome1 * 0.88 + dome2 * 0.24, 0.0, 1.0);
+    // Plump rounded turgid capsule profile: high-curvature glossy teardrop sac catching crisp specular glints!
+    float dome1 = pow(smoothstep(0.012, 0.26, vSac.y), 0.62) * (1.0 - 0.42 * vSac.x * vSac.x);
+    float dome2 = smoothstep(0.02, 0.24, vSac2.y) * 0.20;
+    a.sacBulge = clamp(dome1 * 0.90 + dome2 * 0.22, 0.0, 1.0);
     a.sacId = vSac.z;
 
     // Subtle glistening surface-tension meniscus shimmer driven by uTime
     float shimmer = sin(uTime * 1.6 + segXY.x * 32.0 + segXY.y * 20.0) * 0.0014 * a.vesicleMask;
 
-    // True 3D sculpted cut-face relief:
-    // - Turgid juice sacs bulge proudly above the cut plane (+0.020) with recessed wet valleys!
-    // - Papery septa sit crisp & slightly raised (+0.005) between segments
-    // - Spongy central columella has a tiny fibrous dimple (-0.006)
-    float pithMicro = (fbm3(vec3(xy * 26.0, 0.8)) - 0.5) * 0.004;
-    float sacElev   = (a.sacBulge - 0.32) * 0.022 * a.vesicleMask;
+    // True 3D sculpted cut-face relief: plump rounded sacs (+0.025) with deep glistening crevices!
+    float pithMicro = (fbm3(vec3(xy * 26.0, 0.8)) - 0.5) * 0.0045;
+    float sacElev   = (a.sacBulge - 0.30) * 0.026 * a.vesicleMask;
     float sepElev   = a.septumMask * 0.0045;
     float coreDip   = -0.007 * corePith * (1.0 - smoothstep(0.0, 0.045, r));
 
@@ -354,15 +351,32 @@ CitrusAnatomy evalWedgeLocal(vec3 q, bool needDetail) {
     // Front cut at z = +0.075, back cut at z = -0.075, bottom cut at y = 0 (keep y <= 0? no, keep y >= 0, arch downward!)
     float reliefF = 0.0;
     float reliefB = 0.0;
-    if (needDetail || abs(q.z) < 0.14) {
+    if (needDetail || abs(q.z) < 0.14 || abs(q.y - 0.04) < 0.08) {
         evalCrossSectionFace(q.xy, reliefF, a);
         reliefB = reliefF * 0.6;
     }
+    // Sculpt longitudinal spindle-vesicle ridges along the top flat chord cut (q.y ~ 0.04)
+    // so the top slice shows true wet radial sacs + white pith margins instead of a blank band!
+    float chordVes = 0.0;
+    float rChord = length(q.xz);
+    float onTopChord = smoothstep(0.015, 0.042, q.y);
+    if (onTopChord > 0.01 && abs(q.x) < 0.455 && abs(q.x) > 0.055) {
+        vec3 vTop = voronoi2D(vec2(q.x * 16.0, q.z * 42.0));
+        float topDome = pow(smoothstep(0.015, 0.25, vTop.y), 0.65);
+        chordVes = (topDome - 0.35) * 0.014;
+        if (needDetail) {
+            float topMask = smoothstep(0.02, 0.036, q.y);
+            float topPulp = smoothstep(0.052, 0.075, abs(q.x)) * (1.0 - smoothstep(0.445, 0.470, abs(q.x)));
+            a.vesicleMask = mix(a.vesicleMask, topPulp, topMask);
+            a.pithMask    = mix(a.pithMask, (1.0 - topPulp) * (1.0 - smoothstep(0.49, 0.51, abs(q.x))), topMask);
+            a.flavedoRim  = mix(a.flavedoRim, smoothstep(0.485, 0.515, abs(q.x)), topMask);
+            a.sacBulge    = mix(a.sacBulge, topDome, topMask);
+            a.sacId       = mix(a.sacId, vTop.z, topMask);
+        }
+    }
     float dFront = q.z - (0.075 + reliefF * 0.72);
     float dBack  = -q.z - (0.075 + reliefB * 0.50);
-    float dChord = -q.y - 0.02; // semi-circular crescent slice resting on its rounded peel!
-    // Actually keep q.y <= 0.04 so the curved peel sits on the bottom and straight cut faces up!
-    dChord = q.y - 0.04;
+    float dChord = q.y - (0.04 + chordVes);
 
     float dSlice = max(max(dFront, dBack), dChord);
     float dWedge = smax(dOuter, dSlice, 0.007);
@@ -628,34 +642,36 @@ SurfaceMat evalMaterial(vec3 p, vec3 N, SceneHit hit) {
         vec3 baseCol = mix(vec3(0.15, 0.155, 0.165), vec3(0.22, 0.225, 0.235), stoneL);
         baseCol += (stoneF - 0.5) * 0.022;
 
-        // Subtle glistening spilled blood-orange juice sheen pooling beside the wedge & front rim
-        float jWarp = (fbm3(vec3(p.xz * 8.0, 2.3)) - 0.5) * 0.08;
-        float puddle1 = 1.0 - smoothstep(0.14, 0.26, length((p.xz - vec2(0.18, 0.42)) * vec2(0.9, 1.3)) + jWarp);
-        float drop1   = 1.0 - smoothstep(0.018, 0.032, length(p.xz - vec2(-0.08, 0.62)));
-        float drop2   = 1.0 - smoothstep(0.012, 0.022, length(p.xz - vec2(0.46, 0.50)));
-        float wetJuice = clamp(puddle1 * 0.85 + drop1 + drop2, 0.0, 1.0);
+        // Crisp glossy spilled blood-orange ruby juice meniscus puddle & beaded micro-droplets
+        float jWarp = (fbm3(vec3(p.xz * 7.5, 2.3)) - 0.5) * 0.065;
+        float dPud  = length((p.xz - vec2(0.16, 0.44)) * vec2(0.95, 1.32)) + jWarp;
+        float puddle1 = 1.0 - smoothstep(0.155, 0.172, dPud);
+        float pudRim  = smoothstep(0.125, 0.160, dPud) * puddle1; // Beer-Lambert dark liquid meniscus rim!
+        float drop1   = 1.0 - smoothstep(0.021, 0.026, length(p.xz - vec2(-0.08, 0.60)));
+        float drop2   = 1.0 - smoothstep(0.014, 0.018, length(p.xz - vec2(0.45, 0.52)));
+        float drop3   = 1.0 - smoothstep(0.010, 0.013, length(p.xz - vec2(0.04, 0.66)));
+        float wetJuice = clamp(puddle1 + drop1 + drop2 + drop3, 0.0, 1.0);
 
-        vec3 juiceTint = vec3(0.32, 0.025, 0.035);
-        m.albedo = mix(baseCol, juiceTint, wetJuice * 0.68);
-        m.roughness = clamp(mix(0.58 + 0.14 * stoneL, 0.055, wetJuice), 0.05, 0.84);
-        m.coatWeight = wetJuice * 0.95;
-        m.coatRough = 0.04;
-        m.F0 = vec3(0.04);
+        vec3 juiceTint = mix(vec3(0.26, 0.016, 0.024), vec3(0.14, 0.008, 0.015), pudRim);
+        m.albedo = mix(baseCol, juiceTint, wetJuice * 0.78);
+        m.roughness = clamp(mix(0.58 + 0.14 * stoneL, 0.035, wetJuice), 0.03, 0.84);
+        m.coatWeight = wetJuice * 0.98;
+        m.coatRough = 0.025;
+        m.F0 = vec3(0.042);
         return m;
     }
 
     vec3 q = hit.localP;
     CitrusAnatomy c = hit.citrus;
 
-    // 1) OUTER FLAVEDO (Dimpled citrus peel blushing from vivid orange into anthocyanin ruby!)
-    float peelBlush = fbm3(q * 3.4 + vec3(2.1, 0.7, 3.8));
-    vec3 sunsetOrange = vec3(0.86, 0.28, 0.028);
-    vec3 bloodBlush   = vec3(0.46, 0.042, 0.048);
-    vec3 peelCol = mix(sunsetOrange, bloodBlush, smoothstep(0.36, 0.72, peelBlush));
-    // Slight darker amber concentration inside sunken oil-gland dimples
-    peelCol *= 1.0 - 0.22 * c.oilDimple;
-    float peelRough = clamp(0.32 + 0.14 * c.oilDimple, 0.20, 0.56);
-    float peelCoat  = 0.36 * (1.0 - 0.5 * c.oilDimple); // natural citrus peel essential-oil wax!
+    // 1) OUTER FLAVEDO (Rich sunset-tangerine peel blushing deeply into blood-orange crimson with dimpled oil glands!)
+    float peelBlush = fbm3(q * 3.6 + vec3(2.1, 0.7, 3.8));
+    vec3 sunsetOrange = vec3(0.84, 0.22, 0.016);
+    vec3 bloodBlush   = vec3(0.38, 0.028, 0.032);
+    vec3 peelCol = mix(sunsetOrange, bloodBlush, smoothstep(0.34, 0.70, peelBlush));
+    peelCol *= 1.0 - 0.26 * c.oilDimple;
+    float peelRough = clamp(0.28 + 0.16 * c.oilDimple, 0.18, 0.54);
+    float peelCoat  = 0.44 * (1.0 - 0.5 * c.oilDimple);
 
     // 2) CUT CROSS-SECTION FACE:
     // White fibrous matte albedo pith & central columella
@@ -673,19 +689,19 @@ SurfaceMat evalMaterial(vec3 p, vec3 N, SceneHit hit) {
     float rimAntho   = smoothstep(0.18, 0.84, c.radialNorm); // Moro/Tarocco concentrates ruby near outer rim!
     float anthoAmt   = clamp(0.28 + 0.48 * rimAntho + 0.42 * (anthoField - 0.45) + 0.26 * (c.segId - 0.5) + 0.22 * (c.sacId - 0.5), 0.0, 1.0);
 
-    vec3 tangerineGold = vec3(0.72, 0.15, 0.012);
-    vec3 scarletRed    = vec3(0.42, 0.022, 0.018);
-    vec3 rubyGarnet    = vec3(0.18, 0.008, 0.016);
-    vec3 blackCherry   = vec3(0.08, 0.004, 0.012);
+    vec3 tangerineGold = vec3(0.66, 0.125, 0.008);
+    vec3 scarletRed    = vec3(0.35, 0.016, 0.014);
+    vec3 rubyGarnet    = vec3(0.13, 0.005, 0.012);
+    vec3 blackCherry   = vec3(0.055, 0.002, 0.009);
 
-    vec3 vesCol = mix(tangerineGold, scarletRed, smoothstep(0.08, 0.45, anthoAmt));
-    vesCol = mix(vesCol, rubyGarnet, smoothstep(0.38, 0.76, anthoAmt));
-    vesCol = mix(vesCol, blackCherry, smoothstep(0.74, 1.0, anthoAmt) * 0.78);
+    vec3 vesCol = mix(tangerineGold, scarletRed, smoothstep(0.08, 0.44, anthoAmt));
+    vesCol = mix(vesCol, rubyGarnet, smoothstep(0.36, 0.74, anthoAmt));
+    vesCol = mix(vesCol, blackCherry, smoothstep(0.72, 1.0, anthoAmt) * 0.80);
 
     // Rich juicy translucent internal depth shading across each bulging turgid sac
-    vesCol *= mix(0.42, 1.24, smoothstep(0.08, 0.92, c.sacBulge));
-    float wallGlint = smoothstep(0.20, 0.04, abs(c.sacBulge - 0.30)) * 0.10;
-    vesCol += vec3(0.35, 0.07, 0.05) * wallGlint;
+    vesCol *= mix(0.36, 1.28, smoothstep(0.06, 0.92, c.sacBulge));
+    float wallGlint = smoothstep(0.18, 0.04, abs(c.sacBulge - 0.30)) * 0.08;
+    vesCol += vec3(0.32, 0.06, 0.04) * wallGlint;
 
     // Combine cut-face layers
     vec3 cutCol = pithCol;
@@ -856,12 +872,13 @@ void main() {
             rimCol  = vec3(1.75, 1.18, 0.78);
             shadowK = 8.0;
         } else {
-            keyDir  = normalize(vec3(-0.56, 0.66, 0.50));
-            keyCol  = vec3(2.60, 2.44, 2.18);
+            // Mode 0: Sculpted dramatic citrus lighting catching sharp wet specular highlights across every sac dome!
+            keyDir  = normalize(vec3(-0.68, 0.56, 0.48));
+            keyCol  = vec3(2.80, 2.58, 2.26);
             fillDir = normalize(vec3(0.70, 0.44, 0.56));
-            fillCol = vec3(0.54, 0.58, 0.66);
+            fillCol = vec3(0.42, 0.46, 0.54);
             rimDir  = normalize(vec3(0.46, 0.54, -0.70));
-            rimCol  = vec3(1.30, 0.96, 0.72);
+            rimCol  = vec3(1.45, 1.05, 0.76);
         }
 
         float shKey = calcSoftShadow(p + N * 0.008, keyDir, 0.02, 4.2, shadowK);

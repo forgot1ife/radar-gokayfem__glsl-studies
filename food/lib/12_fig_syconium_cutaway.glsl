@@ -196,12 +196,13 @@ void evalSyconiumRelief(vec3 q, out float reliefZ, out float cavityMask, out flo
     cavSdf += borderWarp;
     cavityMask = smoothstep(-0.010, 0.018, cavSdf);
 
-    // Recessed organic central hollow lumen (soft irregular teardrop pocket, zero polar pinch!)
-    vec2 lPos = (q.xy - vec2(0.0, -0.11)) * vec2(1.42, 0.96);
-    float lWarp = (fbm3(vec3(q.xy * 10.5, 4.7)) - 0.5) * 0.042;
+    // Recessed organic central hollow lumen (soft irregular teardrop pocket, zero polar pinch or harsh bottom gash!)
+    vec2 lPos = (q.xy - vec2(0.0, -0.10)) * vec2(1.42, 0.96);
+    float lWarp = (fbm3(vec3(q.xy * 10.5, 4.7)) - 0.5) * 0.040;
     float lDist = length(lPos) + lWarp;
-    float ostCanal = length(vec2(q.x * 4.5, clamp(q.y + 0.32, -0.09, 0.09)));
-    float lumenSdf = smin(lDist - 0.068, ostCanal - 0.035, 0.035);
+    // Gentle subtle depression only right at the very basal ostiole rim (y < -0.35)
+    float ostDimple = length(vec2(q.x * 2.6, (q.y + 0.40) * 1.4));
+    float lumenSdf = smin(lDist - 0.068, ostDimple - 0.028, 0.032);
     lumenMask = 1.0 - smoothstep(-0.02, 0.048, lumenSdf);
 
     // Slender, juicy radially-inward-pointing drupelet filaments (pedicels)
@@ -227,26 +228,25 @@ void evalSyconiumRelief(vec3 q, out float reliefZ, out float cavityMask, out flo
     drupeHeight = mix(centerPulp * 0.55, radialDrupe, radialFade);
     drupeId = mix(vCenter.z, vBlob.z, radialFade);
 
-    // Crisp tiny oval golden-amber achenes (fig seeds) distributed organically in Cartesian-warped space
-    // (Cartesian warped Voronoi avoids artificial concentric ring banding!)
-    vec2 seedPos = q.xy * 26.0 + vec2(fbm3(vec3(q.xy * 7.0, 9.1)), fbm3(vec3(q.xy * 7.0, 2.8))) * 1.6;
+    // Crisp tiny oval golden-amber achenes distributed organically inside the drupelets
+    vec2 seedPos = q.xy * 27.5 + vec2(fbm3(vec3(q.xy * 7.5, 9.1)), fbm3(vec3(q.xy * 7.5, 2.8))) * 1.7;
     vec3 vSeed = voronoi2D(seedPos);
     float seedZone = smoothstep(0.055, 0.115, rad) * cavityMask * (1.0 - lumenMask * 0.88)
-                   * smoothstep(0.015, 0.055, cavSdf);
-    float hasSeed = step(0.54, vSeed.z);
-    // Crisp tiny teardrop kernel
-    seedMask = smoothstep(0.24, 0.09, vSeed.x) * hasSeed * seedZone;
+                   * smoothstep(0.014, 0.052, cavSdf);
+    float hasSeed = step(0.52, vSeed.z);
+    seedMask = smoothstep(0.22, 0.08, vSeed.x) * hasSeed * seedZone;
 
     // Gentle living nectar meniscus shimmer inside the syconium cavity
     float nectarWave = sin(uTime * 1.45 + rad * 26.0 - q.y * 14.0) * 0.0020 * (lumenMask + 0.40 * cavityMask);
 
-    // Sculpted 3D cut-face elevation
-    float pithMicro  = (fbm3(vec3(q.xy * 18.0, 0.5)) - 0.5) * 0.0035;
-    float cavRecess  = -0.012 * cavityMask - 0.062 * lumenMask;
-    float drupeBulge = (drupeHeight - 0.42) * 0.022 * cavityMask * (1.0 - lumenMask * 0.55);
+    // Sculpted 3D cut-face elevation (spongy fibrous pith + deep central lumen + plump radial drupelets)
+    float pithSpongy = (fbm3(vec3(q.xy * 26.0, 0.5)) - 0.5) * 0.0055
+                     + (vnoise(vec3(q.xy * 68.0, 2.1)) - 0.5) * 0.0024;
+    float cavRecess  = -0.014 * cavityMask - 0.064 * lumenMask;
+    float drupeBulge = (drupeHeight - 0.40) * 0.024 * cavityMask * (1.0 - lumenMask * 0.55);
     float seedBulge  = seedMask * 0.011;
 
-    reliefZ = pithMicro + cavRecess + drupeBulge + seedBulge + nectarWave;
+    reliefZ = pithSpongy * (1.0 - cavityMask * 0.7) + cavRecess + drupeBulge + seedBulge + nectarWave;
 }
 
 FigAnatomy evalFigLocal(vec3 q, bool needDetail) {
@@ -596,16 +596,17 @@ SurfaceMat evalMaterial(vec3 p, vec3 N, SceneHit hit) {
         vec3 col = mix(warmTaupe, warmCream, 0.38 + 0.52 * stoneL);
         col = mix(col, vec3(0.38, 0.35, 0.30), pore * 0.22 + (1.0 - stoneM) * 0.10);
 
-        // Subtle glistening ruby-honey nectar bead pool near the lower ostiole
+        // Crisp glistening ruby-honey nectar bead & micro-droplet near the lower ostiole
         vec2 dripCenter = vec2(-0.08, 0.44);
-        float dripDist = length((p.xz - dripCenter) * vec2(1.1, 1.4)) + (stoneM - 0.5) * 0.045;
-        float drip = 1.0 - smoothstep(0.045, 0.11, dripDist);
-        col = mix(col, vec3(0.28, 0.03, 0.045), drip * 0.65);
+        float dripDist = length((p.xz - dripCenter) * vec2(1.1, 1.35)) + (stoneM - 0.5) * 0.028;
+        float drip = 1.0 - smoothstep(0.052, 0.066, dripDist);
+        float dripRim = smoothstep(0.036, 0.055, dripDist) * drip;
+        col = mix(col, vec3(0.24, 0.022, 0.036), drip * (0.72 + 0.20 * dripRim));
 
         m.albedo = col;
-        m.roughness = clamp(mix(0.62 + 0.15 * pore, 0.08, drip), 0.07, 0.86);
-        m.coatWeight = drip * 0.90;
-        m.coatRough = 0.05;
+        m.roughness = clamp(mix(0.62 + 0.15 * pore, 0.055, drip), 0.05, 0.86);
+        m.coatWeight = drip * 0.96;
+        m.coatRough = 0.038;
         m.F0 = vec3(0.038);
         return m;
     }
@@ -613,54 +614,67 @@ SurfaceMat evalMaterial(vec3 p, vec3 N, SceneHit hit) {
     vec3 q = hit.localP;
     FigAnatomy fig = hit.fig;
 
-    // 1) OUTER EXOCARP (velvety deep aubergine-plum skin with powdery lilac bloom & lenticels)
+    // 1) OUTER EXOCARP (deep velvety Black Mission aubergine-plum skin, fine lenticels & sugar-stretch lines)
     float skinVar = fbm3(q * 6.5 + vec3(1.2, 3.4, 0.8));
-    float neckGreen = smoothstep(0.20, 0.48, q.y);
-    vec3 deepPlum   = vec3(0.055, 0.024, 0.068);
-    vec3 ripeBurg   = vec3(0.145, 0.038, 0.082);
-    vec3 oliveNeck  = vec3(0.22, 0.26, 0.10);
-    vec3 skinCol = mix(deepPlum, ripeBurg, 0.42 * skinVar + 0.35 * smoothstep(-0.38, 0.15, q.y));
-    skinCol = mix(skinCol, oliveNeck, neckGreen * 0.72);
+    float neckGreen = smoothstep(0.16, 0.48, q.y + (skinVar - 0.5) * 0.14);
+    vec3 deepPlum   = vec3(0.034, 0.013, 0.045);
+    vec3 ripeBurg   = vec3(0.112, 0.026, 0.068);
+    vec3 oliveNeck  = vec3(0.21, 0.26, 0.095);
+    vec3 skinCol = mix(deepPlum, ripeBurg, 0.40 * skinVar + 0.34 * smoothstep(-0.38, 0.14, q.y));
+    skinCol = mix(skinCol, oliveNeck, neckGreen * 0.78);
 
-    float speckle = smoothstep(0.84, 0.93, vnoise(q * 66.0 + vec3(4.1, 2.3, 6.7)));
-    skinCol = mix(skinCol, vec3(0.56, 0.49, 0.38), speckle * 0.36 * (1.0 - neckGreen * 0.4));
+    // Subtle ripe vertical sugar-stretch striations along the plump belly
+    float angEx = atan(q.z, q.x);
+    float stretchLine = pow(0.5 + 0.5 * sin(angEx * 28.0 + fbm3(q * 9.0) * 3.5), 14.0)
+                      * smoothstep(-0.34, -0.05, q.y) * (1.0 - smoothstep(0.12, 0.32, q.y));
+    skinCol = mix(skinCol, vec3(0.32, 0.24, 0.18), stretchLine * 0.22);
 
-    vec3 stemCol = mix(vec3(0.25, 0.28, 0.13), vec3(0.42, 0.34, 0.22), smoothstep(0.49, 0.56, q.y));
+    // Fine realistic pinhole lenticel speckles (delicate, high-frequency, never confetti!)
+    float speckle = smoothstep(0.89, 0.96, vnoise(q * 115.0 + vec3(4.1, 2.3, 6.7)));
+    skinCol = mix(skinCol, vec3(0.48, 0.42, 0.32), speckle * 0.30 * (1.0 - neckGreen * 0.4));
+
+    vec3 stemCol = mix(vec3(0.24, 0.27, 0.12), vec3(0.40, 0.32, 0.20), smoothstep(0.49, 0.56, q.y));
     skinCol = mix(skinCol, stemCol, fig.stemMask);
 
-    vec3 ostCol = mix(vec3(0.20, 0.05, 0.07), vec3(0.38, 0.28, 0.14), smoothstep(0.02, 0.065, length(q.xz)));
+    vec3 ostCol = mix(vec3(0.18, 0.04, 0.06), vec3(0.36, 0.26, 0.13), smoothstep(0.02, 0.065, length(q.xz)));
     skinCol = mix(skinCol, ostCol, fig.ostioleMask * 0.65);
 
-    float skinRough = clamp(0.58 + 0.14 * skinVar - 0.10 * fig.ostioleMask, 0.40, 0.78);
-    float skinSheen = 0.95 * (1.0 - fig.stemMask);
+    float skinRough = clamp(0.60 + 0.14 * skinVar - 0.10 * fig.ostioleMask, 0.42, 0.80);
+    float skinSheen = 0.92 * (1.0 - fig.stemMask);
 
-    // 2) CUTAWAY FACE: SPONGY IVORY RECEPTACLE PITH + RICH RUBY-GARNET DRUPELETS + AMBER ACHENES
-    float pithFiber = fbm3(vec3(q.x * 20.0, q.y * 10.0, 2.1));
-    float pithFine  = vnoise(q * 88.0);
-    vec3 pithCream  = vec3(0.80, 0.74, 0.63);
-    vec3 pithRose   = vec3(0.68, 0.34, 0.36);
+    // 2) CUTAWAY FACE: SPONGY FIBROUS IVORY RECEPTACLE PITH + DEEP RUBY-GARNET DRUPELETS + AMBER ACHENES
+    // Arching vascular fiber strands curving down from the stem neck around the syconium cavity!
+    float archCoord = abs(q.x) * 28.0 - q.y * 12.0 + (fbm3(vec3(q.xy * 12.0, 2.1)) - 0.5) * 3.2;
+    float vascFiber = 0.5 + 0.5 * sin(archCoord * PI);
+    float pithPore  = fbm3(vec3(q.xy * 34.0, 5.4));
+    float pithFine  = vnoise(q * 110.0);
 
-    // Soft rose anthocyanin blush just outside the pulp rim
-    float blush = smoothstep(0.0, 0.85, fig.cavityMask + 0.25 * (1.0 - fig.skinRimMask)) * smoothstep(0.34, -0.15, q.y);
-    vec3 pithCol = mix(pithCream, pithRose, blush * 0.26);
-    pithCol *= 0.91 + 0.15 * pithFiber;
-    // Crisp dark plum-purple exocarp skin border around the entire cut perimeter!
-    pithCol = mix(pithCol, deepPlum * 1.15, fig.skinRimMask * 0.92);
+    vec3 pithCream  = vec3(0.76, 0.69, 0.57);
+    vec3 pithIvory  = vec3(0.83, 0.77, 0.65);
+    vec3 pithRose   = vec3(0.62, 0.24, 0.28);
 
-    // Deep, lush, saturated ruby-garnet-amber syconium drupelet filaments
-    vec3 deepGarnet   = vec3(0.14, 0.010, 0.020);
-    vec3 richRuby     = vec3(0.42, 0.028, 0.044);
-    vec3 crimsonTip   = vec3(0.64, 0.085, 0.095);
-    vec3 honeyAmber   = vec3(0.58, 0.19, 0.055);
+    vec3 pithCol = mix(pithCream, pithIvory, 0.35 + 0.45 * pithPore + 0.20 * vascFiber);
+    // Warm subtle spongy cellular variation & delicate vascular streaks in the upper neck
+    pithCol *= 0.90 + 0.14 * vascFiber * (0.4 + 0.6 * pithPore);
+    // Soft organic anthocyanin blush halo bleeding into the pith margin around the pulp
+    float blushHalo = smoothstep(0.0, 0.82, fig.cavityMask + 0.28 * (1.0 - fig.skinRimMask)) * smoothstep(0.38, -0.10, q.y);
+    pithCol = mix(pithCol, pithRose, blushHalo * 0.28 * (0.6 + 0.4 * pithPore));
+    // Crisp dark aubergine-plum exocarp skin edge all around the perimeter
+    pithCol = mix(pithCol, deepPlum * 1.15, fig.skinRimMask * 0.94);
 
-    vec3 pulpCol = mix(deepGarnet, richRuby, 0.20 + 0.80 * fig.drupeHeight);
-    pulpCol = mix(pulpCol, crimsonTip, smoothstep(0.52, 0.95, fig.drupeHeight) * (0.45 + 0.55 * fig.drupeId));
-    pulpCol = mix(pulpCol, honeyAmber, smoothstep(0.60, 0.95, fig.drupeId) * 0.34 * fig.drupeHeight);
-    // Deep recessed nectarous central lumen
-    pulpCol = mix(pulpCol, vec3(0.085, 0.008, 0.015), fig.lumenMask * 0.78);
+    // Deep, jewel-like ruby-garnet-to-honey-amber syconium drupelet filaments
+    vec3 deepGarnet   = vec3(0.10, 0.006, 0.015);
+    vec3 richRuby     = vec3(0.38, 0.020, 0.036);
+    vec3 crimsonTip   = vec3(0.62, 0.068, 0.082);
+    vec3 honeyAmber   = vec3(0.56, 0.17, 0.040);
 
-    // Crisp golden-amber achenes (oval fig seeds)
-    vec3 seedCol = mix(vec3(0.76, 0.52, 0.16), vec3(0.92, 0.72, 0.30), smoothstep(0.20, 0.85, fig.seedMask));
+    vec3 pulpCol = mix(deepGarnet, richRuby, 0.18 + 0.82 * fig.drupeHeight);
+    pulpCol = mix(pulpCol, crimsonTip, smoothstep(0.50, 0.95, fig.drupeHeight) * (0.42 + 0.58 * fig.drupeId));
+    pulpCol = mix(pulpCol, honeyAmber, smoothstep(0.58, 0.95, fig.drupeId) * 0.38 * fig.drupeHeight);
+    pulpCol = mix(pulpCol, vec3(0.065, 0.005, 0.012), fig.lumenMask * 0.80);
+
+    // Warm translucent golden-honey achenes (crisp oval fig seeds)
+    vec3 seedCol = mix(vec3(0.68, 0.40, 0.11), vec3(0.88, 0.64, 0.22), smoothstep(0.18, 0.85, fig.seedMask));
     pulpCol = mix(pulpCol, seedCol, smoothstep(0.14, 0.72, fig.seedMask));
 
     vec3 cutCol = mix(pithCol, pulpCol, fig.cavityMask);

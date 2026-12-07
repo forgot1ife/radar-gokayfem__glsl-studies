@@ -246,40 +246,50 @@ MorelEval evalMorelLocal(vec3 p, bool isHalved, float openCut, bool needDetail) 
     }
     dCapBase *= 0.82;
 
-    // 2) ANASTOMOSING 3D HONEYCOMB PIT TOPOLOGY (Evaluated near cap surface!)
+    // 2) ANASTOMOSING 3D HONEYCOMB PIT TOPOLOGY (Crinkled, fleshy, meandering wild Morchella folds!)
     float pitCarve = 0.0;
-    if (dCapBase < 0.11 && q.y > 0.30) {
-        // Domain-warped vertically elongated 3D coordinates for authentic Morchella labyrinth!
-        vec3 warp = vec3(
-            fbm3(q * 6.5 + vec3(1.3, 4.1, 2.7)) - 0.5,
-            fbm3(q * 6.5 + vec3(5.2, 1.9, 6.4)) - 0.5,
-            fbm3(q * 6.5 + vec3(8.1, 7.3, 3.2)) - 0.5
-        ) * 0.125;
+    if (dCapBase < 0.12 && q.y > 0.30) {
+        // Two-scale organic sinuous warp melts straight Voronoi polygons into wild meandering morel folds!
+        vec3 warp1 = vec3(
+            fbm3(q * 6.8 + vec3(1.3, 4.1, 2.7)) - 0.5,
+            fbm3(q * 6.8 + vec3(5.2, 1.9, 6.4)) - 0.5,
+            fbm3(q * 6.8 + vec3(8.1, 7.3, 3.2)) - 0.5
+        ) * 0.170;
+        vec3 warp2 = vec3(
+            vnoise(q * 19.0 + vec3(2.1, 5.4, 1.7)) - 0.5,
+            vnoise(q * 19.0 + vec3(6.3, 2.8, 4.9)) - 0.5,
+            vnoise(q * 19.0 + vec3(3.7, 8.2, 6.1)) - 0.5
+        ) * 0.038;
 
-        // Primary vertically-elongated anastomosing pit network (~8-10 organic alveoli across cap width!)
-        vec3 pPit = (q + warp) * vec3(18.5, 11.2, 18.5);
+        // Primary vertically-elongated anastomosing pit network
+        vec3 pPit = (q + warp1 + warp2) * vec3(19.0, 11.4, 19.0);
         vec3 vPrim = voronoi3DEdge(pPit);
         float edge1 = vPrim.y;
         m.pitId = vPrim.z;
 
-        // Thick, fleshy, rounded sinuous sterile ridge crests plunging into deep concave alveoli
-        float ridgeProfile = 1.0 - smoothstep(0.055, 0.24, edge1);
-        float pitDepth = smoothstep(0.075, 0.28, edge1);
-        float concave = pitDepth * (0.74 + 0.26 * smoothstep(0.20, 0.44, edge1));
+        // Organic varying ridge thickness + fleshy wrinkled/crinkled ridge tops & spongy pit walls!
+        float ridgeVar = fbm3(q * 13.5 + vec3(3.2, 1.4, 5.7));
+        float rThick = 0.052 + 0.032 * ridgeVar;
+        float ridgeProfile = 1.0 - smoothstep(rThick, rThick + 0.19, edge1);
+        float pitDepth = smoothstep(rThick + 0.015, rThick + 0.23, edge1);
+        float concave = pitDepth * (0.72 + 0.28 * smoothstep(0.18, 0.42, edge1));
 
-        // Secondary shallow anastomosing cross-ribs subdividing deeper pits
-        float edge2 = voronoi3DSubRidge((q + warp * 0.65) * vec3(28.0, 22.0, 28.0));
-        float subRib = (1.0 - smoothstep(0.035, 0.15, edge2)) * smoothstep(0.11, 0.24, edge1);
+        // Secondary shallow meandering anastomosing cross-ribs subdividing deeper alveoli
+        float edge2 = voronoi3DSubRidge((q + warp1 * 0.7 + warp2) * vec3(29.0, 23.0, 29.0));
+        float subRib = (1.0 - smoothstep(0.032, 0.155, edge2)) * smoothstep(0.10, 0.23, edge1);
+
+        // Multi-frequency organic fungal crinkle on ridge crests & velvety bump inside concave pits!
+        float ridgeCrinkle = (fbm3(q * 36.0 + vec3(1.1, 3.7, 2.3)) - 0.5) * 0.0105 * (0.35 + 0.65 * ridgeProfile);
+        float pitSpongy    = (vnoise(q * 62.0) - 0.5) * 0.0045;
 
         // Taper pit depth smoothly at cap-stipe collar & rounded apex
         float capEnv = smoothstep(0.37, 0.46, q.y) * (1.0 - 0.18 * smoothstep(0.96, 1.06, q.y));
 
-        // Sculpted 3D relief: plump ridges (+0.008), deep alveoli (-0.044), sub-septa (+0.012)
-        // Bounded cleanly so deep pits NEVER puncture the inner hollow chamber wall!
-        pitCarve = (-0.008 * ridgeProfile + 0.044 * concave - 0.012 * subRib) * capEnv;
-        m.ridgeCrest = clamp(ridgeProfile * 0.90 + subRib * 0.36 + (1.0 - concave) * 0.14, 0.0, 1.0);
+        // Sculpted 3D relief: plump crinkled ridges (+0.009), deep velvety alveoli (-0.044), sub-septa (+0.012)
+        pitCarve = (-0.009 * ridgeProfile + 0.044 * concave - 0.012 * subRib + ridgeCrinkle + pitSpongy) * capEnv;
+        m.ridgeCrest = clamp(ridgeProfile * 0.88 + subRib * 0.36 + (1.0 - concave) * 0.14 + (ridgeCrinkle * 18.0), 0.0, 1.0);
     }
-    float dCap = (dCapBase + pitCarve) * 0.62;
+    float dCap = (dCapBase + pitCarve) * 0.58;
 
     // 3) FLUTED FURFURACEOUS STIPE (y in [0.0, 0.46])
     float yStipe = clamp(q.y, 0.0, 0.46);
@@ -315,17 +325,16 @@ MorelEval evalMorelLocal(vec3 p, bool isHalved, float openCut, bool needDetail) 
     if (isHalved || openCut > 0.01) {
         // Inner hollow lumen follows both cap and stipe seamlessly from y = 0.03 to y = 0.94
         // Thick enough cap wall (0.102) so deep exterior alveoli NEVER puncture through!
-        float innerR_cap   = max(morelCapRadius(clamp(q.y, 0.40, 0.96)) - 0.102, 0.010);
-        float innerR_stipe = max(morelStipeRadius(clamp(q.y, 0.03, 0.46)) - 0.040, 0.024);
+        float innerR_cap   = max(morelCapRadius(clamp(q.y, 0.40, 0.96)) - 0.106, 0.010);
+        float innerR_stipe = max(morelStipeRadius(clamp(q.y, 0.05, 0.46)) - 0.042, 0.022);
         float innerR = mix(innerR_stipe, innerR_cap, smoothstep(0.36, 0.48, q.y));
-        // Organic lumpy granular texture inside the pale hollow chamber wall
-        float innerGran = (fbm3(q * 18.0 + vec3(2.2, 6.1, 1.4)) - 0.5) * 0.010;
+        float innerGran = (fbm3(q * 20.0 + vec3(2.2, 6.1, 1.4)) - 0.5) * 0.010;
         innerR += innerGran;
 
-        float yIn = clamp(q.y, 0.03, 0.94);
+        float yIn = clamp(q.y, 0.05, 0.94);
         float dHollow;
-        if (rXZ < innerR && q.y >= 0.03 && q.y <= 0.94) {
-            dHollow = max(rXZ - innerR, max(0.03 - q.y, q.y - 0.94));
+        if (rXZ < innerR && q.y >= 0.05 && q.y <= 0.94) {
+            dHollow = max(rXZ - innerR, max(0.05 - q.y, q.y - 0.94));
         } else {
             dHollow = length(vec2(max(rXZ - innerR, 0.0), q.y - yIn));
         }
@@ -369,12 +378,11 @@ vec3 toMorelALocal(vec3 p) {
 }
 
 vec3 toMorelBLocal(vec3 p) {
-    // Companion longitudinally-halved morel resting cleanly on the board beside the hero
-    // with ZERO floor clipping, showcasing the continuous hollow Morchella chamber!
-    vec3 q = p - vec3(0.46, 0.25, 0.06);
+    // Companion longitudinally-halved morel resting completely intact & notch-free on the walnut board
+    vec3 q = p - vec3(0.47, 0.27, 0.07);
     q.xz = rot2(0.34) * q.xz;
     q.xy = rot2(-1.18) * q.xy;
-    q.yz = rot2(-0.68) * q.yz;
+    q.yz = rot2(-0.66) * q.yz;
     q.y += 0.48;
     return q;
 }
@@ -639,25 +647,29 @@ SurfaceMat evalMaterial(vec3 p, vec3 N, SceneHit hit) {
     vec3 q = hit.localP;
     MorelEval mr = hit.morel;
 
-    // 1) HONEYCOMB PILEUS CAP (Deep smoky espresso-umber pits vs pale toasted-buff anastomosing ridges!)
-    float capVar = fbm3(q * 7.5 + vec3(1.8, 3.2, 2.4));
-    float sporeGrain = vnoise(q * 110.0);
+    // 1) HONEYCOMB PILEUS CAP (Rich wild Morchella espresso-umber alveoli & worn toasted-ochre crinkled ridges!)
+    float capVar = fbm3(q * 8.5 + vec3(1.8, 3.2, 2.4));
+    float sporeGrain = vnoise(q * 125.0);
+    float fineMottle = fbm3(q * 28.0 + vec3(4.1, 2.9, 6.2));
 
-    vec3 deepEspresso = vec3(0.055, 0.032, 0.018);
-    vec3 warmUmber    = vec3(0.185, 0.108, 0.058);
-    vec3 toastedOchre = vec3(0.38, 0.25, 0.135);
-    vec3 paleBuff     = vec3(0.58, 0.44, 0.26);
+    vec3 deepEspresso = vec3(0.042, 0.022, 0.012);
+    vec3 warmUmber    = vec3(0.165, 0.092, 0.046);
+    vec3 toastedOchre = vec3(0.35, 0.22, 0.115);
+    vec3 paleBuff     = vec3(0.55, 0.40, 0.225);
+    vec3 toastedTip   = vec3(0.24, 0.145, 0.078); // Subtle darkened aging along the sharpest exposed ridge edges!
 
     float crest = clamp(mr.ridgeCrest, 0.0, 1.0);
-    vec3 capCol = mix(deepEspresso, warmUmber, smoothstep(0.08, 0.52, crest));
-    capCol = mix(capCol, toastedOchre, smoothstep(0.48, 0.82, crest));
-    capCol = mix(capCol, paleBuff, smoothstep(0.76, 0.98, crest) * (0.65 + 0.35 * capVar));
-    // Natural per-pit smoky tint variation & slight darkening near cap apex
-    capCol *= (0.86 + 0.24 * mr.pitId) * (1.0 - 0.16 * smoothstep(0.72, 1.05, q.y));
+    vec3 capCol = mix(deepEspresso, warmUmber, smoothstep(0.08, 0.50, crest));
+    capCol = mix(capCol, toastedOchre, smoothstep(0.46, 0.80, crest));
+    capCol = mix(capCol, paleBuff, smoothstep(0.72, 0.94, crest) * (0.58 + 0.42 * capVar));
+    // Authentic wild black/blonde morel darkened edge-blush on the highest weathered ridge tips!
+    float tipToast = smoothstep(0.86, 0.99, crest) * smoothstep(0.42, 0.82, fineMottle);
+    capCol = mix(capCol, toastedTip, tipToast * 0.46);
+    capCol *= (0.84 + 0.28 * mr.pitId) * (0.90 + 0.20 * fineMottle) * (1.0 - 0.18 * smoothstep(0.72, 1.05, q.y));
 
-    float capRough = mix(0.82, 0.38, smoothstep(0.35, 0.92, crest)) + (sporeGrain - 0.5) * 0.08;
-    float capCoat  = smoothstep(0.58, 0.96, crest) * 0.28; // subtle damp sheen along worn ridge crests
-    float capSheen = mix(0.55, 0.22, crest); // velvety hymenial spore surface in pits
+    float capRough = mix(0.86, 0.44, smoothstep(0.38, 0.92, crest)) + (sporeGrain - 0.5) * 0.10;
+    float capCoat  = smoothstep(0.62, 0.96, crest) * 0.22;
+    float capSheen = mix(0.62, 0.26, crest);
 
     // 2) FLUTED FURFURACEOUS STIPE (Creamy ivory-parchment stem with mealy granules & ochre base tint)
     float meal = vnoise(q * 92.0);
@@ -681,13 +693,15 @@ SurfaceMat evalMaterial(vec3 p, vec3 N, SceneHit hit) {
     float extCoat  = mix(0.06, capCoat, mr.capMask);
     float extSheen = mix(0.30, capSheen, mr.capMask);
 
-    // 3) CONTINUOUS HOLLOW INTERIOR CHAMBER WALL & SLICED CROSS-SECTION FLESH
-    float innerGran = vnoise(q * 64.0);
-    vec3 hollowCream = vec3(0.76, 0.69, 0.54) * (0.86 + 0.24 * innerGran);
-    vec3 cutFlesh    = vec3(0.84, 0.78, 0.65);
-    vec3 intCol = mix(hollowCream, cutFlesh, mr.cutEdgeMask * 0.65);
-    // Warm creamy-buff shadow depth inside hollow chamber
-    intCol *= mix(0.82, 1.05, smoothstep(0.0, 0.85, mr.cutEdgeMask));
+    // 3) CONTINUOUS HOLLOW INTERIOR CHAMBER WALL & WARM ORGANIC SLICED FLESH (never stark CAD white!)
+    float innerGran = fbm3(q * 32.0 + vec3(1.5, 4.2, 2.8));
+    float innerFine = vnoise(q * 92.0);
+    vec3 hollowBuff  = vec3(0.66, 0.58, 0.44) * (0.84 + 0.26 * innerGran);
+    vec3 cutFlesh    = vec3(0.76, 0.69, 0.54) * (0.90 + 0.16 * innerFine);
+    vec3 intCol = mix(hollowBuff, cutFlesh, mr.cutEdgeMask * 0.65);
+    // Warm earthy oxidation/tan tint along outer cap-wall rim of sliced section
+    intCol = mix(intCol, vec3(0.54, 0.42, 0.28), mr.capMask * (1.0 - mr.cutEdgeMask) * 0.25);
+    intCol *= mix(0.80, 1.04, smoothstep(0.0, 0.85, mr.cutEdgeMask));
 
     float hm = mr.hollowMask;
     m.albedo     = mix(extCol, intCol, hm);
@@ -698,9 +712,9 @@ SurfaceMat evalMaterial(vec3 p, vec3 N, SceneHit hit) {
     m.sssCol     = mix(vec3(0.90, 0.68, 0.36), vec3(0.78, 0.42, 0.16), mr.capMask * (1.0 - hm));
     m.sssAmount  = mix(0.45, 0.32 + 0.38 * crest, mr.capMask * (1.0 - hm));
 
-    // Fine fungal velvety micro-bump
-    float bFreq = mix(85.0, 108.0, mr.capMask);
-    float bAmp  = mix(0.00022, 0.00018, mr.capMask);
+    // Tactile wild-mushroom granular & velvety micro-bump (stronger organic fungal detail in macro!)
+    float bFreq = mix(88.0, 120.0, mr.capMask);
+    float bAmp  = mix(0.00026, 0.00028, mr.capMask);
     vec3 e = vec3(0.0018, 0.0, 0.0);
     float n0 = vnoise(q * bFreq);
     vec3 g = vec3(

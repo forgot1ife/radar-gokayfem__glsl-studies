@@ -139,57 +139,51 @@ void evalFoldedCrossSection(vec2 xy, out float reliefZ, inout CabbageAnatomy a) 
     float crownBoost = mix(0.72, 1.18, smoothstep(-0.25, 0.35, xy.y));
     float midEnv = coreProx * rimFade * crownBoost;
 
-    // Two-stage nested curl-like domain warp produces iconic folded cabbage labyrinth bends!
+    // Two-stage nested curl-like domain warp with variable-amplitude crown buckling for lush organic cabbage lobes!
     vec2 w1 = vec2(
-        fbm3(vec3(xy * 4.2 + vec2(1.7, 3.2), 0.9)) - 0.5,
-        fbm3(vec3(xy * 4.2 + vec2(6.1, 2.4), 2.5)) - 0.5
+        fbm3(vec3(xy * 3.8 + vec2(1.7, 3.2), 0.9)) - 0.5,
+        fbm3(vec3(xy * 3.8 + vec2(6.1, 2.4), 2.5)) - 0.5
     );
-    vec2 xyW1 = xy + w1 * (0.24 * midEnv);
+    vec2 xyW1 = xy + w1 * (0.28 * midEnv);
     vec2 w2 = vec2(
-        fbm3(vec3(xyW1 * 7.8 + vec2(3.5, 7.1), 4.1)) - 0.5,
-        fbm3(vec3(xyW1 * 7.8 + vec2(9.2, 1.8), 6.3)) - 0.5
+        fbm3(vec3(xyW1 * 7.6 + vec2(3.5, 7.1), 4.1)) - 0.5,
+        fbm3(vec3(xyW1 * 7.6 + vec2(9.2, 1.8), 6.3)) - 0.5
     );
-    vec2 qFold = xyW1 + w2 * (0.105 * midEnv);
+    vec2 qFold = xyW1 + w2 * (0.125 * midEnv);
 
     // Distance field wrapping cleanly around both the tapered core stalk and the upper crown heart
     vec2 relFold = qFold - heartCenter;
     float dHeart = length(relFold * vec2(0.90, 1.06));
     float coreWrap = max(sdCabbageCore(qFold), 0.0);
-    // Smooth blend from core-hugging basal petioles into concentric apical leaf whorls!
     float psiDist = mix(coreWrap * 1.14 + 0.06, dHeart, smoothstep(-0.34, 0.14, qFold.y));
 
     // Continuous smooth periodic angular undulation (ZERO branch-cut seam anywhere!)
     float angFold = atan(relFold.y, relFold.x);
-    float smoothUndul = 0.032 * sin(angFold * 2.0 + dHeart * 5.0)
-                      + 0.018 * cos(angFold * 3.0 - dHeart * 3.5);
+    float smoothUndul = 0.038 * sin(angFold * 2.0 + dHeart * 4.8)
+                      + 0.022 * cos(angFold * 3.0 - dHeart * 3.4);
 
-    // Seamless 1-turn-per-whorl phyllotactic spiral:
-    // Because angFold/TAU shifts by EXACTLY 1.0 across the branch cut, fract(leafPhase) is 100% C-infinity seamless!
-    // Fade spiral weight to 0 right at the core center (dHeart < 0.04) so there is zero pinch singularity!
-    float whorlFreq = 22.5;
-    float spiralWrap = (angFold / TAU) * smoothstep(0.02, 0.08, dHeart);
-    // Wait: to keep fract() 100% seamless across -PI/+PI, spiralWrap must be an INTEGER (1.0) whenever active!
-    // So use integer-turn spiral everywhere outside the tiny inner meristem bud (covered by apex fold):
-    float leafPhase = (psiDist + smoothUndul) * whorlFreq + (angFold / TAU);
+    // Seamless 1-turn-per-whorl phyllotactic spiral with subtle non-uniform organic whorl spacing!
+    float whorlFreq = 22.0;
+    float nonUniform = 0.016 * sin(psiDist * 14.0 + smoothUndul * 8.0);
+    float leafPhase = (psiDist + smoothUndul + nonUniform) * whorlFreq + (angFold / TAU);
     float leafCycle = fract(leafPhase);
     float leafIdx   = floor(leafPhase);
     a.leafId = hash13(vec3(mod(leafIdx, 32.0), 2.3, 7.1));
 
     // Distance to nearest inter-leaf air crevice: 0 in crevice, 0.5 at leaf blade center
     float dCrevice = min(leafCycle, 1.0 - leafCycle);
-    // Smooth out the tiny central meristem bud right at dHeart < 0.035 so there is no spiral pinwheel dot!
-    float centerBud = 1.0 - smoothstep(0.015, 0.055, dHeart);
+    float centerBud = 1.0 - smoothstep(0.015, 0.058, dHeart);
     dCrevice = mix(dCrevice, 0.44, centerBud);
 
     // Carved 3D inter-leaf crevice width:
-    // Slightly wider in loose folded upper crown, and opens gently when uOpen > 0!
-    float gapWidth = mix(0.105, 0.195, openAmt * smoothstep(0.22, 0.56, rHead));
-    float crownLoosen = smoothstep(0.02, 0.44, xy.y) * 0.038;
-    // Close air gaps smoothly right where petioles fuse into the solid central stalk!
-    float petioleFuse = smoothstep(0.005, 0.075, max(dCore, 0.0));
-    float gw = (gapWidth + crownLoosen) * petioleFuse;
+    // Taper gently at the outer 3% rind edge so the circular outer silhouette stays razor-clean (zero jagged teeth!)
+    float outerRimClean = 1.0 - smoothstep(0.555, 0.598, rHead);
+    float gapWidth = mix(0.108, 0.200, openAmt * smoothstep(0.22, 0.56, rHead));
+    float crownLoosen = smoothstep(0.02, 0.44, xy.y) * 0.044;
+    float petioleFuse = smoothstep(0.004, 0.080, max(dCore, 0.0));
+    float gw = (gapWidth + crownLoosen) * petioleFuse * outerRimClean;
 
-    float crevice = (1.0 - smoothstep(0.0, max(gw, 0.001), dCrevice)) * (1.0 - a.coreMask) * petioleFuse;
+    float crevice = (1.0 - smoothstep(0.0, max(gw, 0.001), dCrevice)) * (1.0 - a.coreMask) * petioleFuse * outerRimClean;
     a.creviceDepth = crevice;
 
     // ORGANIC BASAL PETIOLE THICKENING & TRIPLE-BANDED LEAF CROSS-SECTION!
@@ -216,11 +210,13 @@ void evalFoldedCrossSection(vec2 xy, out float reliefZ, inout CabbageAnatomy a) 
     float sapWave = sin(uTime * 1.45 + leafPhase * 0.65 - xy.y * 8.0) * 0.0010 * (1.0 - crevice);
 
     // TRUE 3D SCULPTED CUT-FACE ELEVATION:
-    // Deep carved dark inter-leaf crevices (-0.032) + crisp slightly convex sliced leaf blades (+0.006)!
+    // Deep carved dark inter-leaf crevices (-0.032) + crisp slightly convex sliced leaf blades (+0.006)
+    // + delicate longitudinal vascular fiber micro-relief across the crisp central core stalk!
     float knifeMicro = (fbm3(vec3(xy * 24.0, 1.2)) - 0.5) * 0.0028;
+    float stalkFiber = (fbm3(vec3(xy.x * 38.0, xy.y * 9.0, 4.2)) - 0.5) * 0.0052 * a.coreMask;
     float gapCarve   = -0.032 * pow(crevice, 0.82) * (1.0 + 0.55 * openAmt * smoothstep(0.22, 0.56, rHead));
     float bladeArch  = 0.0065 * smoothstep(gw, 0.42, dCrevice) * (1.0 - a.coreMask);
-    float coreProud  = 0.0045 * a.coreMask;
+    float coreProud  = 0.0045 * a.coreMask + stalkFiber;
 
     reliefZ = knifeMicro + gapCarve + bladeArch + coreProud + sapWave;
 }
@@ -283,11 +279,12 @@ CabbageAnatomy evalCabbageLocal(vec3 q, bool needDetail) {
 // ----------------------------------------------------------------------------
 
 vec3 toCabbageLocal(vec3 p) {
-    // 3/4 sculptural placement showing BOTH the labyrinthine folded cut face AND the waxy plum outer dome!
-    vec3 q = p - vec3(-0.06, 0.57, 0.04);
+    // Bold 3/4 sculptural oblique angle displaying BOTH the labyrinthine folded cut face
+    // AND a lush crescent of the cupped, veined, waxy blue-bloom outer purple cabbage leaves!
+    vec3 q = p - vec3(-0.08, 0.57, 0.04);
     float sway = sin(uTime * 0.52) * 0.075;
-    q.xz = rot2(0.18 + sway) * q.xz;
-    q.yz = rot2(-0.42) * q.yz;
+    q.xz = rot2(0.32 + sway) * q.xz;
+    q.yz = rot2(-0.40) * q.yz;
     q.xy = rot2(0.04) * q.xy;
     return q;
 }
@@ -549,25 +546,33 @@ SurfaceMat evalMaterial(vec3 p, vec3 N, SceneHit hit) {
     float outerRough = clamp(0.54 + 0.14 * outerVar - 0.08 * c.outerVein, 0.36, 0.78);
     float outerSheen = 0.96 * (1.0 - stubMask);
 
-    // 2) SLICED FOLDED CROSS-SECTION FACE:
+    // 2) SLICED FOLDED CROSS-SECTION FACE (Deep wine-aubergine, rich anthocyanin magenta & living fibrous ivory core!)
     float fineCell = vnoise(q * 94.0);
-    float fiberTex = fbm3(vec3(q.x * 18.0, q.y * 8.0, 2.4));
+    float fiberTex = fbm3(vec3(q.x * 32.0, q.y * 7.5, 2.4));
+    float stalkVein = pow(0.5 + 0.5 * sin(q.x * 86.0 + fbm3(vec3(q.xy * 11.0, 1.9)) * 4.5), 3.0);
 
-    vec3 darkCrevice   = vec3(0.032, 0.006, 0.055);
-    vec3 deepAubergine = vec3(0.095, 0.012, 0.145);
-    vec3 vividMagenta  = vec3(0.44, 0.036, 0.30);
-    vec3 paleLavender  = vec3(0.82, 0.70, 0.82);
-    vec3 crispIvory    = vec3(0.88, 0.85, 0.78);
+    vec3 darkCrevice   = vec3(0.025, 0.005, 0.045);
+    vec3 deepAubergine = vec3(0.078, 0.010, 0.125);
+    vec3 vividMagenta  = vec3(0.36, 0.028, 0.25);
+    vec3 paleLavender  = vec3(0.78, 0.65, 0.78);
+    vec3 crispIvory    = vec3(0.86, 0.83, 0.75);
 
-    vec3 bladeCol = mix(deepAubergine, vec3(0.18, 0.020, 0.21), c.leafId * 0.65);
+    vec3 bladeCol = mix(deepAubergine, vec3(0.16, 0.016, 0.185), c.leafId * 0.65);
     bladeCol = mix(bladeCol, vividMagenta, smoothstep(0.10, 0.80, c.magentaBand) * 0.90);
     vec3 mesophyllCol = mix(paleLavender, crispIvory, smoothstep(0.25, 0.85, c.pithBand));
-    bladeCol = mix(bladeCol, mesophyllCol, smoothstep(0.10, 0.78, c.pithBand) * 0.94);
-    bladeCol = mix(bladeCol, darkCrevice, smoothstep(0.12, 0.85, c.creviceDepth) * 0.94);
+    bladeCol = mix(bladeCol, mesophyllCol, smoothstep(0.10, 0.78, c.pithBand) * 0.92);
+    bladeCol = mix(bladeCol, darkCrevice, smoothstep(0.12, 0.85, c.creviceDepth) * 0.95);
 
-    // Tapered creamy-ivory meristematic central stalk core
-    vec3 coreCol = mix(vec3(0.82, 0.79, 0.71), crispIvory, 0.45 + 0.45 * fiberTex);
-    vec3 cutCol = mix(bladeCol, coreCol, smoothstep(0.15, 0.78, c.coreMask));
+    // Living fibrous tapered meristematic central stalk core:
+    // Creamy-sage vascular bundles, fine vertical pith fibers & subtle lilac-rose anthocyanin blush near upper flanks!
+    vec3 corePith  = mix(vec3(0.72, 0.72, 0.61), vec3(0.86, 0.83, 0.74), 0.35 + 0.45 * fiberTex + 0.20 * stalkVein);
+    vec3 coreBlush = vec3(0.68, 0.48, 0.64);
+    float stalkEdgeBlush = smoothstep(0.15, 0.75, 1.0 - c.coreMask) + smoothstep(-0.22, 0.06, q.y) * 0.38;
+    vec3 coreCol = mix(corePith, coreBlush, clamp(stalkEdgeBlush * 0.32, 0.0, 0.42));
+    // Subtle darker fibrous woody-base pith right at the trimmed bottom cut edge
+    coreCol = mix(coreCol, vec3(0.62, 0.60, 0.48), smoothstep(-0.46, -0.59, q.y) * 0.48);
+
+    vec3 cutCol = mix(bladeCol, coreCol, smoothstep(0.14, 0.82, c.coreMask));
 
     float cutRough = mix(0.22 + 0.08 * fineCell, 0.76, c.creviceDepth);
     cutRough = mix(cutRough, 0.34 + 0.08 * fineCell, c.coreMask);
@@ -642,14 +647,14 @@ float raymarch(vec3 ro, vec3 rd, out SceneHit hit) {
 void setupCamera(int camMode, out vec3 ro, out vec3 ta, out float focal) {
     float drift = sin(uTime * 0.50) * 0.085;
     if (camMode == 1) {
-        // ~2.5x macro close-up into the swirling concentric S-folded magenta/ivory labyrinth & core petioles
-        ro = vec3(-0.18 + drift * 0.35, 0.90, 1.00);
-        ta = vec3(-0.04, 0.58, 0.06);
+        // ~2.5x macro close-up into the swirling concentric S-folded magenta/ivory labyrinth & fibrous core
+        ro = vec3(-0.30 + drift * 0.35, 0.88, 0.96);
+        ta = vec3(-0.06, 0.58, 0.06);
         focal = 1.72;
     } else {
         // Hero 3/4 culinary editorial view showcasing BOTH the folded labyrinth AND the waxy blue-bloom outer dome!
-        ro = vec3(0.76 + drift, 1.16, 2.15);
-        ta = vec3(-0.04, 0.51, -0.04);
+        ro = vec3(0.94 + drift, 1.12, 2.08);
+        ta = vec3(-0.04, 0.51, -0.05);
         focal = 1.54;
     }
 }
