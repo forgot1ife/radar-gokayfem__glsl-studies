@@ -8,11 +8,11 @@ precision highp float;
 precision highp int;
 
 // Twin-pocket beach and island tombolo formed by opposing wave shadows and diffraction.
-// Steep, craggy intact bedrock headlands and a peaked cliffed offshore island frame twin
-// curved pocket beaches; opposing ocean swell diffracts around both island shoulders,
-// shoals over submerged crescentic sandbars with visible wavelength compression, and
-// converges in the leeward wave shadow to build a flared cuspate sand tombolo without
-// flattening the rocky headlands.
+// Steep, craggy intact bedrock headlands, rolling coastal hinterland hills, and a peaked
+// cliffed offshore island frame twin curved pocket beaches; opposing ocean swell diffracts
+// around both island shoulders, shoals over submerged crescentic sandbars with visible
+// wavelength compression, and converges in the leeward wave shadow to build a flared cuspate
+// sand tombolo with glistening wet swash margins without flattening the rocky headlands.
 // World coordinates in metres; +Y up. See terrain/README.md.
 
 uniform vec2 uResolution;
@@ -38,13 +38,13 @@ const float HAZE = 1850.0;
 const vec2 TIP_W = vec2(-35.0, 94.0);
 const vec2 TIP_E = vec2( 42.0, 96.0);
 
-// Camera presets (world metres, +Y up) — verified unobstructed sightlines
+// Camera presets (world metres, +Y up)
 const vec3 EYE     = vec3(-68.0, 52.0, -56.0);
 const vec3 LOOK    = vec3(8.0, 4.0, 40.0);
-const vec3 CLOSE   = vec3(-32.0, 9.5, -30.0);
+const vec3 CLOSE   = vec3(-32.0, 9.2, -30.0);
 const vec3 CLOOK   = vec3(5.0, 3.0, 38.0);
 const vec3 REVERSE = vec3(48.0, 44.0, 78.0);
-const vec3 RLOOK   = vec3(-6.0, 4.0, -34.0);
+const vec3 RLOOK   = vec3(-6.0, 5.5, -38.0);
 
 // Sun directions
 const vec3 SUN_HERO    = vec3(0.74, 0.42, -0.52);
@@ -97,16 +97,22 @@ float fbm2(vec2 p) {
   return 0.66 * vnoise(p) + 0.34 * vnoise(R2 * p * 2.07 + vec2(13.2, -7.8));
 }
 
+// C1-smooth geological ridge (prevents sharp polygonal abs() crease lines across cliff faces!)
+float sridge(float x) {
+  float d = 2.0 * x - 1.0;
+  return 1.0 - sqrt(d * d + 0.045);
+}
+
 float ridge2(vec2 p) {
-  return 1.0 - abs(2.0 * fbm2(p) - 1.0);
+  return sridge(fbm2(p));
 }
 
 float ridge3(vec2 p) {
-  float r = 0.56 * (1.0 - abs(2.0 * vnoise(p) - 1.0));
+  float r = 0.56 * sridge(vnoise(p));
   p = R2 * p * 2.07 + vec2(8.3, -4.9);
-  r += 0.29 * (1.0 - abs(2.0 * vnoise(p) - 1.0));
+  r += 0.29 * sridge(vnoise(p));
   p = R2 * p * 2.04 + vec2(-6.7, 11.2);
-  r += 0.15 * (1.0 - abs(2.0 * vnoise(p) - 1.0));
+  r += 0.15 * sridge(vnoise(p));
   return r;
 }
 
@@ -143,56 +149,61 @@ void evalWaveShadow(vec2 p, out float eWest, out float eEast, out float shadowCa
   shadowCalm = sat((1.0 - totalE * 0.92) * 0.72 + opposingBalance * (1.0 - 0.5 * (eWest + eEast)) * 0.65) * corridorZ;
 }
 
-// Helper for sculpting craggy peaked rocky coastal headlands (never flat pudding tables!)
+// Sculpt craggy, fractured coastal bedrock headlands with natural multi-scale rock buttresses (zero flat tops or hard seams!)
 float rockyMassif(float signedDist, vec2 p, float baseCliffH, float peakH, float seed) {
-  // signedDist < 0 inside headland, > 0 outside in sea
   float inside = max(-signedDist, 0.0);
-  // Steep sea cliff rise around shore + sculpted peaked coastal ridge crown inland
-  float cliffWall = band(13.0, -9.0, signedDist) * baseCliffH;
-  float ridgeSpine = ridge3(p * 0.026 + vec2(seed, -seed * 0.7));
-  float fineCrag   = ridge2(p * 0.082 + vec2(-seed * 1.3, seed));
-  // Smooth peaked crown profile rising organically inland (no flat top!)
-  float crown = peakH * (1.0 - exp(-inside * 0.055)) * (0.58 + 0.48 * ridgeSpine);
-  // Coastal sea-cliff buttresses & vertical erosion gullies on the flanks
+  float cliffWall = band(13.5, -9.5, signedDist) * baseCliffH;
+  float ridgeSpine = ridge3(p * 0.025 + vec2(seed, -seed * 0.7));
+  float fineCrag   = fbm(p * 0.088 + vec2(-seed * 1.3, seed));
+  float crown = peakH * (1.0 - exp(-inside * 0.052)) * (0.58 + 0.46 * ridgeSpine);
+  // Multi-scale coastal sea-cliff ribs & fractured ledges along cliff flanks
   float cliffFace = 4.0 * band(12.0, -8.0, signedDist) * (1.0 - band(-4.0, -24.0, signedDist));
-  float buttress = cliffFace * 2.8 * (fineCrag - 0.45);
-  return -9.2 + cliffWall + crown + buttress;
+  float buttress = cliffFace * (2.6 * (fineCrag - 0.48) + 1.15 * (ridge2(p * 0.16 + seed) - 0.5));
+  // Subtle rocky boulder-talus apron at the wave-cut cliff foot
+  float footApron = exp(-sq((signedDist - 2.5) / 4.2)) * (0.85 + 1.15 * fineCrag);
+  return -9.2 + cliffWall + crown + buttress + footApron;
 }
 
-// --- Intact High-Relief Craggy Bedrock Headlands & Peaked Offshore Island ---
+// --- Intact High-Relief Craggy Bedrock Headlands, Rolling Mainland Hinterland & Peaked Offshore Island ---
 float bedrockHeight(vec2 p) {
   float macro = fbm2(p * 0.015);
   float seaFloor = -5.6 - 5.2 * band(-40.0, 155.0, p.y) - 0.9 * (macro - 0.5);
 
-  // 1. West Mainland Headland (craggy rocky headland framing West pocket bay; camera overlooks from front shoulder)
+  // 1. West Mainland Headland
   vec2 qW = p - vec2(-98.0, -72.0);
   float dW = length(qW * vec2(0.76, 0.84)) - 42.0 + 8.0 * (macro - 0.5);
   float noseW = length((p - vec2(-62.0, -24.0)) * vec2(1.12, 0.78)) - 15.0 + 4.0 * (macro - 0.5);
   float headW = rockyMassif(smin(dW, noseW, 13.0), p, 21.0, 24.0, 1.4);
 
-  // 2. East Mainland Headland (bold steep craggy promontory framing East pocket bay)
+  // 2. East Mainland Headland
   vec2 qE = p - vec2(96.0, -64.0);
   float dE = length(qE * vec2(0.74, 0.84)) - 45.0 + 8.0 * (fbm2(p * 0.016 + 4.0) - 0.5);
   float noseE = length((p - vec2(60.0, -16.0)) * vec2(1.06, 0.78)) - 17.5 + 4.0 * (macro - 0.5);
   float headE = rockyMassif(smin(dE, noseE, 14.0), p, 22.0, 26.0, 4.7);
 
-  // 3. Curved Mainland Back-Bay Coastal Cliff Wall behind the twin pocket beaches
+  // 3. Curved Mainland Back-Bay Coastal Cliff Wall + Rolling Coastal Hinterland Hills (for scenic reverse horizon!)
   float coveLine = -76.0 - 15.0 * exp(-sq(p.x / 54.0)) + 7.5 * (macro - 0.5);
   float dBack = p.y - coveLine;
   float backCliff = rockyMassif(dBack, p, 19.0, 20.0, 8.2);
+  // Rolling inland coastal hills rising organically behind the bay (z < -100 m) — eliminates flat plateau horizon in reverse!
+  float inlandFactor = band(-92.0, -240.0, p.y);
+  float inlandHills = inlandFactor * (22.0 * fbm(p * 0.0045 + vec2(3.1, -2.2)) +
+                                      28.0 * ridge3(p * 0.0052 + vec2(-4.4, 1.7)) +
+                                      10.0 * band(-180.0, -450.0, p.y));
+  backCliff += inlandHills;
 
-  // 4. Peaked Cliffed Offshore Tied Island at (4, 102) rising dramatically to ~42 m
+  // 4. Peaked Cliffed Offshore Tied Island at (4, 102)
   vec2 qI = p - vec2(4.0, 102.0);
   float angI = atan(qI.y, qI.x);
   float islR = 37.0 + 5.2 * sin(angI * 3.0 + 0.5) + 3.4 * cos(angI * 5.0 - 0.4) + 5.5 * (macro - 0.5);
   float dIsl = length(qI * vec2(0.88, 1.18)) - islR;
-  float island = rockyMassif(dIsl, p, 23.0, 27.0, 11.5);
-  // Subtle dramatic summit peak spine along the island crest (asymmetric sea-cliff peak, higher on west-north)
-  float peakBump = 11.0 * exp(-sq(length((p - vec2(-4.0, 106.0)) / vec2(22.0, 15.0)))) *
-                   (0.65 + 0.55 * ridge3(p * 0.042));
+  float island = rockyMassif(dIsl, p, 23.0, 26.0, 11.5);
+  // Smooth asymmetric coastal peak crown + fractured rock buttresses
+  float peakBump = 11.5 * exp(-sq(length((p - vec2(-4.0, 106.0)) / vec2(22.0, 15.0)))) *
+                   (0.68 + 0.46 * ridge3(p * 0.038 + vec2(1.2, 2.7)));
   island += peakBump * band(6.0, -8.0, dIsl);
 
-  // 5. Dramatic Seaward Sea Stack off NW shoulder + jagged low skerry off NE flank
+  // 5. Seaward Sea Stack off NW shoulder + jagged low skerry off NE flank
   float dStack = length((p - vec2(-47.0, 124.0)) * vec2(1.08, 0.92)) - 8.2 + 2.2 * (ridge2(p * 0.08) - 0.5);
   float stack = rockyMassif(dStack, p, 16.0, 13.0, 15.1);
 
@@ -206,9 +217,11 @@ float bedrockHeight(vec2 p) {
   rock = max(rock, stack);
   rock = max(rock, skerry);
 
-  // Fractured angular rock ledges & vertical cliff jointing (natural geology, not regular horizontal stripes)
+  // Crisp fractured geological crag micro-relief on steep rock outcrops (bounded so distant hills stay clean)
+  float cragNear = 1.0 - band(-140.0, -260.0, p.y);
   float jointWarp = 5.4 * fbm2(p * 0.038) + 2.2 * ridge2(p * 0.085);
-  float ledge = 0.38 * sin(rock * 0.55 + jointWarp) * band(2.0, 12.0, rock) * (1.0 - band(24.0, 36.0, rock));
+  float ledge = (0.36 * sin(rock * 0.58 + jointWarp) + 0.42 * (ridge2(p * 0.22) - 0.5)) *
+                band(1.5, 10.0, rock) * (1.0 - band(28.0, 42.0, rock)) * cragNear;
   return rock + ledge;
 }
 
@@ -220,8 +233,6 @@ float depositionalSandHeight(vec2 p, float eW, float eE, float shadowCalm) {
   float spineX = 2.0 + 3.0 * sin((p.y - 12.0) * 0.042) + 1.8 * (macro - 0.5);
   float dx = abs(p.x - spineX);
 
-  // Cuspate flared tombolo width: slender mid-span (~11 m half-width), sweeping smoothly into
-  // twin curved pocket beaches on mainland side and into leeward apron on island side
   float zNorm = (p.y - 14.0) / 56.0;
   float flareMainland = 46.0 * sq(max(-zNorm, 0.0)) * (1.0 + 0.5 * band(-42.0, -70.0, p.y));
   float flareIsland   = 28.0 * sq(max( zNorm, 0.0));
@@ -233,18 +244,15 @@ float depositionalSandHeight(vec2 p, float eW, float eE, float shadowCalm) {
   float shoalW = neckHalfW + 25.0 + 8.0 * sin(p.y * 0.055);
   float shoalProfile = exp(-sq(dx / shoalW));
 
-  // Dual-berm storm crest + opposing swash beach cusps along tombolo flanks
   float dualBerm = 0.26 * exp(-sq((dx - neckHalfW * 0.42) / 3.8)) * band(-36.0, -10.0, p.y) * (1.0 - band(44.0, 66.0, p.y));
   float cusps = 0.15 * sin(p.y * 0.34 + 2.0 * macro) * exp(-sq((dx - neckHalfW * 0.72) / 4.2));
 
-  // Twin curved pocket-beach sand aprons inside West Bay and East Bay
   float pocketW = exp(-sq((p.y - (-58.0 + 0.011 * sq(p.x + 38.0))) / 22.0)) *
                   band(-78.0, -50.0, p.x) * (1.0 - band(-4.0, 14.0, p.x));
   float pocketE = exp(-sq((p.y - (-54.0 + 0.011 * sq(p.x - 40.0))) / 22.0)) *
                   band(4.0, 18.0, p.x) * (1.0 - band(54.0, 80.0, p.x));
   float pocketApron = sat(pocketW + pocketE);
 
-  // Submerged crescentic shoaling sandbar lobes on both flanks (glowing turquoise at mean tide, exposed at uOpen=1!)
   float barLobeW = exp(-sq(length((p - vec2(-23.0, 15.0)) / vec2(17.0, 29.0))));
   float barLobeE = exp(-sq(length((p - vec2( 26.0, 20.0)) / vec2(17.0, 29.0))));
   float subBars = (barLobeW + barLobeE) * 0.90;
@@ -280,15 +288,15 @@ TomboloData evalTombolo(vec2 p) {
   td.rockH = bedrockHeight(p);
   td.sandH = depositionalSandHeight(p, td.eWest, td.eEast, td.shadowCalm);
 
-  // Tight sedimentary fillet (0.90 m) preserves 100% of steep craggy rock headland & island relief!
+  // Tight sedimentary fillet (0.90 m) preserves 100% of steep craggy rock headland & island relief
   td.h = smax(td.rockH, td.sandH, 0.90);
   td.sandMask = band(-0.65, 0.65, td.sandH - td.rockH);
 
-  // Sparse wind-bent coastal marram grass rooted strictly on widest dry upper sand berms (> +1.45 m)
+  // Sparse coastal marram grass tufts rooted on widest dry upper sand berms (> +1.45 m)
   float dryBerm = band(1.45, 2.15, td.sandH) * td.sandMask;
   float grassClump = band(0.46, 0.74, fbm(p * 0.22 + vec2(5.0, -3.0))) * (0.55 + 0.45 * vnoise(p * 1.4));
   td.grassMask = dryBerm * grassClump;
-  td.h += td.grassMask * 0.28;
+  td.h += td.grassMask * 0.30;
   return td;
 }
 
@@ -318,7 +326,6 @@ WaveField evalWaves(vec2 p, float seabed, float eW, float eE) {
   wf.shoalRatio = shoalRatio;
   float shoalCompress = 1.0 + 1.48 * (1.0 - shoalRatio);
 
-  // Seaward incident planar wave phase + opposing circular diffraction arcs around TIP_W & TIP_E
   float rPlanar = (112.0 - p.y) + 0.14 * p.x;
   float rW = length(p - TIP_W);
   float rE = length(p - TIP_E);
@@ -327,16 +334,15 @@ WaveField evalWaves(vec2 p, float seabed, float eW, float eE) {
   float distW = mix(rPlanar, 20.0 + rW, leeBlend);
   float distE = mix(rPlanar, 18.0 + rE, leeBlend);
 
-  // Natural oceanic wave-group modulation & phase meander (eliminates artificial parallel stripes offshore!)
-  float groupW = 0.48 + 0.52 * fbm2(p * 0.018 + vec2(1.4, -2.7));
-  float groupE = 0.48 + 0.52 * fbm2(p * 0.018 + vec2(-3.1, 4.2));
-  float warp = 3.2 * (fbm2(p * 0.028) - 0.5);
+  // Multi-directional oceanic wave-group packets (eliminates horizon grating offshore!)
+  float groupW = 0.44 + 0.56 * fbm2(p * 0.015 + vec2(1.4, -2.7));
+  float groupE = 0.44 + 0.56 * fbm2(p * 0.015 + vec2(-3.1, 4.2));
+  float warp = 3.8 * (fbm2(p * 0.024) - 0.5);
 
   float argW = distW * k0 * (0.72 + 0.28 * shoalCompress) + warp - ph;
   float argE = distE * k0 * (0.72 + 0.28 * shoalCompress) + warp * 0.9 - ph;
 
-  // Cross-swell wave component offshore for realistic rolling open sea
-  float crossOff = sin(p.y * -0.19 - p.x * 0.14 + 2.4 * vnoise(p * 0.025) - ph) * (1.0 - leeBlend * 0.65);
+  float crossOff = sin(p.y * -0.17 - p.x * 0.18 + 3.2 * fbm2(p * 0.022) - ph) * (1.0 - leeBlend * 0.65);
 
   float shoalAmp = (0.72 + 0.55 * (1.0 - shoalRatio)) * band(0.05, 0.75, depth);
   float wW = sin(argW) * eW * mix(groupW, 1.0, 1.0 - shoalRatio);
@@ -347,23 +353,21 @@ WaveField evalWaves(vec2 p, float seabed, float eW, float eE) {
   float crossHarm = 0.24 * sin(argW * 1.85 + 0.42 * p.x - ph) * eW +
                     0.24 * sin(argE * 1.85 - 0.42 * p.x - ph) * eE;
 
-  // Opposing swash surge pulsing smoothly up both flanks of the tombolo & twin pocket beaches
   float swashZone = 1.0 - band(0.15, 2.2, depth);
   float swash = 0.14 * (0.5 + 0.5 * sin(ph - distW * 0.16 * eW - distE * 0.16 * eE)) * swashZone;
 
-  wf.elev = (0.18 * (wW + wE) * 0.62 + 0.08 * crossOff + 0.05 * crossHarm) * shoalAmp + swash;
+  wf.elev = (0.18 * (wW + wE) * 0.62 + 0.07 * crossOff + 0.05 * crossHarm) * shoalAmp + swash;
   wf.crestLine = sat(max(cW, cE) * 1.25);
 
   vec2 dirW = mix(normalize(vec2(0.14, -1.0)), normalize(p - TIP_W + vec2(1e-4)), leeBlend);
   vec2 dirE = mix(normalize(vec2(0.14, -1.0)), normalize(p - TIP_E + vec2(1e-4)), leeBlend);
   float kEff = k0 * (0.72 + 0.28 * shoalCompress);
-  vec2 gOff = vec2(-0.14, -0.19) * cos(p.y * -0.19 - p.x * 0.14 + 2.4 * vnoise(p * 0.025) - ph) * 0.08 * (1.0 - leeBlend * 0.65);
-  wf.grad = (dirW * cos(argW) * eW * groupW + dirE * cos(argE) * eE * groupE) * (0.14 * kEff * shoalAmp) + gOff * shoalAmp;
+  vec2 gOff = vec2(-0.18, -0.17) * cos(p.y * -0.17 - p.x * 0.18 + 3.2 * fbm2(p * 0.022) - ph) * 0.07 * (1.0 - leeBlend * 0.65);
+  wf.grad = (dirW * cos(argW) * eW * groupW + dirE * cos(argE) * eE * groupE) * (0.13 * kEff * shoalAmp) + gOff * shoalAmp;
 
-  // Breaking surf zone where shoaling waves hit depth limit over submerged bars & twin pocket beaches
   float breakDepth = band(0.04, 0.50, depth) * (1.0 - band(0.85, 2.55, depth));
   float energySum = sat(0.65 * (eW + eE));
-  float foamCrest = band(0.32, 0.80, wf.crestLine + 0.22 * (1.0 - shoalRatio));
+  float foamCrest = band(0.30, 0.78, wf.crestLine + 0.22 * (1.0 - shoalRatio));
   wf.breaker = sat(breakDepth * foamCrest * (0.35 + 0.85 * energySum));
   return wf;
 }
@@ -420,59 +424,72 @@ vec3 aces(vec3 x) {
   return clamp(m2 * (a / b), 0.0, 1.0);
 }
 
-// Material response: fractured coastal gneiss/sandstone headlands + windswept turf + pale golden tombolo sand
+// Crisp coastal bedrock cliffs + detailed foreground turf/heather + warm shell sand & wet swash sheen
 void evalMaterial(vec3 p, vec3 N, TomboloData td, float px, float datum,
                   out vec3 albedo, out float wetMask, out vec3 microN) {
   vec2 q = p.xz;
-  float macro = fbm(q * 0.032);
-  float med   = fbm(q * 0.20);
-  float fine  = fbm2(q * 1.25);
+  float macro = fbm(q * 0.030);
+  float med   = fbm(q * 0.18);
+  float fine  = fbm(q * 0.95);
+  float detailFade = 1.0 - band(0.05, 0.75, px);
 
-  // 1. Fractured rocky coastal headlands & island cliffs (angular grey-ochre rock + vertical joints)
-  float strata = 0.5 + 0.5 * sin(p.y * 0.95 + q.x * 0.22 + 5.0 * macro);
-  float crack  = ridge2(q * 0.24 + vec2(p.y * 0.16, -p.y * 0.12));
-  float vJoint = ridge2(q * 0.42 + vec2(0.0, p.y * 0.05));
-  vec3 cliffDark = vec3(0.095, 0.102, 0.115);
-  vec3 cliffWarm = vec3(0.31, 0.265, 0.21);
-  vec3 rock = mix(cliffDark, cliffWarm, 0.58 * med + 0.22 * strata + 0.20 * vJoint);
-  rock *= 0.72 + 0.38 * crack;
-  // Subtle salt-spray lichen on middle cliff shelves
-  float sprayLich = band(3.5, 9.5, p.y) * (1.0 - band(13.0, 19.0, p.y)) * band(0.56, 0.80, med);
-  rock = mix(rock, vec3(0.38, 0.32, 0.14), sprayLich * 0.30);
+  // 1. Craggy coastal bedrock cliffs (deep mineral grey-brown gneiss + vertical fractures + warm iron weathering)
+  float strata = 0.5 + 0.5 * sin(p.y * 0.92 + q.x * 0.20 + 5.2 * macro);
+  float crack  = ridge3(q * 0.24 + vec2(p.y * 0.18, -p.y * 0.14));
+  float vJoint = ridge2(q * 0.46 + vec2(0.0, p.y * 0.06));
+  vec3 cliffDark = vec3(0.078, 0.086, 0.102);
+  vec3 cliffWarm = vec3(0.32, 0.265, 0.205);
+  vec3 cliffRust = vec3(0.29, 0.195, 0.12);
+  vec3 rock = mix(cliffDark, cliffWarm, 0.54 * med + 0.24 * strata + 0.22 * vJoint);
+  rock = mix(rock, cliffRust, band(0.56, 0.84, fbm(q * 0.11 + vec2(p.y * 0.08, 3.0))) * 0.42);
+  rock *= 0.66 + 0.46 * crack;
 
-  // Textured coastal turf, heather & golden gorse on gentler upper headland shoulders & island ridge
-  float turfMask = band(7.0, 15.0, p.y) * band(0.62, 0.88, N.y);
-  vec3 turf = mix(vec3(0.068, 0.155, 0.042), vec3(0.185, 0.235, 0.060), 0.55 * med + 0.45 * fine);
-  vec3 heather = mix(vec3(0.24, 0.165, 0.068), vec3(0.32, 0.22, 0.08), fine);
-  turf = mix(turf, heather, band(0.46, 0.76, fbm(q * 0.065 + 7.0)) * 0.56);
-  float turfFade = 1.0 - band(0.06, 0.85, px);
-  turf *= 0.88 + 0.22 * vnoise(q * 2.8) * turfFade;
+  // Spray-zone yellow-ochre coastal lichen on lower-mid cliff ledges
+  float sprayLich = band(3.2, 9.0, p.y) * (1.0 - band(13.0, 19.5, p.y)) * band(0.54, 0.80, med);
+  rock = mix(rock, vec3(0.40, 0.33, 0.13), sprayLich * 0.34);
+
+  // Textured coastal cliff turf, dark heather, golden gorse & scattered stone outcrops on upper shoulders
+  float turfNoise = fbm(q * 0.08 + 7.0);
+  float turfMask = band(6.8, 14.5, p.y + 2.2 * (macro - 0.5)) * band(0.64, 0.89, N.y) *
+                   (1.0 - band(0.76, 0.92, crack) * 0.55);
+  vec3 turf = mix(vec3(0.064, 0.150, 0.040), vec3(0.180, 0.228, 0.058), 0.50 * med + 0.50 * fine);
+  vec3 heather = mix(vec3(0.22, 0.145, 0.060), vec3(0.32, 0.22, 0.078), fine);
+  turf = mix(turf, heather, band(0.44, 0.74, turfNoise) * 0.58);
+  // Coastal gorse & tussock micro-contrast so foreground headland never looks soft!
+  float gorse = band(0.68, 0.86, fbm(q * 0.16 - 4.0)) * band(9.0, 22.0, p.y);
+  turf = mix(turf, vec3(0.42, 0.34, 0.065), gorse * 0.45);
+  turf *= 0.82 + 0.34 * fbm2(q * 2.4) * detailFade;
   vec3 headlandMat = mix(rock, turf, turfMask);
 
-  // 2. Depositional tombolo & twin pocket-beach sand (warm pale shell-quartz sand + delicate wave/wind ripples)
-  float rippleFade = 1.0 - band(0.05, 0.65, px);
-  float sandRip = sin(q.x * 2.1 + q.y * 0.55 + 2.4 * med) * rippleFade;
-  vec3 drySand = mix(vec3(0.70, 0.62, 0.46), vec3(0.86, 0.79, 0.62), 0.55 * med + 0.45 * fine);
+  // 2. Depositional tombolo & twin pocket-beach sand (warm golden-cream shell sand + fine aeolian/wave ripples)
+  float sandRip = sin(q.x * 2.4 + q.y * 0.65 + 2.6 * med) * detailFade;
+  vec3 drySand = mix(vec3(0.72, 0.63, 0.46), vec3(0.88, 0.80, 0.62), 0.55 * med + 0.45 * fine);
   drySand *= 0.94 + 0.08 * sandRip;
 
-  // Sparse coastal marram grass rooted on the widest dry sand berm crests
-  vec3 marram = mix(vec3(0.13, 0.20, 0.060), vec3(0.32, 0.29, 0.115), fine);
-  vec3 sandMat = mix(drySand, marram, td.grassMask * 0.80);
+  // Sparse coastal marram grass tufts rooted on the widest dry sand berm crests
+  vec3 marram = mix(vec3(0.11, 0.185, 0.052), vec3(0.30, 0.27, 0.105), fine);
+  vec3 sandMat = mix(drySand, marram, td.grassMask * 0.82);
 
   albedo = mix(headlandMat, sandMat, td.sandMask);
 
-  // Active wet swash & intertidal bar saturation zone
-  float swashLimit = datum + 0.82 + 0.32 * (med - 0.5);
+  // Active wet swash & intertidal bar saturation band
+  float swashLimit = datum + 0.88 + 0.34 * (med - 0.5);
   wetMask = (1.0 - band(datum - 0.15, swashLimit, p.y)) * (1.0 - td.grassMask);
-  albedo *= mix(1.0, mix(0.45, 0.56, td.sandMask), wetMask);
+  albedo *= mix(1.0, mix(0.44, 0.56, td.sandMask), wetMask);
 
-  // Crisp micro-normal perturbation (craggy rock cleavage on headlands, delicate sand ripples on beaches)
+  // Crisp fractured cliff cleavage & rock micro-normals (adds real tactile granite/gneiss crunch!)
   vec3 bump = vec3(0.0);
-  if (rippleFade > 0.01) {
-    vec2 bp = q * 1.35 + vec2(p.y * 0.6, 0.0);
-    float b0 = fbm2(bp);
-    bump += vec3(fbm2(bp + vec2(0.16, 0.0)) - b0, 0.0, fbm2(bp + vec2(0.0, 0.16)) - b0) *
-            (1.15 * rippleFade * mix(1.0, 0.22, td.sandMask));
+  if (detailFade > 0.01) {
+    vec2 bp = q * 1.15 + vec2(p.y * 0.55, -p.y * 0.30);
+    float b0 = fbm(bp);
+    vec2 rGrad = vec2(fbm(bp + vec2(0.14, 0.0)) - b0, fbm(bp + vec2(0.0, 0.14)) - b0);
+    float rockWeight = mix(2.2, 0.24, td.sandMask) * mix(1.0, 0.42, turfMask);
+    bump += vec3(rGrad.x, 0.0, rGrad.y) * (rockWeight * detailFade);
+    // Secondary fine stone/tussock grit on close foreground headland
+    vec2 fp = q * 3.4;
+    float f0 = vnoise(fp);
+    bump += vec3(vnoise(fp + vec2(0.15, 0.0)) - f0, 0.0, vnoise(fp + vec2(0.0, 0.15)) - f0) *
+            (0.45 * (1.0 - band(0.03, 0.28, px)) * (1.0 - td.sandMask));
   }
   microN = normalize(N + bump);
 }
@@ -488,7 +505,6 @@ vec3 shadeDebug1(vec3 p, vec3 N, TomboloData td, WaveField wf, bool isWater) {
     vec3 col = mix(cShadow, cDiffr, band(0.15, 0.58, waveE));
     col = mix(col, cExposed, band(0.55, 0.94, waveE));
     col = mix(col, vec3(0.32, 0.24, 0.74), td.shadowCalm * 0.45);
-    // Crisp white-gold diffracted wave phase crests showing bending around both tips & shoaling compression
     float crest = band(0.44, 0.88, wf.crestLine);
     col = mix(col, vec3(1.0, 0.96, 0.72), crest * 0.86);
     col = mix(col, vec3(0.85, 1.0, 1.0), wf.breaker * 0.65);
@@ -587,7 +603,7 @@ void main() {
     skyAmb = vec3(0.26, 0.36, 0.52);
   }
 
-  float ceiling = 62.0;
+  float ceiling = 86.0;
   float datum = tideDatum();
   float t = 0.0, tPrev = 0.0;
   bool hit = false;
@@ -668,22 +684,26 @@ void main() {
       vec3 illum = skyAmb * hemi + sunCol * ndl * vis;
       col = albedo * illum;
 
+      // Glistening wet sand mirror-film sky reflection & solar sheen along active swash margins
       if (wet > 0.02) {
         vec3 H = normalize(sunDir - rd);
-        float specPow = mix(42.0, 96.0, td.sandMask);
-        col += sunCol * pow(max(dot(microN, H), 0.0), specPow) * wet * vis * 0.48;
+        float specPow = mix(46.0, 128.0, td.sandMask);
+        col += sunCol * pow(max(dot(microN, H), 0.0), specPow) * wet * vis * 0.52;
+        float wetFres = (0.04 + 0.45 * pow(1.0 - sat(dot(-rd, microN)), 4.0)) * wet * td.sandMask;
+        col = mix(col, skyColor(reflect(rd, microN), sunDir, sunCol) * 0.72, wetFres * 0.55);
       }
 
       if (isWater) {
         float ph = animPhase();
-        float amp = 1.0 - band(0.18, 2.2, footprint);
+        // Smooth footprint attenuation prevents any offshore horizon wave grating!
+        float amp = 1.0 - band(0.10, 1.15, footprint);
         vec2 cap = vec2(
           vnoise(q * 0.55 + vec2(sin(ph), cos(ph)) * 0.45) - vnoise(q * 0.55 + vec2(0.18, 0.0) + vec2(sin(ph), cos(ph)) * 0.45),
           vnoise(q * 0.58 + vec2(cos(ph), -sin(ph)) * 0.45) - vnoise(q * 0.58 + vec2(0.0, 0.18) + vec2(cos(ph), -sin(ph)) * 0.45)
         );
-        vec3 wn = normalize(vec3((-wf.grad.x * 1.9 + 0.105 * cap.x) * amp,
+        vec3 wn = normalize(vec3((-wf.grad.x * 1.75 + 0.105 * cap.x) * amp,
                                  1.0,
-                                 (-wf.grad.y * 1.9 + 0.105 * cap.y) * amp));
+                                 (-wf.grad.y * 1.75 + 0.105 * cap.y) * amp));
 
         vec3 refr = refract(rd, wn, 1.0 / 1.333);
         float pathLen = depth / max(0.38, -refr.y);
@@ -693,10 +713,10 @@ void main() {
 
         vec3 tr = exp(-truePath * vec3(0.45, 0.13, 0.082));
         float caust = sq(ridge2(bedUV * 0.45 + vec2(0.35 * sin(ph), 0.35 * cos(ph))));
-        vec3 bedCol = mix(vec3(0.16, 0.15, 0.13), vec3(0.74, 0.67, 0.52), td.sandMask) *
+        vec3 bedCol = mix(vec3(0.15, 0.14, 0.125), vec3(0.76, 0.68, 0.52), td.sandMask) *
                       (skyAmb * 0.85 + sunCol * max(0.18, sunDir.y) * vis) *
                       (0.86 + 0.28 * caust * exp(-0.24 * truePath));
-        vec3 volShallow = vec3(0.020, 0.33, 0.36);
+        vec3 volShallow = vec3(0.020, 0.34, 0.37);
         vec3 volDeep    = vec3(0.008, 0.058, 0.168);
         vec3 waterVol   = mix(volShallow, volDeep, band(1.4, 9.5, truePath));
         vec3 underCol   = bedCol * tr + waterVol * (1.0 - tr);
@@ -713,7 +733,6 @@ void main() {
         float swashLip = exp(-sq((depth - 0.14) / 0.16)) * band(0.28, 0.66, foamTex + 0.28 * wf.crestLine);
         float swashLace = (1.0 - band(0.18, 1.15, depth)) * pow(sat(foamWeb), 1.8) *
                           band(0.34, 0.70, foamTex + 0.24 * wf.crestLine) * 0.72;
-        // Secondary diffracted shoaling wave-crest whitecaps curving into both pocket bays
         float shoalCrest = band(0.25, 0.75, depth) * (1.0 - band(1.8, 4.2, depth)) *
                            pow(sat(wf.crestLine), 2.4) * band(0.32, 0.72, foamTex) * 0.68;
         float surfBand = wf.breaker * band(0.30, 0.68, foamTex + 0.30 * wf.crestLine);
