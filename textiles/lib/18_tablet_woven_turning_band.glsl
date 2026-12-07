@@ -88,8 +88,8 @@ float bandTwistPhase(float z) {
     float period = 1.48;
     float u = (z - TURN_Z) / period;
     float tri = abs(fract(u + 0.5) - 0.5) * 2.0; // 0 at TURN_Z, 1 at -1.08
-    // Smooth corners right at the reversal points
-    float s = sqrt(tri * tri + 0.012) - sqrt(0.012);
+    // Smooth turning-eye corners right at the reversal points (authentic untwist eye)
+    float s = sqrt(tri * tri + 0.024) - sqrt(0.024);
     return s * 10.6;
 }
 
@@ -303,22 +303,24 @@ BandHit evalWarpCord(vec3 p, int idx, float ph, float openAmt) {
 
 // Recessed weft selvedge turn loops peeking cleanly at the left and right edges of the woven band
 float evalWeftSelvedge(vec3 p) {
-    if (p.z > FELL_Z + 0.02 || p.z < -2.35) return 1e5;
+    float zEnd = FELL_Z - 0.040;
+    if (p.z > zEnd + 0.05 || p.z < -2.35) return max(p.z - zEnd, -2.35 - p.z) + 0.01;
     float edgeX = 4.5 * CORD_PITCH + 0.044;
     float dx = abs(p.x) - edgeX;
     if (abs(dx) > 0.08) return abs(dx) - 0.03;
 
-    float cy = bandCenterY(p.z);
+    float zClamped = clamp(p.z, -2.32, zEnd);
+    float cy = bandCenterY(zClamped);
     float dy = p.y - cy;
-    // Period of weft picks along band
     float weftPitch = 0.082;
-    float fz = (p.z - FELL_Z) / weftPitch;
-    float iz = floor(fz + 0.5);
-    float lz = p.z - (FELL_Z + iz * weftPitch);
+    float fz = (zClamped - zEnd) / weftPitch;
+    float iz = min(0.0, floor(fz + 0.5));
+    float lz = p.z - (zEnd + iz * weftPitch);
 
-    // Small U-shaped weft turn bight peeking out between cords at the band selvedge
-    float loopD = length(vec2(max(dx, 0.0), length(vec2(dy, lz * 0.72)) - 0.018)) - 0.013;
-    return loopD;
+    // Clean U-shaped weft turn bight seated cleanly behind the fell line (zero fell-line stipple!)
+    float loopD = length(vec2(max(dx, 0.0), length(vec2(dy, lz * 0.72)) - 0.017)) - 0.0125;
+    float capZ = max(p.z - (zEnd + 0.015), -2.33 - p.z);
+    return max(loopD, capZ);
 }
 
 // Upright pack of 10 chamfered square birchwood weaving tablets with 4 drilled corner holes!
@@ -565,9 +567,9 @@ vec3 shadeBench(vec3 p, vec3 rd, int mode) {
     vec3 hKey = safeNorm(keyDir + v);
     col += keyCol * pow(max(dot(n, hKey), 0.0), 28.0) * 0.06 * sh;
 
-    float distFade = smoothstep(2.4, 8.2, length(p.xz));
-    vec3 horizon = (mode == 1) ? vec3(0.095) : vec3(0.056, 0.054, 0.060);
-    return mix(col, horizon, distFade * 0.72);
+    float distFade = smoothstep(2.0, 6.2, length(p.xz));
+    vec3 horizon = (mode == 1) ? vec3(0.085) : vec3(0.048, 0.046, 0.052);
+    return mix(col, horizon, distFade);
 }
 
 vec3 shadeHero(vec3 p, vec3 n, vec3 rd, BandHit hit, int mode) {
@@ -578,35 +580,59 @@ vec3 shadeHero(vec3 p, vec3 n, vec3 rd, BandHit hit, int mode) {
     float sh = calcShadow(p + n * 0.009, keyDir, 14.0);
     float ao = calcAO(p, n);
 
-    // Warm honeyed birchwood / horn weaving tablets
+    // Museum-crafted quarter-sawn honeyed birchwood weaving tablets with incised border & corner index marks
     if (hit.matId == 5) {
-        vec2 lp = hit.localP.yz * vec2(24.0, 6.5) + vec2(hit.idSeed * 11.0, 0.0);
+        vec2 lyz = hit.localP.yz;
+        vec2 lp = lyz * vec2(26.0, 7.2) + vec2(hit.idSeed * 11.0, 0.0);
         float wNoise = fbm2(lp * 0.55);
-        float rings = 0.5 + 0.5 * sin(lp.x * 1.65 + wNoise * 5.2);
-        float fineStreak = vnoise(hit.localP.yz * vec2(90.0, 14.0) + hit.idSeed * 7.0);
-        // Subtle charred/burnished darkening right around the 4 drilled corner holes & card rim
-        vec2 qHole = abs(hit.localP.yz) - vec2(HOLE_OFF);
-        float nearHole = 1.0 - smoothstep(0.027, 0.056, length(qHole));
-        float nearEdge = smoothstep(CARD_HALF - 0.036, CARD_HALF, max(abs(hit.localP.y), abs(hit.localP.z)));
+        float rings = 0.5 + 0.5 * sin(lp.x * 1.75 + wNoise * 5.4);
+        float fineStreak = vnoise(lyz * vec2(110.0, 16.0) + hit.idSeed * 7.0);
+        float pores = smoothstep(0.66, 0.94, vnoise(lyz * vec2(190.0, 42.0) + hit.idSeed * 13.0));
+        // Quarter-sawn subtle medullary ray flecks across grain
+        float rays = smoothstep(0.68, 0.90, vnoise(lyz * vec2(18.0, 120.0) + hit.idSeed * 5.0));
 
-        vec3 birch = mix(vec3(0.32, 0.19, 0.09), vec3(0.62, 0.43, 0.22), 0.52 * rings + 0.30 * wNoise + 0.18 * fineStreak);
-        birch *= (1.0 - 0.32 * nearHole - 0.18 * nearEdge);
+        // Thread-rub burnished bevel around the 4 drilled corner holes + darkened chamfered rim
+        vec2 qHole = abs(lyz) - vec2(HOLE_OFF);
+        float rHole = length(qHole);
+        float nearHole = 1.0 - smoothstep(0.028, 0.056, rHole);
+        float holeRimRing = exp(-sq((rHole - 0.036) / 0.0045));
+        float maxEdge = max(abs(lyz.x), abs(lyz.y));
+        float nearEdge = smoothstep(CARD_HALF - 0.034, CARD_HALF, maxEdge);
+
+        // Historical incised square framing groove & tiny corner weaver's orientation dot (corner A)
+        float faceMask = smoothstep(0.006, 0.010, abs(hit.localP.x));
+        float frameGroove = exp(-sq((maxEdge - 0.174) / 0.0032)) * smoothstep(0.044, 0.058, rHole) * faceMask;
+        // Subtle corner A orientation ring-dot & opposite corner C double-dot for card tracking
+        float dotA = (1.0 - smoothstep(0.008, 0.013, length(lyz - vec2(0.072, 0.072)))) * faceMask;
+        float dotC = (1.0 - smoothstep(0.007, 0.011, length(lyz - vec2(-0.072, -0.072)))) * faceMask;
+        float inlay = sat(frameGroove * 0.65 + (dotA + dotC) * 0.85);
+
+        vec3 birch = mix(vec3(0.30, 0.175, 0.080), vec3(0.64, 0.44, 0.215), 0.48 * rings + 0.30 * wNoise + 0.22 * fineStreak);
+        birch += vec3(0.07, 0.05, 0.025) * rays;
+        birch *= (1.0 - 0.26 * pores - 0.34 * nearHole - 0.20 * nearEdge);
+        // Burnished dark walnut inlay in incised framing groove & corner dots
+        birch = mix(birch, vec3(0.11, 0.065, 0.032), inlay);
         if (mode == 1) {
-            birch = vec3(mix(0.24, 0.48, 0.52 * rings + 0.30 * wNoise + 0.18 * fineStreak) * (1.0 - 0.32 * nearHole - 0.18 * nearEdge));
+            float bw = mix(0.24, 0.50, 0.48 * rings + 0.30 * wNoise + 0.22 * fineStreak)
+                     * (1.0 - 0.24 * pores - 0.34 * nearHole - 0.20 * nearEdge);
+            birch = vec3(mix(bw, 0.10, inlay));
         }
 
-        vec3 nWood = safeNorm(n + vec3(0.0, (rings - 0.5) * 0.06, (wNoise - 0.5) * 0.06));
+        vec3 nWood = safeNorm(n + vec3(0.0, (rings - 0.5) * 0.08 - frameGroove * 0.14 * sign(lyz.x),
+                                            (wNoise - 0.5) * 0.07 - frameGroove * 0.14 * sign(lyz.y)));
         float ndl = max(dot(nWood, keyDir), 0.0);
         float ndf = max(dot(nWood, fillDir), 0.0);
         float ndr = max(dot(nWood, rimDir), 0.0);
 
-        vec3 amb = (mode == 1) ? vec3(0.14) : vec3(0.09, 0.085, 0.085);
+        vec3 amb = (mode == 1) ? vec3(0.13) : vec3(0.085, 0.080, 0.080);
         vec3 col = birch * (amb + keyCol * ndl * (0.14 + 0.86 * sh) + fillCol * ndf * 0.58 + rimCol * ndr * 0.36) * ao;
 
         vec3 hKey = safeNorm(keyDir + v);
-        float spec = pow(max(dot(nWood, hKey), 0.0), 34.0) * 0.28 * sh;
-        float fres = 0.03 + 0.14 * pow(max(1.0 - max(dot(nWood, v), 0.0), 1e-5), 4.0);
-        col += keyCol * spec + mix(birch, vec3(0.95), 0.4) * fres * 0.22 * ao;
+        // Subtle extra satin polish right along the thread-worn hole rim!
+        float specPow = mix(36.0, 56.0, holeRimRing);
+        float spec = pow(max(dot(nWood, hKey), 0.0), specPow) * (0.28 + 0.24 * holeRimRing) * (1.0 - 0.6 * inlay) * sh;
+        float fres = 0.03 + 0.16 * pow(max(1.0 - max(dot(nWood, v), 0.0), 1e-5), 4.0);
+        col += keyCol * spec + mix(birch, vec3(0.95, 0.90, 0.82), 0.38) * fres * 0.24 * ao;
         return col;
     }
 
@@ -737,8 +763,8 @@ vec3 renderSample(vec2 subOff) {
         if (groundT < FAR) {
             return shadeBench(eye + rd * groundT, rd, uLightMode);
         }
-        vec3 bg = (uLightMode == 1) ? vec3(0.095) : vec3(0.056, 0.054, 0.062);
-        return bg * (0.85 + 0.30 * sat(rd.y + 0.2));
+        vec3 bg = (uLightMode == 1) ? vec3(0.085) : vec3(0.048, 0.046, 0.052);
+        return bg * (0.94 + 0.12 * sat(rd.y + 0.1));
     }
 
     vec3 p = eye + rd * t;

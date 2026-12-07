@@ -121,6 +121,7 @@ struct ClothHit {
     float angle;
     vec3 tangent;
     float idSeed;
+    vec2 crossUV;  // local normalized cross-section coords for realistic sheared 3-ply yarn tips
 };
 
 // Evaluate one 3D plain-woven cloth layer (System A if isA=true, System B if isA=false)
@@ -132,6 +133,7 @@ ClothHit evalClothLayer(vec3 p, float layerY, float boundDist, bool isA, float s
     best.angle = 0.0;
     best.tangent = vec3(1.0, 0.0, 0.0);
     best.idSeed = 0.0;
+    best.crossUV = vec2(0.0);
 
     // Slope-corrected normal distance so steeply curved pocket walls keep round yarns!
     float invSlope = inversesqrt(1.0 + slopeX * slopeX + slopeZ * slopeZ);
@@ -200,6 +202,7 @@ ClothHit evalClothLayer(vec3 p, float layerY, float boundDist, bool isA, float s
             best.angle = phi;
             best.tangent = safeNorm(vec3(0.0, slopeZ + dCrimpDz, 1.0));
             best.idSeed = seed;
+            best.crossUV = vec2(lx, ly) / YARN_R;
         }
     }
 
@@ -253,6 +256,7 @@ ClothHit evalClothLayer(vec3 p, float layerY, float boundDist, bool isA, float s
             best.angle = phi;
             best.tangent = safeNorm(vec3(1.0, slopeX + dCrimpDx, 0.0));
             best.idSeed = seed;
+            best.crossUV = vec2(lz, ly) / YARN_R;
         }
     }
 
@@ -269,6 +273,7 @@ ClothHit evalTieThread(vec3 p, vec2 anchorXZ, float ph, float openAmt, float see
     h.angle = 0.0;
     h.tangent = vec3(0.0, 1.0, 0.0);
     h.idSeed = seed;
+    h.crossUV = vec2(0.0);
 
     vec2 dXZ = p.xz - anchorXZ;
     if (dot(dXZ, dXZ) > 0.06) {
@@ -320,6 +325,7 @@ ClothHit mapHero(vec3 p) {
     best.angle = 0.0;
     best.tangent = vec3(1.0, 0.0, 0.0);
     best.idSeed = 0.0;
+    best.crossUV = vec2(0.0);
 
     // Conservative AABB bound around entire double-cloth swatch
     vec3 bMin = vec3(-1.18, 0.00, -1.10);
@@ -354,12 +360,15 @@ ClothHit mapHero(vec3 p) {
     ClothHit hB = evalClothLayer(p, yB, bB, false, sBx, sBz);
     if (hB.d < best.d) best = hB;
 
-    // Two interior binding-tie ("stitcher") warp loops visibly bridging the open pocket throat
+    // Three interior binding-tie ("stitcher") warp loops visibly bridging the open pocket chamber
     ClothHit t1 = evalTieThread(p, vec2(0.16, 0.44), ph, openAmt, 0.31);
     if (t1.d < best.d) best = t1;
 
     ClothHit t2 = evalTieThread(p, vec2(0.44, 0.14), ph, openAmt, 0.77);
     if (t2.d < best.d) best = t2;
+
+    ClothHit t3 = evalTieThread(p, vec2(0.06, 0.10), ph, openAmt, 0.53);
+    if (t3.d < best.d) best = t3;
 
     best.d *= 0.72;
     return best;
@@ -476,10 +485,10 @@ vec3 shadeBench(vec3 p, vec3 rd, int mode) {
     vec2 g = abs(fract(p.xz * 2.0 + 0.5) - 0.5);
     float rule = (1.0 - smoothstep(0.004, 0.012, min(g.x, g.y))) * 0.09;
 
-    vec3 base = mix(vec3(0.085, 0.082, 0.078), vec3(0.135, 0.128, 0.120), 0.65 * stone + 0.35 * fine);
-    base += vec3(0.055, 0.052, 0.048) * rule;
+    vec3 base = mix(vec3(0.048, 0.046, 0.050), vec3(0.088, 0.084, 0.086), 0.65 * stone + 0.35 * fine);
+    base += vec3(0.042, 0.040, 0.038) * rule;
     if (mode == 1) {
-        base = vec3(mix(0.09, 0.14, 0.65 * stone + 0.35 * fine) + 0.045 * rule);
+        base = vec3(mix(0.06, 0.105, 0.65 * stone + 0.35 * fine) + 0.035 * rule);
     }
 
     float sh = calcShadow(p + vec3(0.0, 0.006, 0.0), keyDir, 15.0);
@@ -500,8 +509,8 @@ vec3 shadeBench(vec3 p, vec3 rd, int mode) {
     col += keyCol * spec;
 
     float distFade = smoothstep(2.4, 8.2, length(p.xz));
-    vec3 horizon = (mode == 1) ? vec3(0.10) : vec3(0.070, 0.068, 0.072);
-    return mix(col, horizon, distFade * 0.72);
+    vec3 horizon = (mode == 1) ? vec3(0.075) : vec3(0.045, 0.044, 0.048);
+    return mix(col, horizon, distFade * 0.75);
 }
 
 vec3 shadeHero(vec3 p, vec3 n, vec3 rd, ClothHit hit, int mode) {
@@ -551,18 +560,40 @@ vec3 shadeHero(vec3 p, vec3 n, vec3 rd, ClothHit hit, int mode) {
 
     float grooveAO = mix(0.46, 1.07, plyCleft);
     float fibMod = 0.82 + 0.26 * staple + 0.14 * (grain - 0.5);
-    albedo *= grooveAO * fibMod;
+
+    // Authentic 3-ply bundled yarn cross-section on sheared cutaway ends!
+    vec3 tDir = safeNorm(hit.tangent);
+    float endFace = smoothstep(0.42, 0.84, abs(dot(n, tDir)));
+    vec2 cu = rot2(hit.idSeed * TAU) * hit.crossUV;
+    // Distance to 3 tightly packed sub-ply circles inside the sheared yarn bundle
+    float dP0 = length(cu - vec2( 0.0,    0.42));
+    float dP1 = length(cu - vec2(-0.37, -0.22));
+    float dP2 = length(cu - vec2( 0.37, -0.22));
+    float minPly = min(dP0, min(dP1, dP2));
+    float plyBundle = 1.0 - smoothstep(0.32, 0.54, minPly);
+    // Stippled microscopic cut wool fibre dots inside each of the 3 bundled plies
+    float cutDots = vnoise(cu * 18.0 + hit.idSeed * 19.0) * 0.6 + vnoise(cu * 36.0 - hit.idSeed * 11.0) * 0.4;
+    float endMod = mix(0.44, 1.12, plyBundle) * (0.76 + 0.44 * cutDots);
+
+    // Crisp mechanical crease shading along the L-shaped layer-interchange seam wall
+    float pm = pocketMask(p.xz);
+    float seamCrease = 4.0 * pm * (1.0 - pm);
+    float seamAO = 1.0 - 0.22 * seamCrease * (1.0 - sat(n.y));
+
+    float totalMod = mix(grooveAO * fibMod, endMod, endFace) * seamAO;
+    albedo *= totalMod;
 
     if (mode == 1) {
         float lv = (hit.matId == 1) ? 0.16 : ((hit.matId == 2) ? 0.68 : ((hit.matId == 3) ? 0.28 : ((hit.matId == 4) ? 0.50 : 0.76)));
-        albedo = vec3(lv * dyeVar * grooveAO * fibMod);
+        albedo = vec3(lv * dyeVar * totalMod);
         sssTint = vec3(0.55);
     }
 
-    vec3 tDir = safeNorm(hit.tangent);
     vec3 bDir = safeNorm(cross(n, tDir));
     float fibSlope = sin(hit.arc * 175.0 * twistSign + hit.angle * 22.0 + fibWarp);
-    vec3 nMicro = safeNorm(n + bDir * (fibSlope * 0.22 + (grain - 0.5) * 0.12));
+    vec3 sidePerturb = bDir * (fibSlope * 0.22 + (grain - 0.5) * 0.12);
+    vec3 endPerturb  = vec3((cutDots - 0.5) * 0.28, (plyBundle - 0.5) * 0.22, (cutDots - 0.5) * 0.28);
+    vec3 nMicro = safeNorm(n + mix(sidePerturb, endPerturb, endFace));
 
     float wrapDiff = sat((dot(nMicro, keyDir) + 0.24) / 1.24);
     float ndf = max(dot(nMicro, fillDir), 0.0);
@@ -582,8 +613,8 @@ vec3 shadeHero(vec3 p, vec3 n, vec3 rd, ClothHit hit, int mode) {
     float openAmt = sat(uOpen);
     float yA, yB;
     clothHeights(p.xz, ph, openAmt, yA, yB);
-    float inPocketShadow = (p.y < yA - 0.04) ? smoothstep(0.0, 0.24, clothACutMask(p.xz)) * pocketMask(p.xz) : 0.0;
-    float cavityAO = mix(1.0, 0.42, inPocketShadow);
+    float inPocketShadow = (p.y < yA - 0.04) ? smoothstep(0.0, 0.22, clothACutMask(p.xz)) * pocketMask(p.xz) : 0.0;
+    float cavityAO = mix(1.0, 0.30, inPocketShadow);
 
     vec3 amb = (mode == 1)
         ? vec3(0.12 + 0.07 * n.y)
@@ -626,18 +657,16 @@ vec3 renderSample(vec2 subOff) {
     vec3 eye, at;
     float focal;
     if (uCamMode == 1) {
-        // ~2.5x Macro close-up right at the pocket cutaway mouth, interior stitcher tie
-        // threads, and L-shaped layer-interchange seam where indigo and burgundy swap faces
-        eye   = vec3(0.96 + sway * 0.35, 0.56, 1.02);
+        // ~2.5x Macro close-up right at the pocket cutaway mouth, 3-ply sheared yarn ends,
+        // interior stitcher tie threads, and L-shaped layer-interchange seam
+        eye   = vec3(0.92 + sway * 0.35, 0.52, 0.98);
         at    = vec3(0.16, 0.17, 0.22);
-        focal = 3.05;
+        focal = 3.12;
     } else {
-        // Hero 3/4 oblique view looking into the cutaway hollow pocket, showing the
-        // lifted indigo/cream upper flap, exposed burgundy/ochre lower cloth, interior
-        // binding ties, and reversed-colorway layer-interchange border
-        eye   = vec3(1.24 + sway, 1.04, 1.44);
-        at    = vec3(-0.02, 0.14, 0.04);
-        focal = 2.55;
+        // Hero 3/4 oblique view framing the entire double-cloth cutaway specimen tightly
+        eye   = vec3(1.14 + sway, 0.90, 1.34);
+        at    = vec3(0.00, 0.14, 0.08);
+        focal = 2.66;
     }
 
     vec3 fwd   = safeNorm(at - eye);
@@ -655,7 +684,7 @@ vec3 renderSample(vec2 subOff) {
         if (groundT < FAR) {
             return shadeBench(eye + rd * groundT, rd, uLightMode);
         }
-        vec3 bg = (uLightMode == 1) ? vec3(0.10) : vec3(0.070, 0.068, 0.074);
+        vec3 bg = (uLightMode == 1) ? vec3(0.075) : vec3(0.045, 0.044, 0.050);
         return bg * (0.85 + 0.30 * sat(rd.y + 0.2));
     }
 

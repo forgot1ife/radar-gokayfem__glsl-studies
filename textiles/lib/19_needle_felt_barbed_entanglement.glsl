@@ -136,23 +136,23 @@ float evalNeedle(vec3 p, float lift, out float barbFactor) {
     float rXZ = length(q.xz);
     if (rXZ > 0.16) return rXZ - 0.08;
 
-    // Height q.y = 0 at sharp tip, 0..0.78 sleek equilateral-triangular barbed blade,
-    // 0.78..0.96 smooth tapered shoulder, 0.96..1.90 round cylindrical tool-steel shank
-    float tipTaper = smoothstep(0.0, 0.18, q.y);
-    float bladeR = mix(0.003, 0.042, tipTaper) * (1.0 + 0.08 * smoothstep(0.18, 0.78, q.y));
+    // Height q.y = 0 at sharp tip, 0..0.78 precision equilateral-triangular barbed blade,
+    // 0.78..0.98 tapered cylindrical shoulder, 0.98..1.90 polished round tool-steel shank
+    float tipTaper = smoothstep(0.0, 0.16, q.y);
+    float bladeR = mix(0.0025, 0.036, tipTaper) * (1.0 + 0.07 * smoothstep(0.16, 0.78, q.y));
 
-    float dTri = sdEqTriangle2D(q.xz, bladeR * 0.90) - 0.0038;
-    float shankR = mix(0.040, 0.056, smoothstep(0.74, 0.96, q.y));
+    float dTri = sdEqTriangle2D(q.xz, bladeR * 0.90) - 0.0028;
+    float shankR = mix(0.035, 0.049, smoothstep(0.76, 0.98, q.y));
     float dShank = rXZ - shankR;
-    float blendShank = smoothstep(0.74, 0.92, q.y);
+    float blendShank = smoothstep(0.76, 0.94, q.y);
     float dBody = mix(dTri, dShank, blendShank);
 
     float dCapBot = -q.y;
     float dCapTop = q.y - 1.90;
     dBody = max(dBody, max(dCapBot, dCapTop));
 
-    // Carve 4 crisp, staggered angled downward-facing sawtooth barb notches along each of the 3 sharp edges!
-    if (q.y > 0.12 && q.y < 0.74 && rXZ < 0.09) {
+    // Carve 4 precision-stamped, fine angled downward-facing micro-barbs along each of the 3 sharp edges!
+    if (q.y > 0.11 && q.y < 0.72 && rXZ < 0.08) {
         const vec2 edgeDirs[3] = vec2[3](
             vec2( 0.0,       1.0),
             vec2(-0.866025, -0.5),
@@ -163,23 +163,23 @@ float evalNeedle(vec3 p, float lift, out float barbFactor) {
             vec2 perp = vec2(-dir.y, dir.x);
             float along = dot(q.xz, dir);
             float side  = abs(dot(q.xz, perp));
-            if (along < 0.015 || side > 0.036) continue;
+            if (along < 0.012 || side > 0.030) continue;
 
-            float yOff = 0.18 + float(e) * 0.034;
-            float spacing = 0.128;
+            float yOff = 0.16 + float(e) * 0.036;
+            float spacing = 0.125;
             float idx = clamp(floor((q.y - yOff) / spacing + 0.5), 0.0, 3.0);
             float yb = yOff + idx * spacing;
 
             float dy = q.y - yb;
-            float rEdge = bladeR * 1.04;
-            // Clean machined angled sawtooth undercut: steep upper hook lip, gentle lower ramp
-            float upperCut = -(along - (rEdge - 0.022)) * 0.62 + (dy - 0.006) * 0.78;
-            float lowerCut = -(along - (rEdge - 0.016)) * 0.76 - (dy + 0.016) * 0.65;
-            float dNotch = max(max(upperCut, lowerCut), side - 0.024);
-            if (-dNotch > dBody - 0.004) {
-                barbFactor = max(barbFactor, smoothstep(0.008, -0.004, dNotch));
+            float rEdge = bladeR * 1.03;
+            // Fine machined precision barb undercut (compact, crisp hook notch)
+            float upperCut = -(along - (rEdge - 0.014)) * 0.56 + (dy - 0.004) * 0.83;
+            float lowerCut = -(along - (rEdge - 0.011)) * 0.80 - (dy + 0.011) * 0.60;
+            float dNotch = max(max(upperCut, lowerCut), side - 0.017);
+            if (-dNotch > dBody - 0.003) {
+                barbFactor = max(barbFactor, smoothstep(0.006, -0.003, dNotch));
             }
-            dBody = smax(dBody, -dNotch, 0.0018);
+            dBody = smax(dBody, -dNotch, 0.0014);
         }
     }
 
@@ -222,9 +222,12 @@ float woolDyeMix(vec3 p, float lift) {
     float totalPull = max(pullHero, max(pullPrev1, pullPrev2));
 
     // Fine vertical streaky fibre tendrils dragged down along each punch column
-    float wisp = 0.048 * (vnoise3(p * vec3(28.0, 7.0, 28.0)) - 0.5);
+    float wispH = 0.038 * (vnoise3(p * vec3(28.0, 9.0, 28.0)) - 0.5);
+    float wispV = 0.062 * (vnoise3(p * vec3(46.0, 4.5, 46.0)) - 0.5);
+    float vertZone = sat(totalPull * 4.5);
+    float wisp = mix(wispH, wispV, vertZone);
     float rovingMask = 1.0 - smoothstep(0.46, 0.74, rovingRad + (fbm3(p * 5.0) - 0.5) * 0.14);
-    float heightMask = smoothstep(topBoundary - totalPull - 0.018 + wisp, topBoundary - totalPull + 0.018 + wisp, p.y);
+    float heightMask = smoothstep(topBoundary - totalPull - 0.016 + wisp, topBoundary - totalPull + 0.016 + wisp, p.y);
     return sat(heightMask * rovingMask);
 }
 
@@ -282,37 +285,51 @@ float evalHeroStrands(vec3 p, float lift, out int strandColor, out vec3 strandTa
     float bestD = 1e5;
     vec3 qN = toNeedleLocal(p, lift);
 
-    // 14 delicate, organic wispy wool filaments caught in the triangular needle's barbs!
+    // 14 organic, closely hugging wispy wool filaments:
+    // 10 caught directly in the lower & mid steel barbs and curving tightly down into the punch funnel
+    // (no stiff high guy-wires!), plus 4 curling roving wisps hugging the crater rim!
     for (int i = 0; i < 14; i++) {
         float fi = float(i);
-        float edgeIdx = mod(fi, 3.0);
-        float tier = floor(mod(fi, 9.0) / 3.0);
-        float ang = (edgeIdx == 0.0 ? 1.5708 : (edgeIdx == 1.0 ? 3.6652 : 5.7596));
         float seed = hash12(vec2(fi, 31.7));
         float seed2 = hash12(vec2(fi, 73.1));
 
-        // Anchor A: seated cleanly inside one of the needle's angled barb notches
-        float yb = 0.18 + edgeIdx * 0.034 + tier * 0.128 + (seed2 - 0.5) * 0.008;
-        vec3 P0 = vec3(cos(ang) * 0.035, yb + 0.002, sin(ang) * 0.035);
+        vec3 P0, P1, P2;
+        if (i < 10) {
+            float edgeIdx = mod(fi, 3.0);
+            // Keep caught fibres strictly on lower & mid barbs inside/just above the punch crater!
+            float tier = (i < 6) ? floor(fi / 3.0) : (0.5 + 0.5 * mod(fi, 2.0));
+            float ang = (edgeIdx == 0.0 ? 1.5708 : (edgeIdx == 1.0 ? 3.6652 : 5.7596));
+            float yb = 0.16 + edgeIdx * 0.036 + tier * 0.125 + (seed2 - 0.5) * 0.008;
+            // Anchor A: seated snugly inside the precision barb undercut notch
+            P0 = vec3(cos(ang) * 0.031, yb + 0.001, sin(ang) * 0.031);
 
-        // Anchor B: rooted cleanly INSIDE the cinnamon roving crater rim (behind cutaway plane!)
-        float outAng = ang + (seed - 0.5) * 1.35;
-        float outRad = 0.11 + 0.20 * seed2;
-        vec3 pRovWorld = vec3(
-            NEEDLE_XZ.x + cos(outAng) * outRad,
-            0.29 + 0.08 * hash12(vec2(fi, 7.1)) - 0.025 * tier,
-            min(NEEDLE_XZ.y + sin(outAng) * outRad, CUT_Z - 0.022)
-        );
-        vec3 P2 = toNeedleLocal(pRovWorld, lift);
+            // Anchor B: rooted tightly into the nearby crater wall & roving lip
+            float outAng = ang + (seed - 0.5) * 1.45;
+            float outRad = 0.085 + 0.115 * seed2;
+            vec3 pRovWorld = vec3(
+                NEEDLE_XZ.x + cos(outAng) * outRad,
+                0.28 + 0.065 * hash12(vec2(fi, 7.1)) + 0.02 * tier,
+                min(NEEDLE_XZ.y + sin(outAng) * outRad, CUT_Z - 0.025)
+            );
+            P2 = toNeedleLocal(pRovWorld, lift);
 
-        // Organic curving wispy wool lock midpoint
-        vec3 perpDir = vec3(-sin(outAng), 0.0, cos(outAng));
-        vec3 P1 = mix(P0, P2, 0.45)
-                + vec3(cos(outAng) * 0.042, 0.038 + 0.032 * seed, sin(outAng) * 0.042)
-                + perpDir * ((seed - 0.5) * 0.068);
+            // Soft S-bow curling organically around the needle shaft rather than straight wire!
+            vec3 perpDir = vec3(-sin(outAng), 0.0, cos(outAng));
+            P1 = mix(P0, P2, 0.42)
+               + vec3(cos(outAng) * 0.030, -0.012 + 0.028 * seed, sin(outAng) * 0.030)
+               + perpDir * ((seed - 0.5) * 0.065);
+        } else {
+            // 4 delicate stray merino curls draping naturally across the roving crater lip
+            float a0 = (fi - 10.0) * 1.55 + 0.45;
+            vec3 w0 = vec3(NEEDLE_XZ.x + cos(a0) * 0.10, 0.34 + 0.03 * seed, min(NEEDLE_XZ.y + sin(a0) * 0.10, CUT_Z - 0.025));
+            vec3 w2 = vec3(NEEDLE_XZ.x + cos(a0 + 0.85) * 0.28, 0.32 + 0.04 * seed2, min(NEEDLE_XZ.y + sin(a0 + 0.85) * 0.28, CUT_Z - 0.03));
+            vec3 w1 = mix(w0, w2, 0.5) + vec3(0.0, 0.032 + 0.018 * seed, 0.0);
+            P0 = toNeedleLocal(w0, lift);
+            P1 = toNeedleLocal(w1, lift);
+            P2 = toNeedleLocal(w2, lift);
+        }
 
-        // 4-segment exact capsule polyline along quadratic Bezier P0 -> P1 -> P2
-        float rStrand = 0.0038 + 0.0014 * seed;
+        // 4-segment tapered smooth wool filament along quadratic Bezier P0 -> P1 -> P2
         vec3 prev = P0;
         for (int s = 1; s <= 4; s++) {
             float u = float(s) * 0.25;
@@ -320,6 +337,9 @@ float evalHeroStrands(vec3 p, float lift, out int strandColor, out vec3 strandTa
             vec3 curr = omt * omt * P0 + 2.0 * omt * u * P1 + u * u * P2;
             vec3 ba = curr - prev;
             float tSeg = sat(dot(qN - prev, ba) / max(dot(ba, ba), 1e-6));
+            float uGlob = (float(s - 1) + tSeg) * 0.25;
+            // Taper delicately toward the barb hook tip so strands read as fine wool locks!
+            float rStrand = mix(0.0026, 0.0048, uGlob) * (0.85 + 0.30 * seed);
             float ds = length(qN - (prev + ba * tSeg)) - rStrand;
             if (ds < bestD) {
                 bestD = ds;
@@ -515,17 +535,20 @@ void evalMattedFibres(vec3 p, float vertFlow, out float fibreVal, out vec3 gradP
     float s4 = 1.0 - abs(vnoise3(pw * vec3(74.0, 11.0, 74.0) + 41.0) * 2.0 - 1.0);
 
     float horiz = max(max(s1, s2), s3);
-    float fineHair = 0.5 + 0.5 * sin((pw.x * 95.0 + pw.z * 70.0) + 5.0 * vnoise3(p * 26.0));
-    float vertHair = 0.5 + 0.5 * sin((pw.x * 110.0 - pw.z * 85.0) + 4.5 * vnoise3(p * vec3(28.0, 8.0, 28.0)));
+    // High-frequency crisp prickly merino hair micro-filaments for tactile non-woven realism!
+    float fineHair1 = pow(max(1.0 - abs(vnoise3(pw * vec3(28.0, 145.0, 145.0)) * 2.0 - 1.0), 1e-4), 1.6);
+    float fineHair2 = pow(max(1.0 - abs(vnoise3(p2 * vec3(32.0, 155.0, 155.0) + 17.0) * 2.0 - 1.0), 1e-4), 1.6);
+    float fineHair = max(fineHair1, fineHair2);
+    float vertHair = pow(max(1.0 - abs(vnoise3(pw * vec3(145.0, 18.0, 145.0) + 29.0) * 2.0 - 1.0), 1e-4), 1.4);
 
-    float tangled = mix(horiz * 0.72 + fineHair * 0.28, max(s4, horiz * 0.65) * 0.75 + vertHair * 0.25, vertFlow);
+    float tangled = mix(horiz * 0.62 + fineHair * 0.38, max(s4, horiz * 0.58) * 0.62 + vertHair * 0.38, vertFlow);
     fibreVal = sat(tangled);
 
     // Crisp micro-normal perturbation from crisscrossing hair directions
     gradPerturb = vec3(
-        (s1 - s2) * 0.34 + (s4 - 0.5) * 0.38 * vertFlow,
-        (s3 - 0.5) * 0.28 * (1.0 - 0.5 * vertFlow),
-        (s2 - s3) * 0.34 + (vertHair - 0.5) * 0.28 * vertFlow
+        (s1 - s2) * 0.40 + (fineHair1 - fineHair2) * 0.32 + (s4 - 0.5) * 0.44 * vertFlow,
+        (s3 - 0.5) * 0.32 * (1.0 - 0.5 * vertFlow),
+        (s2 - s3) * 0.40 + (vertHair - 0.5) * 0.36 * vertFlow
     );
 }
 
@@ -555,9 +578,9 @@ vec3 shadeBench(vec3 p, vec3 rd, int mode) {
     vec3 amb = (mode == 1) ? vec3(0.14) : vec3(0.11, 0.115, 0.125);
     vec3 col = foam * (amb * padAO + keyCol * ndl * (0.14 + 0.86 * sh) + fillCol * ndf * 0.52);
 
-    float distFade = smoothstep(2.2, 8.0, length(p.xz));
-    vec3 horizon = (mode == 1) ? vec3(0.095) : vec3(0.062, 0.065, 0.072);
-    return mix(col, horizon, distFade * 0.72);
+    float distFade = smoothstep(1.9, 5.8, length(p.xz));
+    vec3 horizon = (mode == 1) ? vec3(0.088) : vec3(0.056, 0.059, 0.066);
+    return mix(col, horizon, distFade);
 }
 
 vec3 shadeHero(vec3 p, vec3 n, vec3 rd, FeltHit hit, int mode) {
@@ -568,23 +591,23 @@ vec3 shadeHero(vec3 p, vec3 n, vec3 rd, FeltHit hit, int mode) {
     float sh = calcShadow(p + n * 0.009, keyDir, 14.0);
     float ao = calcAO(p, n);
 
-    // 1. Brushed hardened tool-steel triangular barbed felting needle!
+    // 1. Precision hardened chrome/tool-steel triangular barbed felting needle!
     if (hit.matId == 2) {
         float ph = loopPhase();
         float lift = needleLift(ph, sat(uOpen));
         vec3 q = toNeedleLocal(p, lift);
 
-        // Longitudinal brushed machining marks along the steel shaft
-        float brush = vnoise2(vec2(atan(q.z, q.x) * 28.0, q.y * 8.0));
-        float fineScratch = vnoise2(vec2(atan(q.z, q.x) * 64.0, q.y * 42.0));
-        vec3 steel = mix(vec3(0.58, 0.62, 0.67), vec3(0.84, 0.87, 0.91), 0.65 * brush + 0.35 * fineScratch);
-        // Darken inside the machined barb undercut notches slightly so each barb reads crisply!
-        steel *= (1.0 - 0.32 * hit.barbAmt);
+        // Fine longitudinal precision-ground tool-steel marks along the shaft
+        float brush = vnoise2(vec2(atan(q.z, q.x) * 32.0, q.y * 6.0));
+        float fineScratch = vnoise2(vec2(atan(q.z, q.x) * 72.0, q.y * 38.0));
+        vec3 steel = mix(vec3(0.46, 0.50, 0.56), vec3(0.82, 0.86, 0.92), 0.62 * brush + 0.38 * fineScratch);
+        // Dark machined interior of the angled barb undercuts for razor-sharp barb readability
+        steel *= (1.0 - 0.46 * hit.barbAmt);
         if (mode == 1) {
-            steel = vec3(mix(0.46, 0.72, 0.65 * brush + 0.35 * fineScratch) * (1.0 - 0.32 * hit.barbAmt));
+            steel = vec3(mix(0.36, 0.70, 0.62 * brush + 0.38 * fineScratch) * (1.0 - 0.46 * hit.barbAmt));
         }
 
-        vec3 nSteel = safeNorm(n + vec3((brush - 0.5) * 0.06, 0.0, (fineScratch - 0.5) * 0.06));
+        vec3 nSteel = safeNorm(n + vec3((brush - 0.5) * 0.05, 0.0, (fineScratch - 0.5) * 0.05));
         float ndl = max(dot(nSteel, keyDir), 0.0);
         float ndf = max(dot(nSteel, fillDir), 0.0);
         float ndr = max(dot(nSteel, rimDir), 0.0);
@@ -592,22 +615,24 @@ vec3 shadeHero(vec3 p, vec3 n, vec3 rd, FeltHit hit, int mode) {
         vec3 hKey  = safeNorm(keyDir + v);
         vec3 hFill = safeNorm(fillDir + v);
         vec3 hRim  = safeNorm(rimDir + v);
-        float spK = pow(max(dot(nSteel, hKey), 0.0), 58.0) * sh;
-        float spF = pow(max(dot(nSteel, hFill), 0.0), 26.0);
-        float spR = pow(max(dot(nSteel, hRim), 0.0), 34.0);
+        float spK = pow(max(dot(nSteel, hKey), 0.0), 86.0) * sh;
+        float spF = pow(max(dot(nSteel, hFill), 0.0), 32.0);
+        float spR = pow(max(dot(nSteel, hRim), 0.0), 42.0);
 
-        // Crisp studio softbox reflection bands on the 3 flat triangular steel bevels
+        // High-contrast studio cyclorama softbox bands reflecting off the 3 flat triangular steel faces!
         vec3 refl = reflect(rd, nSteel);
-        float softbox = smoothstep(0.25, 0.85, refl.y) * 0.55
-                      + smoothstep(0.55, 0.92, dot(refl, safeNorm(vec3(-0.6, 0.5, 0.6)))) * 0.85
-                      + smoothstep(0.60, 0.95, dot(refl, safeNorm(vec3(0.7, 0.4, 0.4)))) * 0.45;
-        vec3 envCol = (mode == 1) ? vec3(0.22 + 0.65 * softbox)
-                                  : mix(vec3(0.14, 0.16, 0.19), vec3(0.95, 0.93, 0.90), sat(softbox));
+        float darkStudio = smoothstep(-0.35, 0.25, refl.y);
+        float softbox1 = smoothstep(0.58, 0.92, dot(refl, safeNorm(vec3(-0.62, 0.48, 0.62))));
+        float softbox2 = smoothstep(0.62, 0.94, dot(refl, safeNorm(vec3( 0.72, 0.38, 0.45))));
+        float softbox3 = smoothstep(0.68, 0.95, dot(refl, safeNorm(vec3( 0.12, 0.88, -0.35))));
+        float envLum = 0.08 + 0.14 * darkStudio + 1.05 * softbox1 + 0.62 * softbox2 + 0.75 * softbox3;
+        vec3 envCol = (mode == 1) ? vec3(sat(envLum * 0.82))
+                                  : mix(vec3(0.06, 0.07, 0.09), vec3(0.98, 0.96, 0.93), sat(envLum * 0.85));
 
-        float fres = 0.62 + 0.38 * pow(max(1.0 - max(dot(nSteel, v), 0.0), 1e-5), 3.0);
-        vec3 col = steel * (0.12 + 0.25 * ndl * sh + 0.14 * ndf) * ao
-                 + steel * envCol * fres * 0.68 * (0.35 + 0.65 * ao)
-                 + steel * (1.85 * spK * keyCol + 0.55 * spF * fillCol + 0.85 * spR * rimCol);
+        float fres = 0.68 + 0.32 * pow(max(1.0 - max(dot(nSteel, v), 0.0), 1e-5), 3.0);
+        vec3 col = steel * (0.06 + 0.18 * ndl * sh + 0.09 * ndf) * ao
+                 + steel * envCol * fres * 0.78 * (0.28 + 0.72 * ao)
+                 + mix(steel, vec3(1.0), 0.35) * (2.25 * spK * keyCol + 0.65 * spF * fillCol + 0.95 * spR * rimCol);
         return col;
     }
 
@@ -744,8 +769,8 @@ vec3 renderSample(vec2 subOff) {
         if (groundT < FAR) {
             return shadeBench(eye + rd * groundT, rd, uLightMode);
         }
-        vec3 bg = (uLightMode == 1) ? vec3(0.095) : vec3(0.062, 0.065, 0.072);
-        return bg * (0.85 + 0.30 * sat(rd.y + 0.2));
+        vec3 bg = (uLightMode == 1) ? vec3(0.088) : vec3(0.056, 0.059, 0.066);
+        return bg * (0.94 + 0.12 * sat(rd.y + 0.1));
     }
 
     vec3 p = eye + rd * t;

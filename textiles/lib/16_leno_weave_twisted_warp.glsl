@@ -137,8 +137,8 @@ YarnHit evalWarpStrand(vec3 q, float colX, float pairSign, bool isDoupe, float p
         return h;
     }
 
-    // Clamp to swatch Z span between brass lease rods
-    float zc = clamp(q.z, -1.26, 1.26);
+    // Clamp to swatch Z span meeting the front and back brass lease rods cleanly
+    float zc = clamp(q.z, -1.23, 1.23);
     for (int it = 0; it < 2; it++) {
         vec2 cxy = warpPosXZ(zc, pairSign, isDoupe, ph, openAmt);
         vec2 dxy = warpDerivXZ(zc, pairSign, isDoupe, ph, openAmt);
@@ -146,7 +146,7 @@ YarnHit evalWarpStrand(vec3 q, float colX, float pairSign, bool isDoupe, float p
         vec3 T = vec3(dxy.x, dxy.y, 1.0);
         vec3 diff = P - vec3(lx, q.y, q.z);
         float stepZ = dot(diff, T) / max(dot(T, T), 1e-5);
-        zc = clamp(zc - stepZ, -1.26, 1.26);
+        zc = clamp(zc - stepZ, -1.23, 1.23);
     }
 
     vec2 cxy = warpPosXZ(zc, pairSign, isDoupe, ph, openAmt);
@@ -202,7 +202,7 @@ YarnHit evalWeftPick(vec3 q, float rowZ, float ph, float openAmt, float rowId) {
         return h;
     }
 
-    float xc = clamp(q.x, -1.52, 1.52);
+    float xc = clamp(q.x, -1.42, 1.42);
     // Subtle organic reed-beat undulation and gentle vertical crimp at each warp pair
     float colPhase = xc / PITCH_X;
     float crimp = 0.008 * cos(TAU * colPhase) + 0.004 * sin(TAU * ph + rowId * 1.3);
@@ -236,11 +236,111 @@ float evalLeaseRods(vec3 q) {
     float dz = abs(abs(q.z) - rodZ);
     float dy = q.y + 0.01;
     float radial = length(vec2(dz, dy));
-    // Slight decorative turned collar near the rod ends
-    float endRing = 0.012 * exp(-sq((abs(q.x) - 1.48) / 0.04));
-    float dCyl = radial - (0.046 + endRing);
-    float dCap = abs(q.x) - 1.68;
+    // Turned brass decorative bead collars + recessed lathe grooves near the ends
+    float endRing = 0.014 * exp(-sq((abs(q.x) - 1.50) / 0.032))
+                  - 0.005 * exp(-sq((abs(q.x) - 1.44) / 0.015))
+                  - 0.005 * exp(-sq((abs(q.x) - 1.56) / 0.015));
+    float endTaper = -0.010 * smoothstep(1.58, 1.70, abs(q.x));
+    float dCyl = radial - (0.046 + endRing + endTaper);
+    float dCap = abs(q.x) - 1.70;
     return max(dCyl, dCap);
+}
+
+// Warp-tie lashing loops wrapping each ground & douping warp cleanly OVER and AROUND the brass lease rods
+YarnHit evalRodLashings(vec3 q, float colX, float pairSign, float colId) {
+    YarnHit h;
+    h.d = 1e5;
+    h.matId = 1;
+    h.arc = 0.0;
+    h.angle = 0.0;
+    h.tangent = vec3(0.0, 1.0, 0.0);
+    h.idSeed = 0.5;
+
+    float rodZ = 1.28;
+    float dz = abs(q.z) - rodZ;
+    float dy = q.y + 0.01;
+    if (abs(dz) > 0.12 || abs(dy) > 0.12) {
+        h.d = length(vec2(max(abs(dz) - 0.08, 0.0), max(abs(dy) - 0.08, 0.0)));
+        return h;
+    }
+
+    float lx = q.x - colX;
+    float ringR = 0.062; // seats snugly around the 0.046 brass lease rod!
+    float radYZ = length(vec2(dz, dy));
+    float ringAng = atan(dy, dz);
+
+    for (int s = 0; s < 2; s++) {
+        bool isDoupe = (s == 1);
+        float xOff = (isDoupe ? -1.0 : 1.0) * pairSign * 0.022;
+        float dx = lx - xOff;
+        float dist = length(vec2(dx, radYZ - ringR));
+        float r = (isDoupe ? R_DOUPE : R_GROUND) * 0.90;
+        float phi = atan(radYZ - ringR, dx);
+        float seed = hash12(vec2(colId, isDoupe ? 17.3 : 3.7));
+        float arcLen = ringAng * ringR + seed * 3.1;
+        float twistSign = isDoupe ? -1.0 : 1.0;
+        float plyLobe = abs(sin(0.5 * (arcLen * 56.0 * twistSign + 3.0 * phi)));
+        float plyProfile = 0.20 * r * (pow(max(plyLobe, 1e-4), 0.62) - 0.68);
+        float dLoop = dist - (r + plyProfile);
+        if (dLoop < h.d) {
+            h.d = dLoop;
+            h.matId = isDoupe ? 2 : 1;
+            h.arc = arcLen;
+            h.angle = phi;
+            h.tangent = safeNorm(vec3(0.0, cos(ringAng), -sin(ringAng) * sign(q.z)));
+            h.idSeed = seed;
+        }
+    }
+    return h;
+}
+
+// Continuous curved indigo weft selvedge U-turn loops joining adjacent weft picks at x = +-1.42
+YarnHit evalWeftSelvedgeLoops(vec3 q, float ph) {
+    YarnHit h;
+    h.d = 1e5;
+    h.matId = 3;
+    h.arc = 0.0;
+    h.angle = 0.0;
+    h.tangent = vec3(0.0, 0.0, 1.0);
+    h.idSeed = 0.4;
+
+    float edgeX = 1.42;
+    float absX = abs(q.x);
+    if (absX < edgeX - 0.08) {
+        h.d = (edgeX - 0.06) - absX;
+        return h;
+    }
+
+    float sideSign = (q.x >= 0.0) ? 1.0 : -1.0;
+    // Left selvedge connects pairs (-2,-1) and (0,+1); right selvedge connects (-1,0) and (+1,+2)
+    float pairMid0 = (sideSign < 0.0) ? -1.5 * PITCH_Z : -0.5 * PITCH_Z;
+    float pairMid1 = (sideSign < 0.0) ?  0.5 * PITCH_Z :  1.5 * PITCH_Z;
+    float midZ = (abs(q.z - pairMid0) < abs(q.z - pairMid1)) ? pairMid0 : pairMid1;
+
+    float Rloop = 0.5 * PITCH_Z;
+    vec2 relXZ = vec2(absX - edgeX, q.z - midZ);
+    // Only outer semicircle (relXZ.x >= 0) forms the U-turn bight
+    float ang = atan(relXZ.y, max(relXZ.x, 0.0));
+    vec2 closestXZ = vec2(cos(ang), sin(ang)) * Rloop;
+    float dXZ = length(relXZ - closestXZ);
+    // Subtle organic wave matching weft picks
+    float yOff = 0.004 * sin(TAU * ph + midZ * 2.0);
+    vec3 rel = vec3(relXZ.x - closestXZ.x, q.y - yOff, relXZ.y - closestXZ.y);
+    float dist = length(rel);
+
+    float r = R_WEFT * 0.94;
+    vec3 T = safeNorm(vec3(-sin(ang) * sideSign, 0.0, cos(ang)));
+    vec3 radDir = safeNorm(vec3(cos(ang) * sideSign, 0.0, sin(ang)));
+    float phi = atan(rel.y, dot(rel, radDir));
+    float arcLen = ang * Rloop + 4.7;
+    float plyLobe = abs(sin(0.5 * (arcLen * 42.0 + 3.0 * phi)));
+    float plyProfile = 0.20 * r * (pow(max(plyLobe, 1e-4), 0.62) - 0.68);
+
+    h.d = dist - (r + plyProfile);
+    h.arc = arcLen;
+    h.angle = phi;
+    h.tangent = T;
+    return h;
 }
 
 // Full hero scene evaluation
@@ -298,9 +398,15 @@ YarnHit mapHero(vec3 p) {
 
         YarnHit hd = evalWarpStrand(q, colX, pairSign, true, ph, openAmt, ix + 20.0);
         if (hd.d < best.d) best = hd;
+
+        // Loom lashing loops wrapping each warp pair around front & back brass lease rods
+        if (abs(abs(q.z) - 1.28) < 0.14) {
+            YarnHit hl = evalRodLashings(q, colX, pairSign, ix + 10.0);
+            if (hl.d < best.d) best = hl;
+        }
     }
 
-    // 3. Spaced horizontal weft picks (5 picks: iz = -2..+2)
+    // 3. Spaced horizontal weft picks (5 picks: iz = -2..+2) + curved selvedge U-turns
     float fz = q.z / PITCH_Z;
     float baseIz = clamp(floor(fz + 0.5), -2.0, 2.0);
     float zStep = (fz >= baseIz) ? 1.0 : -1.0;
@@ -313,6 +419,11 @@ YarnHit mapHero(vec3 p) {
 
         YarnHit hw = evalWeftPick(q, rowZ, ph, openAmt, iz + 30.0);
         if (hw.d < best.d) best = hw;
+    }
+
+    if (abs(q.x) > 1.32 && abs(q.z) < 1.18) {
+        YarnHit hs = evalWeftSelvedgeLoops(q, ph);
+        if (hs.d < best.d) best = hs;
     }
 
     // Conservative Lipschitz safety scale for the arched + plied SDF
@@ -490,21 +601,32 @@ vec3 shadeHero(vec3 p, vec3 n, vec3 rd, YarnHit hit, int mode) {
     float sh = calcShadow(p + n * 0.012, keyDir, 14.0);
     float ao = calcAO(p, n);
 
-    // Turned antique brass loom lease rods
+    // Turned antique burnished brass loom lease rods with patinated lathe rings
     if (hit.matId == 4) {
-        float brush = fbm2(vec2(hit.arc * 24.0, hit.angle * 3.0));
-        vec3 brass = mix(vec3(0.56, 0.42, 0.22), vec3(0.72, 0.55, 0.29), brush);
-        if (mode == 1) brass = vec3(mix(0.32, 0.44, brush));
-        float ndl = max(dot(n, keyDir), 0.0);
-        float ndf = max(dot(n, fillDir), 0.0);
+        float lathe = 0.5 + 0.5 * sin(hit.arc * 165.0);
+        float brush = fbm2(vec2(hit.arc * 18.0, hit.angle * 4.0));
+        float patina = exp(-sq((abs(hit.arc) - 1.44) / 0.022)) + exp(-sq((abs(hit.arc) - 1.56) / 0.022));
+        vec3 brass = mix(vec3(0.42, 0.28, 0.10), vec3(0.76, 0.56, 0.22), 0.62 * brush + 0.38 * lathe);
+        brass *= (1.0 - 0.42 * sat(patina));
+        if (mode == 1) brass = vec3(mix(0.24, 0.46, 0.62 * brush + 0.38 * lathe) * (1.0 - 0.42 * sat(patina)));
+
+        vec3 nBrass = safeNorm(n + vec3((lathe - 0.5) * 0.06, 0.0, (brush - 0.5) * 0.04));
+        float ndl = max(dot(nBrass, keyDir), 0.0);
+        float ndf = max(dot(nBrass, fillDir), 0.0);
         vec3 hKey = safeNorm(keyDir + v);
         vec3 hFill = safeNorm(fillDir + v);
-        float spK = pow(max(dot(n, hKey), 0.0), 42.0) * sh;
-        float spF = pow(max(dot(n, hFill), 0.0), 18.0);
-        float fres = pow(max(1.0 - max(dot(n, v), 0.0), 1e-5), 4.0);
-        vec3 col = brass * (0.14 + 0.55 * ndl * sh + 0.22 * ndf) * ao
-                 + brass * (1.25 * spK * keyCol + 0.35 * spF * fillCol)
-                 + mix(brass, vec3(0.9), 0.35) * fres * 0.25;
+        float spK = pow(max(dot(nBrass, hKey), 0.0), 68.0) * sh;
+        float spBroad = pow(max(dot(nBrass, hKey), 0.0), 18.0) * sh;
+        float spF = pow(max(dot(nBrass, hFill), 0.0), 22.0);
+        vec3 refl = reflect(rd, nBrass);
+        float envBand = smoothstep(0.15, 0.85, refl.y) * 0.65
+                      + smoothstep(0.55, 0.92, dot(refl, safeNorm(vec3(-0.55, 0.65, 0.50)))) * 0.90;
+        vec3 envCol = (mode == 1) ? vec3(0.16 + 0.62 * envBand)
+                                  : mix(vec3(0.10, 0.08, 0.06), vec3(0.96, 0.90, 0.78), sat(envBand));
+        float fres = 0.55 + 0.45 * pow(max(1.0 - max(dot(nBrass, v), 0.0), 1e-5), 3.0);
+        vec3 col = brass * (0.09 + 0.24 * ndl * sh + 0.12 * ndf) * ao
+                 + brass * envCol * fres * 0.65 * (0.35 + 0.65 * ao)
+                 + mix(brass, vec3(1.0, 0.94, 0.80), 0.35) * (1.85 * spK * keyCol + 0.32 * spBroad * keyCol + 0.45 * spF * fillCol);
         return col;
     }
 
@@ -541,6 +663,13 @@ vec3 shadeHero(vec3 p, vec3 n, vec3 rd, YarnHit hit, int mode) {
         sssTint  = vec3(0.24, 0.40, 0.62);
         sheenAmt = 0.34;
     }
+
+    // Contact pinch darkening right where leno warps clamp tightly onto weft picks & each other
+    float nearPick = exp(-sq(fract(p.z / PITCH_Z + 0.5) - 0.5) * 14.0);
+    float nearCross = exp(-sq(fract(p.z / PITCH_Z) - 0.5) * 16.0);
+    float nearCol = exp(-sq(fract(p.x / PITCH_X + 0.5) - 0.5) * 14.0);
+    float contactAO = 1.0 - 0.18 * nearCol * max(nearPick, nearCross * (hit.matId != 3 ? 1.0 : 0.0)) * (1.0 - sat(n.y));
+    ao *= contactAO;
 
     // Crisp self-occlusion inside the 3-ply cleft + high-contrast spun fibre strands
     float grooveAO = mix(0.42, 1.08, plyCleft);

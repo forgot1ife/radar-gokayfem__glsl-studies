@@ -21,7 +21,7 @@ const float FAR = 18.0;
 
 const float BASE_PX = 0.165;
 const float BASE_PZ = 0.340;
-const float CLOTH_THICK = 0.014;
+const float CLOTH_THICK = 0.019;
 
 float sat(float x) { return clamp(x, 0.0, 1.0); }
 float sq(float x)  { return x * x; }
@@ -85,7 +85,7 @@ float pinchAmp(float z, float px, float str) {
     float c = cos(PI * z / BASE_PZ);
     float shaped = tanh(1.45 * c) / tanh(1.45);
     // As fabric stretches laterally, pinch contrast relaxes slightly while staying strictly < 1/PI
-    float maxRatio = mix(0.285, 0.210, sat(str * 2.2));
+    float maxRatio = mix(0.272, 0.205, sat(str * 2.2));
     return maxRatio * px * m * shaped;
 }
 
@@ -226,40 +226,70 @@ SmockHit evalTieStitches(vec3 p, float ph, float openAmt) {
     float yCrest = clothSurfaceY(vec2(centerX + halfSpan, rowZ), ph, openAmt, sDummy, pDummy);
     float seed = hash12(vec2(pairN + 13.0, rowM + 7.0));
 
-    // Sleek hand-sewn silk honeycomb tie stitch: two tight twisted antique-gold cinch wraps
-    // diving cleanly INTO the folded linen crests + a crisp diagonal garnet silk locking stitch!
+    // Hand-sewn honeycomb smocking tack: two crisp twisted antique-gold horizontal cinch wraps
+    // diving INTO the folded linen crests + a tight garnet-silk central locking whip-loop
+    // cinching around both gold wraps right at the pinched waist!
     for (int bar = 0; bar < 3; bar++) {
-        float zOff = (bar == 0) ? -0.0095 : ((bar == 1) ? 0.0095 : 0.0);
-        float span = (bar == 2) ? (halfSpan * 1.18) : (halfSpan * 1.38);
-        float u = clamp(lx, -span, span);
-        float uNorm = u / max(span, 1e-4);
+        if (bar < 2) {
+            float zOff = (bar == 0) ? -0.0085 : 0.0085;
+            float span = halfSpan * 1.38;
+            float u = clamp(lx, -span, span);
+            float uNorm = u / max(span, 1e-4);
 
-        // Arch snugly over the pinched waist and dive INTO the linen cloth at the stitch ends!
-        float archY = yCrest + 0.0115 * (1.0 - 1.55 * uNorm * uNorm) + (bar == 2 ? 0.0042 : 0.0);
-        float zBar = (bar == 2) ? (rowZ + u * 0.28) : (rowZ + zOff * (1.0 - 0.25 * uNorm * uNorm));
-        vec3 P = vec3(centerX + u, archY, zBar);
-        vec3 rel = p - P;
-        float dist = length(rel);
+            // Arch snugly over the pinched waist and dive deeply INTO the linen cloth at the ends
+            float archY = yCrest + 0.0112 * (1.0 - 1.65 * uNorm * uNorm);
+            float zBar = rowZ + zOff * (1.0 - 0.30 * uNorm * uNorm);
+            vec3 P = vec3(centerX + u, archY, zBar);
+            vec3 rel = p - P;
+            float dist = length(rel);
 
-        float rBase = (bar == 2) ? 0.0056 : 0.0066;
-        vec3 T = safeNorm(vec3(1.0, -0.036 * uNorm / max(span, 0.02), bar == 2 ? 0.28 : 0.0));
-        vec3 side = safeNorm(cross(vec3(0.0, 1.0, 0.0), T));
-        vec3 up = cross(T, side);
-        float phi = atan(dot(rel, up), dot(rel, side));
-        float arcLen = u + seed * 3.0 + float(bar) * 1.7;
+            float rBase = 0.0062;
+            vec3 T = safeNorm(vec3(1.0, -0.036 * uNorm / max(span, 0.02), 0.0));
+            vec3 side = safeNorm(cross(vec3(0.0, 1.0, 0.0), T));
+            vec3 up = cross(T, side);
+            float phi = atan(dot(rel, up), dot(rel, side));
+            float arcLen = u + seed * 3.0 + float(bar) * 1.7;
 
-        // Crisp 3-ply twisted embroidery floss
-        float plyLobe = abs(sin(0.5 * (arcLen * 168.0 + 3.0 * phi)));
-        float rEff = rBase * (1.0 + 0.18 * (pow(max(plyLobe, 1e-4), 0.62) - 0.66));
-        float dBar = dist - rEff;
+            float plyLobe = abs(sin(0.5 * (arcLen * 175.0 + 3.0 * phi)));
+            float rEff = rBase * (1.0 + 0.19 * (pow(max(plyLobe, 1e-4), 0.62) - 0.66));
+            float dBar = dist - rEff;
 
-        if (dBar < h.d) {
-            h.d = dBar;
-            h.matId = (bar == 2) ? 3 : 2;
-            h.arc = arcLen;
-            h.angle = phi;
-            h.tangent = T;
-            h.idSeed = seed;
+            if (dBar < h.d) {
+                h.d = dBar;
+                h.matId = 2;
+                h.arc = arcLen;
+                h.angle = phi;
+                h.tangent = T;
+                h.idSeed = seed;
+            }
+        } else {
+            // Central garnet-silk vertical locking cinch loop wrapping cleanly around both gold wraps!
+            float vz = clamp(lz, -0.0155, 0.0155);
+            float vNorm = vz / 0.0155;
+            float archY = yCrest + 0.0158 * (1.0 - 0.85 * vNorm * vNorm);
+            vec3 P = vec3(centerX + vz * 0.18, archY, rowZ + vz);
+            vec3 rel = p - P;
+            float dist = length(rel);
+
+            float rBase = 0.0052;
+            vec3 T = safeNorm(vec3(0.18, -0.026 * vNorm / 0.0155, 1.0));
+            vec3 side = safeNorm(cross(vec3(1.0, 0.0, 0.0), T));
+            vec3 up = cross(T, side);
+            float phi = atan(dot(rel, up), dot(rel, side));
+            float arcLen = vz + seed * 4.1;
+
+            float plyLobe = abs(sin(0.5 * (arcLen * 190.0 + 3.0 * phi)));
+            float rEff = rBase * (1.0 + 0.18 * (pow(max(plyLobe, 1e-4), 0.62) - 0.66));
+            float dLock = dist - rEff;
+
+            if (dLock < h.d) {
+                h.d = dLock;
+                h.matId = 3;
+                h.arc = arcLen;
+                h.angle = phi;
+                h.tangent = T;
+                h.idSeed = seed;
+            }
         }
     }
 
@@ -301,7 +331,12 @@ SmockHit mapHero(vec3 p) {
     float gz = (yz - y0) / eps;
     float invGrad = inversesqrt(1.0 + gx * gx + gz * gz);
 
-    float dShell = abs(p.y - y0) * invGrad - CLOTH_THICK * 0.5;
+    // Thin crisp couture cloth edge at the visible front hem (z > 0.65), slightly reinforced on the
+    // hidden underside inside deep pinched valleys so steep grazing rays never punch a 1px pinhole!
+    float underThick = mix(0.055, CLOTH_THICK * 0.5, smoothstep(0.55, 0.92, p.z));
+    float dTop = (p.y - y0) * invGrad - CLOTH_THICK * 0.5;
+    float dBot = (y0 - p.y) * invGrad - underThick;
+    float dShell = max(dTop, dBot);
     float dBound = clothBounds(p.xz, ph, openAmt);
     float dCloth = max(dShell, dBound);
 
@@ -319,7 +354,7 @@ SmockHit mapHero(vec3 p) {
         best = hStitch;
     }
 
-    best.d *= 0.72;
+    best.d *= 0.58;
     return best;
 }
 
@@ -343,7 +378,7 @@ float traceHero(vec3 ro, vec3 rd, float tMax) {
     float t = 0.02;
     float tPrev = t;
     const float hitEps = 0.0006;
-    for (int i = 0; i < 128; i++) {
+    for (int i = 0; i < 170; i++) {
         if (t > tMax) break;
         vec3 p = ro + rd * t;
         float d = mapDist(p);
@@ -360,7 +395,7 @@ float traceHero(vec3 ro, vec3 rd, float tMax) {
             return t;
         }
         tPrev = t;
-        t += max(d * 0.74, 0.00025);
+        t += max(d * 0.72, 0.00022);
     }
     return -1.0;
 }
@@ -529,8 +564,9 @@ vec3 shadeHero(vec3 p, vec3 n, vec3 rd, SmockHit hit, int mode) {
     float weaveMod = 0.78 + 0.28 * sat(threadArch) + 0.10 * (microSlub - 0.5);
     albedo *= weaveMod;
 
-    // Subtle shadowed deepening inside tightly pinched stitch creases
-    float pinchAO = 1.0 - 0.14 * hit.idSeed * (1.0 - sat(n.y));
+    // Subtle shadowed deepening + radiating stitch-tension gather creases right around each pinched vertex
+    float rowNear = exp(-sq(sin(PI * p.z / BASE_PZ)) * 22.0) * smockRegion(p.z);
+    float pinchAO = 1.0 - 0.16 * hit.idSeed * (1.0 - sat(n.y)) - 0.14 * hit.idSeed * rowNear;
     albedo *= pinchAO;
 
     vec3 sssTint = vec3(0.56, 0.78, 0.72);
@@ -539,12 +575,13 @@ vec3 shadeHero(vec3 p, vec3 n, vec3 rd, SmockHit hit, int mode) {
         sssTint = vec3(0.58);
     }
 
-    // Perturb surface normal crisply with woven warp/weft yarn curvature!
+    // Perturb surface normal crisply with woven warp/weft yarn curvature + radiating needle-cinch puckers!
     vec3 tX = safeNorm(cross(vec3(0.0, 0.0, 1.0), n));
     vec3 tZ = safeNorm(cross(n, tX));
-    float slopeU = -sin(PI * f.x) * isWarp * 0.26;
-    float slopeV = -sin(PI * f.y) * (1.0 - isWarp) * 0.26;
-    vec3 nMicro = safeNorm(n + tX * slopeU + tZ * slopeV);
+    float slopeU = -sin(PI * f.x) * isWarp * 0.28;
+    float slopeV = -sin(PI * f.y) * (1.0 - isWarp) * 0.28;
+    float pucker = sin(TAU * hit.matS * 5.0) * sin(TAU * p.z / BASE_PZ) * hit.idSeed * rowNear * 0.14;
+    vec3 nMicro = safeNorm(n + tX * (slopeU + pucker) + tZ * slopeV);
 
     float wrapDiff = sat((dot(nMicro, keyDir) + 0.22) / 1.22);
     float ndf = max(dot(nMicro, fillDir), 0.0);
@@ -602,16 +639,16 @@ vec3 renderSample(vec2 subOff) {
     float focal;
     if (uCamMode == 1) {
         // ~2.5x Macro close-up directly on a central honeycomb diamond cell and its four
-        // pinched gold-and-coral silk tie-stitches, revealing intrinsic curved linen weave
-        eye   = vec3(0.32 + sway * 0.35, 0.72, 0.62);
-        at    = vec3(0.00, 0.09, -0.10);
-        focal = 3.10;
+        // pinched gold-and-garnet silk tie-stitches, revealing intrinsic curved linen weave
+        eye   = vec3(0.30 + sway * 0.35, 0.68, 0.58);
+        at    = vec3(0.00, 0.09, -0.09);
+        focal = 3.15;
     } else {
-        // Hero 3/4 oblique couture framing showing rows of sculpted 3D honeycomb diamond
+        // Hero 3/4 oblique couture framing filling the frame with sculpted 3D honeycomb
         // pockets releasing cleanly into flowing accordion pleats along the front hem
-        eye   = vec3(0.68 + sway, 1.48, 1.78);
-        at    = vec3(0.00, 0.08, 0.04);
-        focal = 2.38;
+        eye   = vec3(0.58 + sway, 1.30, 1.60);
+        at    = vec3(0.00, 0.07, 0.07);
+        focal = 2.48;
     }
 
     vec3 fwd   = safeNorm(at - eye);
