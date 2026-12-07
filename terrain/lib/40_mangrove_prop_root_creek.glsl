@@ -95,11 +95,12 @@ const vec3 LOOK_REV = vec3(-1.5, 1.25, -14.0);
 const vec3 SUN_HERO = vec3(-0.74, 0.26, 0.62);
 
 // Sinuous tidal mangrove creek channel with a broad exposed low-tide mud pointbar & side rills
-float creekDistance(vec2 p, out float sideRill) {
+float creekDistance(vec2 p, out float sideRill, out float bankSide) {
   vec2 wp = p + vec2(2.0 * (fbm3(p * 0.042) - 0.5), 1.8 * (fbm3(p * 0.038 + 6.4) - 0.5));
   // Main sinuous creek axis winding gently from foreground around a right-hand bend then opening to estuary
   float axis = 5.8 * sin(wp.y * 0.052 + 0.35) + 2.4 * sin(wp.y * 0.115 - 0.9);
   float dx = wp.x - axis;
+  bankSide = dx; // >0 is the right-hand accreting mud pointbar
   // Channel widens gracefully toward distant estuarine bay (z > 120 m)
   float halfW = 4.6 + 1.4 * sin(wp.y * 0.068 + 1.1) + 18.0 * band(95.0, 240.0, wp.y);
   float mainCh = abs(dx) / halfW;
@@ -114,20 +115,37 @@ float creekDistance(vec2 p, out float sideRill) {
   return min(mainCh, branch + 0.18);
 }
 
+// Fine tidal current ripples & silt micro-bars shared identically above AND below clear shallows
+float mudRippleField(vec2 p) {
+  vec2 q = p + 0.85 * vec2(fbm3(p * 0.35) - 0.5, fbm3(p * 0.35 + 4.2) - 0.5);
+  float r1 = sin(q.x * 3.8 + q.y * 1.1 + 1.6 * vnoise(q * 0.95));
+  float r2 = sin(q.x * 7.6 - q.y * 2.3 + 2.0 * vnoise(q * 1.8 + 3.1)) * 0.42;
+  return (r1 + r2) * 0.016;
+}
+
 // Estuarine bathymetry & saline elevation bands (metres relative to WATER_Y = 0.00 m)
 float height(vec2 p) {
-  float rill;
-  float cd = creekDistance(p, rill);
+  float rill, bankSide;
+  float cd = creekDistance(p, rill, bankSide);
 
-  // Submerged creek thalweg (-1.05 m) -> exposed wet intertidal mudbank (0.00..0.35 m) ->
-  // saline mangrove terrace (0.25..0.95 m) -> upper supratidal levee berm (1.0..2.2 m)
-  float channelProfile = -1.05 + 1.18 * band(0.32, 1.16, cd) + 0.88 * band(1.02, 2.25, cd);
+  // Broad, gently shelving submerged mud toe (strongest on the right-hand accreting pointbar!)
+  // Thalweg (-1.02 m) -> shallow submerged mud apron (-0.30..0.00 m) -> irregular wet mudbank (0.00..0.38 m) -> terrace
+  float rightApron = band(-1.5, 4.5, bankSide);
+  float cdToe = cd + 0.28 * (fbm4(p * 0.13 + vec2(1.7, -3.4)) - 0.46) +
+                0.12 * (fbm3(p * 0.34 + vec2(-2.1, 5.2)) - 0.5);
+  // Gently graded submerged mud shelf so waterline is a wide irregular mud-to-shallows gradient, never a hard cut
+  float shelfSpan = mix(1.38, 1.72, rightApron);
+  float channelProfile = -1.02 +
+                         0.80 * band(0.24, 0.92, cdToe) +
+                         0.44 * band(0.68, shelfSpan, cdToe) +
+                         0.94 * band(shelfSpan - 0.24, shelfSpan + 1.15, cdToe);
 
-  // Broad exposed low-tide mud pointbar on the inner side of the foreground-right bend
-  float barNoise = 0.28 * (fbm4(p * 0.055 + vec2(2.3, -1.7)) - 0.42);
-  // Sculpted intertidal mudbank micro-runnels & tidal slump ripples
-  float mudRill = (1.0 - band(0.04, 0.26, rill)) * 0.095 * band(0.75, 1.55, cd) * (1.0 - band(1.85, 2.75, cd));
-  float microMud = 0.09 * fbm3(p * 0.36) + 0.032 * sin(p.x * 1.8 + 2.4 * fbm3(p * 0.22)) * band(0.75, 1.35, cd) * (1.0 - band(1.6, 2.3, cd)) - mudRill;
+  // Scalloped low-tide mud tongues, shallow silt bars & intertidal drainage runnels crossing y = 0.00 m
+  float barNoise = 0.24 * (fbm4(p * 0.068 + vec2(2.3, -1.7)) - 0.44) +
+                   0.10 * (fbm3(p * 0.22 + vec2(6.1, 2.8)) - 0.5) * band(0.42, 1.55, cd);
+  float mudRill = (1.0 - band(0.05, 0.30, rill)) * 0.09 * band(0.62, 1.65, cd) * (1.0 - band(1.85, 2.75, cd));
+  float ripples = mudRippleField(p) * band(0.35, 0.85, cd) * (1.0 - band(1.65, 2.45, cd));
+  float microMud = 0.065 * fbm3(p * 0.42) + ripples - mudRill;
 
   // Gentle inland supratidal rise away from creek + distant hazy coastal headland hills (+Z & -Z)
   float inlandBerm = 1.45 * band(2.2, 5.2, cd) * (0.65 + 0.55 * fbm3(p * 0.028));
@@ -597,28 +615,36 @@ vec3 skyColor(vec3 v, vec3 sun, float tauP) {
   return c;
 }
 
-// Intertidal estuarine mud, wet biofilm, glistening tidal puddles, supratidal berm & distant coastal hills
+// Intertidal estuarine mud & rippled silt (continuous across exposed wet mud toe and submerged shallows!)
 vec3 mudMaterial(vec3 p, vec3 N, float px, out float mudWetness) {
   vec2 q = p.xz;
   float f = fbm4(q * 0.42);
-  float detailFade = 1.0 - band(0.02, 0.20, px);
+  float detailFade = 1.0 - band(0.02, 0.22, px);
 
-  // Subtle intertidal drainage rills & retained wet tide-pool sheen on exposed mudbars
+  // Tidal silt ripples & drainage runnels shared identically above and below waterline
+  float rip = 0.5 + 0.5 * sin(q.x * 3.8 + q.y * 1.1 + 1.6 * vnoise(q * 0.95));
   float rill = vnoise(q * vec2(2.6, 0.85) + 1.8 * fbm3(q * 0.28));
-  float puddle = band(0.58, 0.78, fbm3(q * 0.42 + 4.1)) * (1.0 - band(0.02, 0.52, p.y - WATER_Y));
+  float puddle = band(0.56, 0.78, fbm3(q * 0.42 + 4.1)) * (1.0 - band(0.02, 0.52, p.y - WATER_Y));
   float microSilt = vnoise(q * 11.5) * detailFade;
-  float wetBand = sat((1.0 - band(0.05, 0.72, p.y - WATER_Y + 0.14 * (f - 0.5))) + 0.55 * puddle);
-  mudWetness = wetBand;
 
-  vec3 darkWetMud = mix(vec3(0.068, 0.060, 0.044), vec3(0.135, 0.115, 0.082), f * 0.7 + 0.3 * rill);
-  // Subtle olive-gold benthic diatom micro-algae biofilm on sunlit exposed low-tide mud
-  vec3 biofilm = vec3(0.095, 0.115, 0.048);
-  darkWetMud = mix(darkWetMud, biofilm, band(0.45, 0.80, fbm3(q * 0.24 + 4.3)) * 0.45);
-  vec3 dryMud = mix(vec3(0.185, 0.158, 0.118), vec3(0.275, 0.232, 0.168), f);
-  vec3 mud = mix(dryMud, darkWetMud, wetBand) * (0.88 + 0.22 * microSilt);
+  // Smooth C1 capillary wetness gradient: reaches 1.0 seamlessly at y = 0.00 m (no dark cliff at waterline!)
+  float elevAbove = max(0.0, p.y - WATER_Y);
+  float capillary = exp(-elevAbove / 0.22);
+  float wetBand = sat((1.0 - band(0.02, 0.76, elevAbove + 0.14 * (f - 0.5))) + 0.52 * puddle);
+  mudWetness = sat(max(wetBand, capillary));
+
+  // Rippled estuarine silt/mud tones: dark saturated olive-umber right at waterline & submerged bed
+  vec3 satSilt = mix(vec3(0.056, 0.052, 0.038), vec3(0.118, 0.104, 0.074), 0.55 * f + 0.25 * rill + 0.20 * rip);
+  vec3 biofilm = vec3(0.088, 0.112, 0.044);
+  satSilt = mix(satSilt, biofilm, band(0.44, 0.80, fbm3(q * 0.24 + 4.3)) * 0.44);
+  vec3 dryMud = mix(vec3(0.185, 0.158, 0.118), vec3(0.275, 0.232, 0.168), f * 0.8 + 0.2 * rip);
+  vec3 mud = mix(dryMud, satSilt, wetBand);
+  // Continuous capillary saturation darkening in the lowest 0..18 cm above waterline so submerged bed matches smoothly!
+  mud *= mix(1.0, 0.78, capillary) * (0.86 + 0.26 * microSilt * (0.65 + 0.35 * rip));
+
   // Fallen yellowed mangrove leaves & twigs drifted along the upper mud wrack line
-  float wrack = band(0.66, 0.86, vnoise(q * 4.2 + 2.1)) * band(0.18, 0.65, p.y - WATER_Y) * detailFade;
-  mud = mix(mud, vec3(0.22, 0.15, 0.055), wrack * 0.55);
+  float wrack = band(0.66, 0.86, vnoise(q * 4.2 + 2.1)) * band(0.22, 0.68, elevAbove) * detailFade;
+  mud = mix(mud, vec3(0.22, 0.15, 0.055), wrack * 0.52);
 
   // Upper supratidal coastal berm: saltwort, tropical fern/sedge & leaf litter
   float bermMask = band(0.95, 1.55, p.y + 0.22 * (f - 0.5));
@@ -791,31 +817,33 @@ void main() {
                  bounceCol * (0.5 - 0.5 * normal.y) + sunCol * nd * vis * (1.0 - 0.30 * rootAO);
     color = albedo * illum;
 
-    // Glistening exposed wet intertidal mudbank specular sheen (contrasts dark wet prop-root silhouettes!)
-    if (depth <= 0.001 && mudWetness > 0.02) {
-      vec3 hv = normalize(sun - v);
-      float wetSpec = pow(max(dot(normal, hv), 0.0), 38.0) * mudWetness * vis * 0.62;
-      vec3 wetEnv = skyColor(reflect(v, normal), sun, tauP);
-      float wetFres = (0.04 + 0.44 * pow(1.0 - sat(dot(-v, normal)), 3.8)) * mudWetness;
-      color = mix(color, wetEnv * (0.64 + 0.36 * vis), wetFres * 0.68) + sunCol * wetSpec;
+    // Glistening exposed wet intertidal mudbank sheen (continuous thin-film edge reflection right into the waterline!)
+    vec3 wetEnvEdge = skyColor(reflect(v, normal), sun, tauP);
+    float wetFresEdge = (0.035 + 0.42 * pow(1.0 - sat(dot(-v, normal)), 3.9)) * mudWetness;
+    vec3 hvMud = normalize(sun - v);
+    float wetSpecMud = pow(max(dot(normal, hvMud), 0.0), 38.0) * mudWetness * vis * 0.55;
+    vec3 exposedWetCol = mix(color, wetEnvEdge * (0.64 + 0.36 * vis), wetFresEdge * 0.62) + sunCol * wetSpecMud;
+    if (depth <= 0.0005) {
+      color = exposedWetCol;
     }
 
-    // Mirror-calm brackish low-tide creek water with TRUE reflected mangrove prop-roots & canopies!
-    if (depth > 0.001) {
-      // Silky directional low-tide capillary swells (smooth traveling harmonics, zero circular phase rings!)
+    // Clear graded shallow mud-toe transitioning smoothly into mirror-calm brackish low-tide creek water!
+    if (depth > 0.0005) {
+      // Silky directional low-tide capillary swells (amplitude damps smoothly toward 0 at very shallow mud-toe!)
       vec2 wq = q * vec2(0.85, 1.45);
       float driftNoise = 0.35 * (vnoise(q * 0.22) - 0.5);
       float r1 = sin(wq.y * 2.2 + wq.x * 0.55 + tauP + driftNoise);
       float r2 = sin(wq.y * 4.3 - wq.x * 0.95 - 2.0 * tauP - driftNoise * 1.4) * 0.48;
       float r3 = cos(wq.x * 1.9 + wq.y * 1.3 + tauP) * 0.32;
-      float ripAmp = 0.0075 * (1.0 - band(0.08, 0.65, footprint * 2.4));
+      float shallowDamp = band(0.0, 0.16, depth);
+      float ripAmp = 0.0075 * shallowDamp * (1.0 - band(0.08, 0.65, footprint * 2.4));
       vec3 wn = normalize(vec3((0.45 * r1 + r3) * ripAmp, 1.0, (r1 + r2) * ripAmp * 1.35));
 
       vec3 refl = reflect(v, wn);
       vec3 reflCol = skyColor(refl, sun, tauP);
       float reflLimit = uReference ? 120.0 : 88.0;
 
-      // Reflect opposite mudbanks / coastal hills via refined bounded raymarch (prevents grazing dark streaks!)
+      // Reflect opposite mudbanks / coastal hills via refined bounded raymarch
       vec3 reflOrg = p + vec3(0.0, 0.025, 0.0);
       float rtTerr = 0.16, rtLo = 0.0;
       bool rHitTerr = false;
@@ -832,7 +860,6 @@ void main() {
         rtTerr += max(0.14, rg * 0.42);
       }
       if (rHitTerr) {
-        // 3-step bisection refinement for clean reflection horizon & mudbank shoreline
         for (int b = 0; b < 3; b++) {
           float rm = 0.5 * (rtTerr + rtLo);
           vec3 rpm = reflOrg + refl * rm;
@@ -858,14 +885,40 @@ void main() {
         reflCol = mix(rTreeLit, skyColor(vec3(refl.x, 0.04, refl.z), sun, tauP) * 0.88, 1.0 - exp(-rtTree / HAZE));
       }
 
-      // Tannin-stained brackish creek body with shallow submerged mud showing through at waterline
-      vec3 tanninWater = vec3(0.032, 0.054, 0.038) * (skyAmb + sunCol * 0.35 * vis);
-      vec3 refrCol = mix(color * 0.62, tanninWater, 1.0 - exp(-depth / WDEPTH));
-      float fres = 0.04 + 0.90 * pow(1.0 - sat(dot(-v, wn)), 4.6);
-      // Mirror clarity is physically unshadowed by local water-surface cast shadows; vis modulates refracted bed & direct sun glint
-      vec3 waterCol = mix(refrCol, reflCol, fres) +
-                      sunCol * pow(max(dot(refl, sun), 0.0), 420.0) * vis * 1.1;
-      color = mix(color * 0.72, waterCol, band(0.0, 0.045, depth));
+      // Refracted view into clear shallows revealing the EXACT SAME rippled mud/silt bed below!
+      vec3 refrV = refract(v, wn, 0.75);
+      float bedDist = min(depth / max(-refrV.y, 0.24), 1.4);
+      vec2 bedXZ = q + refrV.xz * bedDist;
+      float bedY = height(bedXZ);
+      float bedDepth = max(0.0, WATER_Y - bedY);
+      float bedHx = height(bedXZ + dx) - height(bedXZ - dx);
+      float bedHz = height(bedXZ + dx.yx) - height(bedXZ - dx.yx);
+      vec3 bedN = normalize(vec3(-bedHx, 2.0 * e, -bedHz));
+      vec2 bedBq = bedXZ / bumpScale;
+      bedN = normalize(bedN + fade * 0.22 * vec3(vnoise(bedBq + 0.12) - vnoise(bedBq - 0.12), 0.0,
+                                                 vnoise(bedBq + vec2(0.12, -0.12)) - vnoise(bedBq - vec2(0.12, -0.12))));
+      float bedWet;
+      vec3 bedAlb = mudMaterial(vec3(bedXZ.x, bedY, bedXZ.y), bedN, footprint, bedWet);
+      // Gentle shallow-water sunlight refraction shimmer across the submerged rippled silt
+      float caustic = 1.0 + 0.14 * sin(bedXZ.x * 5.2 + bedXZ.y * 3.8 + tauP) * exp(-bedDepth * 4.0) * vis;
+      vec3 bedIllum = skyAmb * (0.48 + 0.52 * bedN.y) * (1.0 - 0.48 * rootAO) +
+                      bounceCol * (0.5 - 0.5 * bedN.y) + sunCol * max(dot(bedN, sun), 0.0) * vis * caustic * (1.0 - 0.25 * rootAO);
+      vec3 bedCol = bedAlb * bedIllum;
+
+      // Graded RGB Beer-Lambert optical extinction through clear amber-olive shallows into deep tannin creek
+      vec3 tanninWater = vec3(0.032, 0.056, 0.040) * (skyAmb + sunCol * 0.35 * vis);
+      vec3 transmittance = exp(-bedDepth * vec3(2.9, 2.2, 3.6));
+      vec3 refrCol = mix(tanninWater, bedCol, transmittance);
+
+      // Smoothly grade from exposed wet-mud edge reflection into deep-creek mirror reflection (ZERO razor shoreline cut!)
+      float fresMirror = 0.035 + 0.88 * pow(1.0 - sat(dot(-v, wn)), 4.6);
+      float edgeCalm = band(0.0, 0.24, depth);
+      float effFres = mix(wetFresEdge * 0.62, fresMirror, edgeCalm);
+      vec3 effRefl = mix(wetEnvEdge * (0.64 + 0.36 * vis), reflCol, band(0.0, 0.14, depth));
+      vec3 waterCol = mix(refrCol, effRefl, effFres) +
+                      sunCol * mix(wetSpecMud, pow(max(dot(refl, sun), 0.0), 420.0) * vis * 1.1, edgeCalm);
+      // Ultra-smooth 0..3 cm meniscus feather matching exposedWetCol identically at depth = 0
+      color = mix(exposedWetCol, waterCol, band(0.0, 0.035, depth));
     }
 
     float haze = 1.0 - exp(-t / HAZE);

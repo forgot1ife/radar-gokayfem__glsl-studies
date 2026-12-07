@@ -73,11 +73,21 @@ float fbm3(vec2 p) {
   return 0.56 * vnoise(p) + 0.29 * vnoise(ROT * p * 2.05 + 11.7) +
          0.15 * vnoise(p * 4.13 - 5.2);
 }
+// Sculpted glaciated alpine ridge & cirque relief: broad faceted arêtes & cliff shoulders (never pinched spikes or featureless domes)
+float smin(float a, float b, float k) {
+  float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
+  return mix(b, a, h) - k * h * (1.0 - h);
+}
+float smoothRidge(float x) {
+  float d = 2.0 * x - 1.0;
+  return 1.0 - sqrt(d * d + 0.022);
+}
 float ridgeFbm(vec2 p) {
-  float a = 1.0 - abs(2.0 * vnoise(p) - 1.0);
-  float b = 1.0 - abs(2.0 * vnoise(ROT * p * 2.07 + 7.4) - 1.0);
-  float c = 1.0 - abs(2.0 * vnoise(p * 4.21 - 13.1) - 1.0);
-  return 0.55 * a * a + 0.30 * b * b + 0.15 * c * c;
+  vec2 wp = p + 0.35 * vec2(fbm3(p * 1.4 + 2.3) - 0.5, fbm3(p * 1.4 - 5.1) - 0.5);
+  float a = smoothRidge(vnoise(wp));
+  float b = smoothRidge(vnoise(ROT * wp * 2.12 + 7.4));
+  float c = smoothRidge(vnoise(wp * 4.35 - 13.1));
+  return 0.54 * a + 0.31 * b + 0.15 * c;
 }
 
 // Scene scale & camera presets (metres, +Y up)
@@ -120,14 +130,16 @@ float braidedChannel(vec2 p, out float mainStream) {
   float width2 = 3.2 + 1.6 * band(70.0, -35.0, p.y);
   float width3 = 3.8 + 1.4 * band(90.0, -20.0, p.y);
 
-  // Active glacial silt stream occupies braided threads inside the main gravel wash
+  // Active glacial silt stream occupies organically warped braided threads around cobble bars
+  float barWarp = 0.28 * (fbm3(p * 0.14 + vec2(4.2, -1.9)) - 0.5) + 0.12 * (vnoise(p * 0.42) - 0.5);
   float braid1 = 1.8 * sin(p.y * 0.11 + 2.2 * vnoise(p * 0.045));
   float braid2 = -2.1 * cos(p.y * 0.085 - 1.4 + 1.8 * vnoise(p * 0.05 + 7.0));
-  float s1 = abs(p.x - (axis1 + braid1)) / (1.95 + 0.55 * vnoise(p * 0.09));
-  float s2 = abs(p.x - (axis1 + braid2)) / (1.05 + 0.35 * vnoise(p * 0.12 + 3.0));
-  mainStream = min(s1, s2 + 0.25 * band(-25.0, 55.0, p.y));
+  float s1 = abs(p.x - (axis1 + braid1)) / (2.15 + 0.65 * vnoise(p * 0.09)) + barWarp;
+  float s2 = abs(p.x - (axis1 + braid2)) / (1.18 + 0.40 * vnoise(p * 0.12 + 3.0)) + barWarp * 0.85;
+  mainStream = max(0.0, min(s1, s2 + 0.25 * band(-25.0, 55.0, p.y)));
 
-  float c = min(dist1 / width1, min(dist2 / width2 + 0.42, dist3 / width3 + 0.28));
+  // Smooth channel union prevents sharp artificial V-creases where distributary bars merge
+  float c = smin(dist1 / width1, smin(dist2 / width2 + 0.55, dist3 / width3 + 0.32, 0.32), 0.35);
   // Taper channel incision above gorge apex (+Z) and before distant south valley rim (-Z)
   c = mix(c, 2.5, max(band(150.0, 210.0, p.y), band(-135.0, -210.0, p.y)));
   return c;
@@ -175,25 +187,26 @@ float height(vec2 p) {
   float sideWalls = band(68.0, 230.0, abs(p.x + 6.0 - 0.10 * p.y)) * band(-20.0, 170.0, p.y);
   float alpineMask = sat(backWall + 0.78 * sideWalls);
 
-  float peaks = alpineMask * (76.0 * ridgeFbm(p * vec2(0.0052, 0.0048) + vec2(1.4, -0.8)) +
-                              48.0 * sq(fbm3(p * 0.0068 + 3.2)) +
-                              18.0 * ridgeFbm(p * 0.014 - 2.1));
+  // Sculpted glaciated alpine massifs: broad asymmetric shoulders, cirque bowls, and faceted cliff faces (zero pinched tips!)
+  float massifBase = fbm3(p * vec2(0.0034, 0.0030) + vec2(1.4, -0.8));
+  float arete = ridgeFbm(p * vec2(0.0044, 0.0040) + vec2(2.1, -1.4));
+  float cliffRibs = ridgeFbm(p * vec2(0.011, 0.009) - vec2(1.7, 3.2));
+  float peaks = alpineMask * (48.0 * massifBase + 74.0 * arete * (0.65 + 0.45 * massifBase) + 22.0 * cliffRibs);
   // Far horizon massif (+Z headwall) + distant down-valley glacial rim hills (-Z for reverse view!)
-  float farPeaks = band(260.0, 560.0, p.y) * (105.0 * ridgeFbm(p * 0.0036 + 5.1) + 42.0 * fbm3(p * 0.009));
-  float southRim = band(-140.0, -460.0, p.y) * (58.0 * ridgeFbm(p * 0.0046 + vec2(8.3, 2.1)) +
-                                                 24.0 * fbm3(p * 0.011));
+  float farPeaks = band(250.0, 560.0, p.y) * (102.0 * ridgeFbm(p * 0.0031 + 5.1) + 46.0 * fbm3(p * 0.0068));
+  float southRim = band(-140.0, -460.0, p.y) * (54.0 * ridgeFbm(p * 0.0036 + vec2(8.3, 2.1)) +
+                                                 26.0 * fbm3(p * 0.009));
 
   // Micro-relief on fan terraces (boulder hummocks, old channel bars)
   float micro = (1.65 * fbm4(p * 0.032) + 0.38 * fbm3(p * 0.12)) * (1.0 - 0.65 * alpineMask);
 
-  // Organic domain-warped braided wash incision with gently stepped alluvial cobble bars (no hard ditch seam)
+  // Organic domain-warped braided wash incision with gently shelving cobble bars (zero hard ditch cut)
   float streamD;
   float ch = braidedChannel(p, streamD);
-  float bankWarp = 0.24 * (fbm3(p * 0.14 + vec2(3.1, -2.4)) - 0.5);
+  float bankWarp = 0.26 * (fbm3(p * 0.14 + vec2(3.1, -2.4)) - 0.5);
   float chOrg = ch + bankWarp;
-  // Two-step alluvial terrace bank: inner active wash + gentler vegetated shingle bench
-  float channelCut = (1.0 - band(0.32, 1.42, chOrg)) * 1.15 + (1.0 - band(0.85, 1.85, chOrg)) * 0.32;
-  float streamCut = (1.0 - band(0.28, 1.18, streamD + 0.14 * bankWarp)) * 0.52;
+  float channelCut = (1.0 - band(0.28, 1.55, chOrg)) * 1.05 + (1.0 - band(0.75, 1.95, chOrg)) * 0.34;
+  float streamCut = (1.0 - band(0.18, 1.38, streamD)) * 0.42;
   // True 3D glacial erratic boulders scattered on fan terraces and gravel margins (suppressed in active stream)
   float boulderMask = band(0.85, 1.55, streamD) * (1.0 - alpineMask) * band(180.0, 110.0, abs(p.y));
   float boulders = boulderMask > 0.01 ? erraticBoulders(p) * boulderMask : 0.0;
@@ -201,13 +214,13 @@ float height(vec2 p) {
   return fanH + peaks + farPeaks + southRim + micro + boulders - channelCut - streamCut;
 }
 
-// Water surface sits slightly above the deepest braided thread floor
+// Water depth proxy: gently feathers across shallow submerged cobble bars into deeper braided thalweg
 float streamSurface(vec2 p, float groundY, out float streamMask, out float chMask) {
   float streamD;
   float ch = braidedChannel(p, streamD);
-  chMask = 1.0 - band(0.65, 1.32, ch);
-  streamMask = (1.0 - band(0.55, 1.05, streamD)) * band(158.0, 125.0, p.y) * band(-185.0, -125.0, p.y);
-  return groundY + 0.24 * streamMask;
+  chMask = 1.0 - band(0.65, 1.38, ch);
+  streamMask = (1.0 - band(0.18, 1.18, streamD)) * band(158.0, 125.0, p.y) * band(-185.0, -125.0, p.y);
+  return groundY + 0.26 * streamMask;
 }
 
 // High-contrast 8-sector categorical palette so adjacent azimuth sectors clearly differentiate
@@ -1024,27 +1037,45 @@ void main() {
                  bounceCol * (0.5 - 0.5 * normal.y) + sunCol * nd * vis;
     color = albedo * illum;
 
-    // Glacial milky-turquoise meltwater stream glinting in the braided wash
+    // Broad continuous wet-shingle capillary sheen along the braided cobble margin before water begins
     float streamMask, chMask;
     streamSurface(q, groundY, streamMask, chMask);
-    if (streamMask > 0.01) {
+    float sDistTmp;
+    braidedChannel(q, sDistTmp);
+    float wetStone = (1.0 - band(0.75, 1.72, sDistTmp)) * cobbleMask * band(158.0, 125.0, q.y);
+    if (wetStone > 0.01) {
+      vec3 hvWet = normalize(sun - v);
+      vec3 wetEnv = skyColor(reflect(v, normal), sun, tauP);
+      float wetFres = (0.03 + 0.34 * pow(1.0 - sat(dot(-v, normal)), 4.0)) * wetStone;
+      color = mix(color, wetEnv * (0.65 + 0.35 * vis), wetFres * 0.45) +
+              sunCol * pow(max(dot(normal, hvWet), 0.0), 42.0) * wetStone * vis * 0.28;
+    }
+
+    // Gradually submerged cobble-bed glacial stream: clear wet stones at shallow margins -> milky rock-flour turquoise in thalweg
+    if (streamMask > 0.005) {
       vec2 wuv = q * vec2(1.4, 0.85);
-      float flowWave = sin(wuv.y * 8.5 + tauP + 3.5 * vnoise(wuv * 1.6)) * 0.022 +
-                       cos(wuv.x * 11.0 - 2.0 * tauP + 2.8 * vnoise(wuv * 2.4)) * 0.016;
-      float microRip = (vnoise(q * 6.5 + vec2(0.0, sin(tauP) * 0.8)) - 0.5) * 0.030;
-      vec3 wn = normalize(vec3(flowWave + microRip, 1.0, flowWave * 1.4 - microRip));
+      float shallowCalm = band(0.0, 0.32, streamMask);
+      float flowWave = sin(wuv.y * 8.5 + tauP + 3.5 * vnoise(wuv * 1.6)) * 0.020 +
+                       cos(wuv.x * 11.0 - 2.0 * tauP + 2.8 * vnoise(wuv * 2.4)) * 0.014;
+      float microRip = (vnoise(q * 6.5 + vec2(0.0, sin(tauP) * 0.8)) - 0.5) * 0.026;
+      vec3 wn = normalize(vec3((flowWave + microRip) * shallowCalm, 1.0, (flowWave * 1.4 - microRip) * shallowCalm));
       vec3 rv = reflect(v, wn);
       vec3 env = skyColor(rv, sun, tauP);
-      float fres = 0.04 + 0.82 * pow(1.0 - sat(dot(-v, wn)), 4.2);
-      // Submerged cobble bed showing through shallow milky glacial rock-flour water
-      float riffleFoam = band(0.70, 0.94, vnoise(q * vec2(3.2, 1.4) + vec2(0.0, 0.4 * sin(tauP)))) *
-                         band(0.20, 0.75, streamMask) * (1.0 - band(0.04, 0.26, footprint));
-      vec3 glacialFlour = mix(color * 0.65, vec3(0.14, 0.28, 0.32) * (skyAmb + sunCol * 0.42 * vis),
-                              0.45 + 0.50 * streamMask);
-      vec3 waterCol = mix(glacialFlour, env * (0.74 + 0.26 * vis), fres) +
-                      vec3(0.68, 0.76, 0.80) * riffleFoam * 0.32 * (skyAmb.g + sunCol.g * 0.25 * vis) +
-                      sunCol * pow(max(dot(rv, sun), 0.0), 260.0) * vis * 0.75;
-      color = mix(color, waterCol, band(0.04, 0.55, streamMask) * 0.94);
+      // Grade Fresnel reflection smoothly from subtle wet-cobble edge sheen into flowing stream reflection
+      float fres = (0.035 + 0.78 * pow(1.0 - sat(dot(-v, wn)), 4.4)) * band(0.0, 0.40, streamMask);
+
+      // Beer-Lambert optical extinction through shallow clear water over submerged wet cobbles into milky glacial flour
+      float sDepth = streamMask * 0.68;
+      vec3 ext = exp(-sDepth * vec3(4.2, 2.2, 1.7));
+      vec3 glacialFlour = vec3(0.14, 0.27, 0.31) * (skyAmb + sunCol * 0.42 * vis);
+      vec3 refractedBed = mix(glacialFlour, color * 0.82, ext);
+
+      float riffleFoam = band(0.72, 0.94, vnoise(q * vec2(3.2, 1.4) + vec2(0.0, 0.4 * sin(tauP)))) *
+                         band(0.28, 0.78, streamMask) * (1.0 - band(0.04, 0.26, footprint));
+      vec3 waterCol = mix(refractedBed, env * (0.76 + 0.24 * vis), fres) +
+                      vec3(0.68, 0.76, 0.80) * riffleFoam * 0.28 * (skyAmb.g + sunCol.g * 0.25 * vis) +
+                      sunCol * pow(max(dot(rv, sun), 0.0), 260.0) * vis * 0.70 * shallowCalm;
+      color = mix(color, waterCol, band(0.0, 0.14, streamMask));
     }
 
     // Alpine snow micro-glint
