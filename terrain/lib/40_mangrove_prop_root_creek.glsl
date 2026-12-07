@@ -202,22 +202,22 @@ MangroveInst getMangrove(vec2 id) {
   mg.base = base;
 
   // Physiological zonation across the saline elevation band:
-  // Creekside fringe (-0.08..0.45 m) -> taller, broader prop-root arch cathedral;
-  // Upper saline terrace (0.50..1.20 m) -> taller canopy, tighter shorter stilts.
-  mg.zoneFrac = sat((base + 0.08) / 1.10);
-  float age = 0.35 + 0.65 * mg.seed;
-  mg.stiltH = mix(1.45, 0.72, mg.zoneFrac) * (0.78 + 0.44 * age);
-  mg.stiltSpread = mix(2.25, 1.25, mg.zoneFrac) * (0.76 + 0.42 * age);
-  mg.totalH = mix(4.6, 8.8, mg.zoneFrac * 0.65 + 0.35 * age) * (0.82 + 0.34 * hash12(id + 201.0));
+  // Creekside fringe (-0.12..0.48 m) -> tall, wide-striding prop-root arch cathedrals wading into creek;
+  // Upper saline terrace (0.50..1.35 m) -> taller canopy, tighter shorter stilts.
+  mg.zoneFrac = sat((base + 0.12) / 1.15);
+  float age = 0.38 + 0.62 * mg.seed;
+  mg.stiltH = mix(1.78, 0.78, mg.zoneFrac) * (0.80 + 0.40 * age);
+  mg.stiltSpread = mix(2.78, 1.35, mg.zoneFrac) * (0.78 + 0.40 * age);
+  mg.totalH = mix(4.9, 9.0, mg.zoneFrac * 0.65 + 0.35 * age) * (0.82 + 0.34 * hash12(id + 201.0));
   mg.crownR = (1.95 + 1.55 * age) * (0.84 + 0.30 * hash12(id + 257.0));
 
-  // Glossy tropical emerald-olive red-mangrove foliage variation
+  // Glossy tropical emerald-olive red-mangrove foliage + rich reddish-mahogany upper bark vs dark wet intertidal stilts
   vec3 deepEmerald = vec3(0.026, 0.095, 0.032);
   vec3 sunlitOlive = vec3(0.068, 0.145, 0.036);
   vec3 warmJade = vec3(0.034, 0.115, 0.044);
   mg.leafCol = mix(mix(deepEmerald, warmJade, hash12(id + 307.0)), sunlitOlive, 0.45 * mg.zoneFrac + 0.30 * rnd.x);
-  mg.barkDry = mix(vec3(0.22, 0.18, 0.15), vec3(0.30, 0.25, 0.20), rnd.y);
-  mg.barkWet = vec3(0.055, 0.058, 0.042); // dark olive-brown algae/barnacle tidal stain
+  mg.barkDry = mix(vec3(0.21, 0.105, 0.062), vec3(0.29, 0.145, 0.082), rnd.y);
+  mg.barkWet = vec3(0.026, 0.030, 0.022); // deep wet olive-ebony tidal stain contrasting sharply against sunlit mud & mirror water
   return mg;
 }
 
@@ -350,11 +350,11 @@ void visitMangroveCell(vec3 o, vec3 v, vec2 id, float maxRange, float tauP, bool
   MangroveInst mg = getMangrove(id);
   if (!mg.valid) return;
 
-  // Conservative bounding cylinder covering both wide prop-root skirt and overhanging crown
+  // Conservative bounding cylinder covering wide-striding prop-root arches & overhanging crown
   vec2 rel = mg.root - o.xz;
   float vv = dot(v.xz, v.xz);
   float proj = dot(rel, v.xz) / max(vv, 1e-6);
-  float boundR = max(mg.crownR * 1.28, mg.stiltSpread * 1.45) + 0.45;
+  float boundR = max(mg.crownR * 1.28, mg.stiltSpread * 1.68) + 0.55;
   vec2 perp = rel - proj * v.xz;
   float ds = boundR * boundR - dot(perp, perp);
   if (ds < 0.0) return;
@@ -408,37 +408,38 @@ void visitMangroveCell(vec3 o, vec3 v, vec2 id, float maxRange, float tauP, bool
       float footY = height(footXZ);
       vec3 p3 = vec3(footXZ.x, footY - 0.18, footXZ.y);
 
-      // Parabolic/catenary prop-root arch: sweeps outward horizontally first, then plunges steeply into mud
-      vec3 p1 = vec3(mg.root.x + rDir.x * reachR * 0.46,
-                     mix(p0.y, footY, 0.12) + 0.15 * mg.stiltH,
-                     mg.root.y + rDir.y * reachR * 0.46);
-      vec3 p2 = vec3(mg.root.x + rDir.x * reachR * 0.85,
-                     mix(p0.y, footY, 0.52) + 0.05 * mg.stiltH,
-                     mg.root.y + rDir.y * reachR * 0.85);
+      // Parabolic/catenary prop-root arch: sweeps outward horizontally first, then plunges steeply into mud/water
+      vec3 p1 = vec3(mg.root.x + rDir.x * reachR * 0.48,
+                     mix(p0.y, max(footY, WATER_Y), 0.10) + 0.18 * mg.stiltH,
+                     mg.root.y + rDir.y * reachR * 0.48);
+      vec3 p2 = vec3(mg.root.x + rDir.x * reachR * 0.86,
+                     mix(p0.y, max(footY, WATER_Y), 0.48) + 0.07 * mg.stiltH,
+                     mg.root.y + rDir.y * reachR * 0.86);
 
-      float rRoot = 0.044 + 0.026 * hash12(id + vec2(fa * 13.3, 5.1));
+      float rRoot = 0.052 + 0.028 * hash12(id + vec2(fa * 13.3, 5.1));
       intersectRootSeg(o, v, p0, p1, rRoot * 1.18, rRoot * 0.94, mg.barkDry, mg.barkWet, mg.seed + fa * 0.2, 2,
                        t, norm, albedo, matId, occl, wetMask, hitPart);
       intersectRootSeg(o, v, p1, p2, rRoot * 0.96, rRoot * 0.80, mg.barkDry, mg.barkWet, mg.seed + fa * 0.2 + 0.3, 2,
                        t, norm, albedo, matId, occl, wetMask, hitPart);
-      intersectRootSeg(o, v, p2, p3, rRoot * 0.82, rRoot * 0.60, mg.barkDry, mg.barkWet, mg.seed + fa * 0.2 + 0.6, 2,
+      intersectRootSeg(o, v, p2, p3, rRoot * 0.82, rRoot * 0.62, mg.barkDry, mg.barkWet, mg.seed + fa * 0.2 + 0.6, 2,
                        t, norm, albedo, matId, occl, wetMask, hitPart);
 
-      // Secondary branching prop-root fork stepping further outward/laterally from the primary knee!
+      // Secondary branching prop-root fork stepping further outward/down-bank into exposed mud & creek water!
       if (doForks) {
-        float forkSide = (mod(fa, 2.0) < 0.5 ? 1.0 : -1.0) * (0.28 + 0.24 * hash12(id + fa * 19.1));
+        float forkSide = (mod(fa, 2.0) < 0.5 ? 1.0 : -1.0) * (0.26 + 0.24 * hash12(id + fa * 19.1));
         vec2 fDir = normalize(rDir + rPerp * forkSide);
-        float fReach = reachR * (1.32 + 0.34 * hash12(id + fa * 23.7));
+        float slopeReach = footY < mg.base ? 1.48 : 1.32;
+        float fReach = reachR * (slopeReach + 0.28 * hash12(id + fa * 23.7));
         vec2 foot2XZ = mg.root + fDir * fReach;
         float foot2Y = height(foot2XZ);
-        vec3 fStart = mix(p1, p2, 0.42);
+        vec3 fStart = mix(p1, p2, 0.38);
         vec3 fMid = vec3(mix(fStart.x, foot2XZ.x, 0.62),
-                         mix(fStart.y, foot2Y, 0.32) + 0.08,
+                         mix(fStart.y, max(foot2Y, WATER_Y), 0.30) + 0.12,
                          mix(fStart.z, foot2XZ.y, 0.62));
-        vec3 fEnd = vec3(foot2XZ.x, foot2Y - 0.16, foot2XZ.y);
-        intersectRootSeg(o, v, fStart, fMid, rRoot * 0.74, rRoot * 0.58, mg.barkDry, mg.barkWet, mg.seed + fa * 0.5, 3,
+        vec3 fEnd = vec3(foot2XZ.x, foot2Y - 0.18, foot2XZ.y);
+        intersectRootSeg(o, v, fStart, fMid, rRoot * 0.78, rRoot * 0.62, mg.barkDry, mg.barkWet, mg.seed + fa * 0.5, 3,
                          t, norm, albedo, matId, occl, wetMask, hitPart);
-        intersectRootSeg(o, v, fMid, fEnd, rRoot * 0.60, rRoot * 0.44, mg.barkDry, mg.barkWet, mg.seed + fa * 0.5 + 0.4, 3,
+        intersectRootSeg(o, v, fMid, fEnd, rRoot * 0.64, rRoot * 0.48, mg.barkDry, mg.barkWet, mg.seed + fa * 0.5 + 0.4, 3,
                          t, norm, albedo, matId, occl, wetMask, hitPart);
       }
     }
@@ -609,11 +610,11 @@ vec3 mudMaterial(vec3 p, vec3 N, float px, out float mudWetness) {
   float wetBand = sat((1.0 - band(0.05, 0.72, p.y - WATER_Y + 0.14 * (f - 0.5))) + 0.55 * puddle);
   mudWetness = wetBand;
 
-  vec3 darkWetMud = mix(vec3(0.044, 0.038, 0.028), vec3(0.092, 0.078, 0.054), f * 0.7 + 0.3 * rill);
+  vec3 darkWetMud = mix(vec3(0.068, 0.060, 0.044), vec3(0.135, 0.115, 0.082), f * 0.7 + 0.3 * rill);
   // Subtle olive-gold benthic diatom micro-algae biofilm on sunlit exposed low-tide mud
-  vec3 biofilm = vec3(0.078, 0.098, 0.040);
-  darkWetMud = mix(darkWetMud, biofilm, band(0.45, 0.80, fbm3(q * 0.24 + 4.3)) * 0.48);
-  vec3 dryMud = mix(vec3(0.145, 0.122, 0.088), vec3(0.235, 0.195, 0.138), f);
+  vec3 biofilm = vec3(0.095, 0.115, 0.048);
+  darkWetMud = mix(darkWetMud, biofilm, band(0.45, 0.80, fbm3(q * 0.24 + 4.3)) * 0.45);
+  vec3 dryMud = mix(vec3(0.185, 0.158, 0.118), vec3(0.275, 0.232, 0.168), f);
   vec3 mud = mix(dryMud, darkWetMud, wetBand) * (0.88 + 0.22 * microSilt);
   // Fallen yellowed mangrove leaves & twigs drifted along the upper mud wrack line
   float wrack = band(0.66, 0.86, vnoise(q * 4.2 + 2.1)) * band(0.18, 0.65, p.y - WATER_Y) * detailFade;
@@ -790,13 +791,13 @@ void main() {
                  bounceCol * (0.5 - 0.5 * normal.y) + sunCol * nd * vis * (1.0 - 0.30 * rootAO);
     color = albedo * illum;
 
-    // Glistening exposed wet intertidal mudbank specular sheen (distinct from mirror water!)
+    // Glistening exposed wet intertidal mudbank specular sheen (contrasts dark wet prop-root silhouettes!)
     if (depth <= 0.001 && mudWetness > 0.02) {
       vec3 hv = normalize(sun - v);
-      float wetSpec = pow(max(dot(normal, hv), 0.0), 42.0) * mudWetness * vis * 0.55;
+      float wetSpec = pow(max(dot(normal, hv), 0.0), 38.0) * mudWetness * vis * 0.62;
       vec3 wetEnv = skyColor(reflect(v, normal), sun, tauP);
-      float wetFres = (0.03 + 0.36 * pow(1.0 - sat(dot(-v, normal)), 4.0)) * mudWetness;
-      color = mix(color, wetEnv * (0.58 + 0.42 * vis), wetFres * 0.62) + sunCol * wetSpec;
+      float wetFres = (0.04 + 0.44 * pow(1.0 - sat(dot(-v, normal)), 3.8)) * mudWetness;
+      color = mix(color, wetEnv * (0.64 + 0.36 * vis), wetFres * 0.68) + sunCol * wetSpec;
     }
 
     // Mirror-calm brackish low-tide creek water with TRUE reflected mangrove prop-roots & canopies!

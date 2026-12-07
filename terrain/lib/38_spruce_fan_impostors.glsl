@@ -128,8 +128,8 @@ float braidedChannel(vec2 p, out float mainStream) {
   mainStream = min(s1, s2 + 0.25 * band(-25.0, 55.0, p.y));
 
   float c = min(dist1 / width1, min(dist2 / width2 + 0.42, dist3 / width3 + 0.28));
-  // Taper channel incision above gorge apex
-  c = mix(c, 2.5, band(150.0, 210.0, p.y));
+  // Taper channel incision above gorge apex (+Z) and before distant south valley rim (-Z)
+  c = mix(c, 2.5, max(band(150.0, 210.0, p.y), band(-135.0, -210.0, p.y)));
   return c;
 }
 
@@ -206,7 +206,7 @@ float streamSurface(vec2 p, float groundY, out float streamMask, out float chMas
   float streamD;
   float ch = braidedChannel(p, streamD);
   chMask = 1.0 - band(0.65, 1.32, ch);
-  streamMask = (1.0 - band(0.55, 1.05, streamD)) * band(158.0, 125.0, p.y);
+  streamMask = (1.0 - band(0.55, 1.05, streamD)) * band(158.0, 125.0, p.y) * band(-185.0, -125.0, p.y);
   return groundY + 0.24 * streamMask;
 }
 
@@ -271,10 +271,11 @@ SpruceInst getSpruce(vec2 id) {
   float seed = hash12(id + vec2(93.1, 11.4));
   vec2 root = (id + 0.14 + 0.72 * rnd.xy) * TREE_CELL;
 
-  // Keep trees out of active braided meltwater washes and steep rocky alpine cliffs
+  // Keep trees cleanly rooted on vegetated fan terraces (matching height()'s warped bank edge)
   float streamD;
   float ch = braidedChannel(root, streamD);
-  float terrace = band(0.86, 1.38, ch);
+  float bankWarp = 0.24 * (fbm3(root * 0.14 + vec2(3.1, -2.4)) - 0.5);
+  float terrace = band(1.08, 1.54, ch + bankWarp);
   if (terrace <= 0.02) return sp;
 
   // Keep a clear foreground vista sightline around hero, close & reverse camera eyes
@@ -501,23 +502,25 @@ ImpostorSample evalImpostorSlice(vec2 uv, float viewIdx, SpruceInst sp, float wi
   s.isTrunk = false;
 
   float az = viewIdx * (TAU / 8.0);
+  // Periodic 2D unit-circle azimuth vector guarantees exact C-infinity continuity across the k=7 <-> k=0 seam!
+  vec2 azDir = vec2(cos(az), sin(az));
   float u = uv.y;
   // Wind sway shifts upper spire horizontally in slice space
-  float x = uv.x - windSway * u * u;
+  float x = uv.x - windSway * max(u, 0.0) * max(u, 0.0);
   float ax = abs(x);
 
   // Conical envelope matching explicit spruce profile (crisp tapering spire)
   float crownT = sat((u - sp.skirtFrac) / max(1.0 - sp.skirtFrac, 0.1));
   float coneR = pow(max(1.0 - 0.95 * crownT, 0.0), 0.88) * band(sp.skirtFrac - 0.03, sp.skirtFrac + 0.07, u);
 
-  // View-dependent whorl projection: irregular non-periodic tier warping breaks up pagoda regularity
+  // View-dependent whorl projection: smooth periodic azimuth-warped tiers break up pagoda regularity
   float tierFreq = 10.5 + 5.0 * sp.age;
-  float tierWarp = 0.65 * (vnoise(vec2(crownT * 3.8 + sp.seed * 17.0, viewIdx * 1.7 + x * 1.4)) - 0.5);
+  float tierWarp = 0.58 * (vnoise(vec2(crownT * 3.8 + sp.seed * 17.0, 1.35 * azDir.x + 1.15 * azDir.y + x * 1.2)) - 0.5);
   float tierCoord = crownT * tierFreq + tierWarp;
   float tierIdx = floor(tierCoord);
   float tierFrac = tierCoord - tierIdx;
 
-  // Deterministic azimuth-projected bough lobe left/right asymmetry per tier
+  // Deterministic azimuth-projected bough lobe left/right asymmetry per tier (strictly 2*PI periodic)
   float boughAng = tierIdx * 2.39996 + sp.seed * TAU - az;
   float projX = cos(boughAng);
   float projZ = sin(boughAng); // depth protrusion toward/away from viewer in this azimuth view
@@ -526,19 +529,20 @@ ImpostorSample evalImpostorSlice(vec2 uv, float viewIdx, SpruceInst sp, float wi
   float projZ2 = sin(boughAng2);
 
   // Irregular drooping spruce bough arms matching explicit 3D whorls (varied reach left vs right)
-  float sideBias = 0.34 * projX * sign(x) + 0.22 * projX2 * cos(tierCoord * PI + sp.seed * 5.0);
-  float droopCurve = 0.30 * ax * (1.0 - 0.45 * crownT);
-  float tierWave = pow(0.5 + 0.5 * sin((tierCoord + droopCurve * 3.2) * TAU + projX * 1.8), 1.35);
+  float sideBias = 0.32 * projX * sign(x) + 0.20 * projX2 * cos(tierCoord * PI + sp.seed * 5.0);
+  float droopCurve = 0.28 * ax * (1.0 - 0.45 * crownT);
+  float tierWave = pow(0.5 + 0.5 * sin((tierCoord + droopCurve * 3.2) * TAU + projX * 1.7), 1.35);
   float boughTip = band(0.28, 0.86, tierWave);
 
-  // High-frequency needle spray clumping seeded by discrete viewIdx + tree seed
-  vec2 sliceCoord = vec2(x * 4.4 + az * 1.15, u * 13.5 + sp.seed * 7.0);
-  float clump = 0.54 * vnoise(sliceCoord * 2.1 + vec2(viewIdx * 2.3, sp.seed * 19.0)) +
-                0.30 * vnoise(sliceCoord * 5.6 + vec2(az * 3.1, 4.7)) +
-                0.16 * vnoise(sliceCoord * 12.4 + vec2(viewIdx * 5.7, 1.3));
-  float fineNeedles = vnoise(sliceCoord * 14.5 + vec2(viewIdx * 5.7, 1.3));
+  // High-frequency needle spray clumping parameterized periodically on the azimuth circle (no k=7->0 jump!)
+  vec2 azOff = azDir * 1.65;
+  vec2 sliceCoord = vec2(x * 4.4, u * 13.5 + sp.seed * 7.0);
+  float clump = 0.54 * vnoise(sliceCoord * 2.1 + azOff + vec2(sp.seed * 19.0, sp.seed * 7.3)) +
+                0.30 * vnoise(sliceCoord * 5.6 - azOff * 1.8 + vec2(4.7, 9.1)) +
+                0.16 * vnoise(sliceCoord * 12.4 + azOff.yx * 2.4 + vec2(1.3, 5.9));
+  float fineNeedles = vnoise(sliceCoord * 14.5 + azOff * 3.1 + vec2(1.3, 8.2));
 
-  float edgeR = coneR * (0.62 + 0.46 * boughTip + sideBias) + (clump - 0.48) * 0.38 * coneR;
+  float edgeR = coneR * (0.62 + 0.46 * boughTip + sideBias) + (clump - 0.48) * 0.36 * coneR;
   float signedEdge = edgeR - ax;
 
   // Crisp inter-whorl sky gaps near outer tips & narrow spire top (matches explicit branching!)
@@ -549,11 +553,12 @@ ImpostorSample evalImpostorSlice(vec2 uv, float viewIdx, SpruceInst sp, float wi
                      band(sp.skirtFrac - 0.02, sp.skirtFrac + 0.05, u) *
                      (1.0 - band(0.96, 1.01, u));
 
-  // Exposed lower trunk below the bough skirt with root-collar flare & mossy base contact
-  float rootFlare = 1.0 + 0.45 * (1.0 - band(0.0, 0.09, u));
-  float trunkHalfW = mix(0.082, 0.016, u) * (0.72 + 0.32 * sp.age) * rootFlare;
+  // Exposed lower trunk extending firmly below sp.base (u down to -0.16) with root-collar flare so trunks never float on slopes
+  float uClamped = sat(u);
+  float rootFlare = 1.0 + 0.52 * (1.0 - band(-0.04, 0.09, u));
+  float trunkHalfW = mix(0.082, 0.016, uClamped) * (0.72 + 0.32 * sp.age) * rootFlare;
   float trunkMask = 1.0 - band(trunkHalfW * 0.72, trunkHalfW * 1.22, ax);
-  float trunkVis = trunkMask * (1.0 - band(sp.skirtFrac + 0.02, sp.skirtFrac + 0.14, u));
+  float trunkVis = trunkMask * band(-0.18, -0.14, u) * (1.0 - band(sp.skirtFrac + 0.02, sp.skirtFrac + 0.14, u));
   // Thin spire leader visible through upper gaps
   float leaderVis = trunkMask * band(0.70, 0.96, crownT) * (1.0 - band(0.96, 1.01, u)) * 0.85;
   trunkVis = max(trunkVis, leaderVis);
@@ -565,13 +570,14 @@ ImpostorSample evalImpostorSlice(vec2 uv, float viewIdx, SpruceInst sp, float wi
     s.isTrunk = true;
     float nx = clamp(x / max(trunkHalfW, 0.01), -1.0, 1.0);
     float nz = sqrt(max(0.05, 1.0 - nx * nx));
-    s.depthOff = 0.12 * nz;
+    // Keep trunk depth relief compact so base anchors tightly to fan slope
+    s.depthOff = 0.06 * nz;
     s.normalLocal = normalize(vec3(nx, 0.0, nz));
-    float barkVar = 0.55 + 0.45 * vnoise(vec2(nx * 6.0 + az * 2.0, u * 26.0));
-    // Darken root-collar base slightly for natural ground-contact anchoring
-    float baseContact = 0.62 + 0.38 * band(0.0, 0.08, u);
+    float barkVar = 0.55 + 0.45 * vnoise(vec2(nx * 6.0 + azDir.x * 2.2, u * 26.0 + azDir.y * 1.7));
+    // Grounded mossy-shadow collar at base contact
+    float baseContact = 0.52 + 0.48 * band(-0.02, 0.09, u);
     s.albedo = sp.barkCol * barkVar * baseContact;
-    s.occl = (0.48 + 0.32 * nz) * baseContact;
+    s.occl = (0.46 + 0.34 * nz) * baseContact;
     return s;
   }
 
@@ -623,7 +629,7 @@ void intersectImpostorSpruce(vec3 o, vec3 v, vec3 viewRefEye, SpruceInst sp, flo
   vec2 relXZ = hitP.xz - sp.root;
   float uLocal = dot(relXZ, sliceRight) / max(sp.radius, 0.1);
   float vLocal = (hitP.y - sp.base) / max(sp.h, 0.1);
-  if (abs(uLocal) > 1.25 || vLocal < -0.08 || vLocal > 1.08) return;
+  if (abs(uLocal) > 1.25 || vLocal < -0.17 || vLocal > 1.08) return;
 
   // Select two adjacent discrete azimuth views out of 8 sectors around the tree
   float phi = atan(sliceFwd.y, sliceFwd.x); // [-PI, PI]
@@ -632,7 +638,7 @@ void intersectImpostorSpruce(vec3 o, vec3 v, vec3 viewRefEye, SpruceInst sp, flo
   float k0 = floor(sectorF);
   float fracW = sectorF - k0;
   float k1 = mod(k0 + 1.0, 8.0);
-  float wBlend = smoothstep(0.12, 0.88, fracW);
+  float wBlend = smoothstep(0.10, 0.90, fracW);
 
   // Seamless 3-second wind sway projected onto slice right axis
   float windPhase = tauP - dot(sp.root, vec2(0.06, 0.04)) + sp.seed * TAU;
@@ -655,11 +661,12 @@ void intersectImpostorSpruce(vec3 o, vec3 v, vec3 viewRefEye, SpruceInst sp, flo
     s1 = evalImpostorSlice(uvP, k1, sp, swayU);
   }
 
-  // Depth-aware adjacent-view blending
-  float w0 = (1.0 - wBlend) * (0.25 + 0.75 * s0.alpha);
-  float w1 = wBlend * (0.25 + 0.75 * s1.alpha);
+  // Depth-aware adjacent-view blending with silhouette-preserving union bias at midpoint seam
+  float w0 = (1.0 - wBlend) * (0.20 + 0.80 * s0.alpha);
+  float w1 = wBlend * (0.20 + 0.80 * s1.alpha);
   float wSum = max(w0 + w1, 1e-4);
-  float alpha = mix(s0.alpha, s1.alpha, wBlend);
+  float alphaLin = mix(s0.alpha, s1.alpha, wBlend);
+  float alpha = mix(alphaLin, max(s0.alpha, s1.alpha), 0.34 * sin(wBlend * PI));
   if (alpha < 0.44) return;
 
   float depthOff = (s0.depthOff * w0 + s1.depthOff * w1) / wSum;
@@ -715,10 +722,10 @@ void visitCell(vec3 o, vec3 v, vec3 viewRefEye, vec2 id, float explicitCutoff, f
   float endT = min(t, proj + reach);
   if (startT > endT || startT > maxRange) return;
 
-  // Vertical AABB cull
+  // Vertical AABB cull (generous lower margin so sloped-terrace trunks extend firmly into fan terrain)
   float y0 = o.y + v.y * startT;
   float y1 = o.y + v.y * endT;
-  if (min(y0, y1) > sp.base + sp.h * 1.08 || max(y0, y1) < sp.base - 0.5) return;
+  if (min(y0, y1) > sp.base + sp.h * 1.08 || max(y0, y1) < sp.base - 1.6) return;
 
   // Representation selection based on horizontal distance from viewer camera to tree root
   float distToCam = length(sp.root - viewRefEye.xz);

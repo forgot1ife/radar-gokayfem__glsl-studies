@@ -167,16 +167,18 @@ float height(vec2 p) {
 // LEVEL 1: CLONAL GENET SOLVER (Parent Centers, Organic Territory & Genetic Phenotype)
 // ============================================================================
 struct CloneInfo {
-  vec2 cellId;       // discrete clone lattice ID
-  float cloneHash;   // [0, 1) unique hash per genetic clone
-  vec2 parentPos;    // world XZ of clonal parent (ortet) center
-  float distParent;  // distance from query point to owning clone parent (m)
-  float maxRadius;   // organic clonal expansion radius (m)
-  float seamDist;    // d2 - d1 distance to nearest competing clone boundary (m)
-  vec3 autumnCol;    // shared genetic autumn foliage color
-  vec3 barkTint;     // subtle genetic chalk-white vs pale-greenish ivory bark
-  float cloneVigor;  // genetic height/stature multiplier
-  float senescence;  // genetic fall-turn phase (0=late chartreuse, 1=fiery crimson)
+  vec2 cellId;         // discrete clone lattice ID
+  float cloneHash;     // [0, 1) unique hash per genetic clone
+  vec2 parentPos;      // world XZ of clonal parent (ortet) center
+  float distParent;    // distance from query point to owning clone parent (m)
+  float maxRadius;     // organic clonal expansion radius (m)
+  float seamDist;      // d2 - d1 distance to nearest competing clone boundary (m)
+  vec3 autumnCol;      // shared genetic autumn foliage color
+  vec3 barkTint;       // subtle genetic chalk-white vs pale-greenish ivory bark
+  float cloneVigor;    // genetic height/stature multiplier
+  float senescence;    // genetic fall-turn phase (0=late chartreuse, 1=fiery crimson)
+  float cloneAspect;   // genetic crown habit (0.72 narrow columnar .. 1.30 broad spreading)
+  float cloneCrownBase;// genetic lower self-pruning height fraction (0.28 .. 0.48)
 };
 
 // Natural autumn quaking-aspen genetic color phenotypes (distinct across neighboring clones!)
@@ -240,7 +242,9 @@ CloneInfo queryClone(vec2 worldXZ) {
   ci.senescence = hash12(bestId + vec2(41.9, 107.2));
   ci.autumnCol = cloneGeneticPalette(ci.cloneHash);
   ci.barkTint = mix(vec3(0.68, 0.68, 0.64), vec3(0.58, 0.64, 0.56), hash12(bestId + 211.0));
-  ci.cloneVigor = 0.84 + 0.34 * hash12(bestId + 151.0);
+  ci.cloneVigor = 0.80 + 0.42 * hash12(bestId + 151.0);
+  ci.cloneAspect = 0.72 + 0.58 * hash12(bestId + 263.0);
+  ci.cloneCrownBase = 0.28 + 0.20 * hash12(bestId + 311.0);
   return ci;
 }
 
@@ -253,16 +257,16 @@ float recruitmentHabitat(vec2 p, CloneInfo ci, out float gapReason) {
   float boulderKnob = 1.0 - band(0.70, 0.85, fbm3(p * 0.048 + 9.2));
 
   // Organic parent-centered radial recruitment envelope (strongest near parent core, tapering at clone edge)
-  float radial = 1.0 - band(ci.maxRadius * 0.62, ci.maxRadius * 1.05, ci.distParent);
+  float radial = 1.0 - band(ci.maxRadius * 0.60, ci.maxRadius * 1.02, ci.distParent);
 
-  // Subtle inter-clonal phenological gap along competing clone borders
-  float seamGap = band(0.45, 2.6, ci.seamDist);
+  // Clearer inter-clonal phenological seam separates neighboring clonal groups organically
+  float seamGap = band(0.75, 3.3, ci.seamDist);
 
   // Local small understory clearing pockets inside mature stands
   float pocket = band(0.24, 0.52, fbm3(p * 0.068 + 14.3));
 
-  gapReason = 1.0 - sat(meadowClear * boulderKnob * radial * (0.45 + 0.55 * seamGap));
-  return meadowClear * boulderKnob * radial * (0.35 + 0.65 * seamGap) * (0.48 + 0.52 * pocket);
+  gapReason = 1.0 - sat(meadowClear * boulderKnob * radial * (0.35 + 0.65 * seamGap));
+  return meadowClear * boulderKnob * radial * (0.22 + 0.78 * seamGap) * (0.50 + 0.50 * pocket);
 }
 
 // ============================================================================
@@ -277,6 +281,8 @@ struct AspenInst {
   float h;
   float crownR;
   float ageRank;    // 1.0 near clone parent core (tall mature), 0.25 at advancing sucker rim
+  float archType;   // per-stem silhouette archetype (0=slender spire, 0.5=broad umbrella, 1=bifurcated twin-dome)
+  float crownBase;  // per-stem lower crown start fraction
   vec2 lean;
   vec3 leafCol;
   vec3 barkCol;
@@ -327,11 +333,13 @@ AspenInst getAspen(vec2 id) {
   float coreNorm = 1.0 - sat(ci.distParent / max(ci.maxRadius, 1.0));
   tr.ageRank = sat(0.24 + 0.62 * pow(coreNorm, 0.75) + 0.24 * (tr.instHash - 0.35));
 
-  tr.h = (5.4 + 10.6 * tr.ageRank) * ci.cloneVigor * (0.86 + 0.28 * hash12(id + 88.3));
-  tr.crownR = (1.35 + 1.55 * tr.ageRank) * (0.82 + 0.34 * hash12(id + 141.7));
+  tr.h = (5.0 + 11.4 * tr.ageRank) * ci.cloneVigor * (0.82 + 0.36 * hash12(id + 88.3));
+  tr.crownR = (1.25 + 1.65 * tr.ageRank) * ci.cloneAspect * (0.76 + 0.48 * hash12(id + 141.7));
+  tr.archType = hash12(id + 701.0);
+  tr.crownBase = clamp(ci.cloneCrownBase + (hash12(id + 743.0) - 0.5) * 0.18, 0.24, 0.56);
   // Subtle phototropic lean slightly outward from dense clonal core + random micro-tilt
   vec2 outDir = ci.distParent > 0.5 ? normalize(root - ci.parentPos) : vec2(0.0);
-  tr.lean = outDir * (0.045 * (1.0 - coreNorm)) + (hash22(id + 223.0) - 0.5) * 0.065;
+  tr.lean = outDir * (0.048 * (1.0 - coreNorm)) + (hash22(id + 223.0) - 0.5) * 0.075;
 
   // Shared genetic clone color + subtle local per-stem micro-variation (+/-12%)
   float microVar = hash12(id + 317.0) - 0.5;
@@ -409,29 +417,29 @@ bool intersectAspenLamina(vec3 o, vec3 v, vec3 c, vec3 r, vec3 leafBase, float s
       hit = true;
     }
   }
-  // 20 fluttering coin-shaped quaking-aspen leaves distributed around the twiglet
-  for (int j = 0; j < 20; j++) {
+  // 26 dainty, true-scale fluttering diamond/coin quaking-aspen leaves distributed around the twiglet
+  for (int j = 0; j < 26; j++) {
     float fj = float(j);
     float a = fj * 2.39996 + seed * 13.0;
-    float elev = 0.78 * (hash12(vec2(fj, seed * 7.1)) - 0.5);
+    float elev = 0.82 * (hash12(vec2(fj, seed * 7.1)) - 0.5);
     vec3 dir = normalize(vec3(cos(a), elev, sin(a)));
     // Petiole flutter tilts each individual coin leaf smoothly in the 3-second loop
-    float fl = sin(3.0 * (quake + fj * 0.73)) * 0.42;
+    float fl = sin(3.0 * (quake + fj * 0.73)) * 0.46;
     vec3 side = normalize(cross(vec3(0.0, 1.0, 0.0), dir + vec3(0.01, 0.0, 0.01)));
     vec3 up = normalize(cross(side, dir) + side * fl);
-    vec3 lc = c + dir * (0.20 + 0.72 * hash12(vec2(seed * 11.0, fj))) * r;
+    vec3 lc = c + dir * (0.18 + 0.76 * hash12(vec2(seed * 11.0, fj))) * r;
     float denom = dot(v, up);
     if (abs(denom) < 0.04) continue;
     float at = dot(lc - o, up) / denom;
     if (at < nearT || at >= min(farT, t)) continue;
     vec3 rel = o + v * at - lc;
-    float sz = 0.14 + 0.08 * hash12(vec2(fj + 3.0, seed * 5.0));
-    float lx = dot(rel, dir) / (sz * 1.15);
+    float sz = 0.072 + 0.052 * hash12(vec2(fj + 3.0, seed * 5.0));
+    float lx = dot(rel, dir) / (sz * 1.18);
     float ly = dot(rel, side) / sz;
     if (lx * lx + ly * ly < 1.0) {
       t = at;
       norm = denom < 0.0 ? up : -up;
-      float vVar = 0.74 + 0.50 * hash12(vec2(fj * 2.1, seed * 17.0));
+      float vVar = 0.72 + 0.54 * hash12(vec2(fj * 2.1, seed * 17.0));
       albedo = leafBase * vVar;
       shimmer = 0.5 + 0.5 * sin(3.0 * (quake + fj * 0.73));
       hit = true;
@@ -544,7 +552,7 @@ void visitAspenCell(vec3 o, vec3 v, vec2 id, float maxRange, float tauP, bool sh
   vec2 rel = tr.root - o.xz;
   float vv = dot(v.xz, v.xz);
   float proj = dot(rel, v.xz) / max(vv, 1e-6);
-  float boundR = tr.crownR * 1.55 + 0.5;
+  float boundR = tr.crownR * 1.78 + 0.6;
   vec2 perp = rel - proj * v.xz;
   float ds = boundR * boundR - dot(perp, perp);
   if (ds < 0.0) return;
@@ -607,21 +615,48 @@ void visitAspenCell(vec3 o, vec3 v, vec2 id, float maxRange, float tauP, bool sh
                        tr.instHash + float(f) * 0.31, false, t, norm, albedo, matId, occl);
   }
 
-  // Layered lacy aspen crown sprays (asymmetric horizontal-feathered sprays with open sky lacework)
-  int nClusters = shadowPass ? 4 : (startT < (refDetail ? 135.0 : 80.0) ? 14 : 7);
-  for (int k = 0; k < 14; k++) {
+  // Individualized lacy aspen crown architecture: distinct archetype + off-center sunlight bias per stem
+  // so cohesive clone groups NEVER look like identical repeated crowns!
+  vec2 crownBias = (hash22(id + 613.0) - 0.5) * tr.crownR * 0.48;
+  float bifAng = tr.instHash * TAU;
+  vec2 bifAxis = vec2(cos(bifAng), sin(bifAng));
+  int baseCount = 9 + int(floor(hash12(id + 811.0) * 7.0)); // 9..15 sprays per stem
+  int nClusters = shadowPass ? 4 : (startT < (refDetail ? 135.0 : 80.0) ? baseCount : min(baseCount, 7));
+  for (int k = 0; k < 15; k++) {
     if (k >= nClusters) break;
-    float u = (float(k) + 0.28) / float(nClusters);
+    float u = (float(k) + 0.25) / float(nClusters);
     float ang = float(k) * 2.39996 + tr.instHash * TAU;
-    float spread = tr.crownR * (0.24 + 0.88 * sin(sat(u * 0.90 + 0.12) * PI)) *
-                   (0.60 + 0.44 * hash12(id + float(k) * 5.7));
-    float cy = 0.38 + 0.60 * u;
+    float rk = hash12(id + float(k) * 5.7);
+
+    // Three distinct silhouette envelopes driven by per-stem archType:
+    //   < 0.32 : slender spire / pyramidal young crown
+    //   0.32..0.66 : broad, high-shouldered irregular umbrella dome
+    //   > 0.66 : bifurcated twin-lobe wind-sculpted crown with open central cleft
+    float envProfile;
+    vec2 lobeShift = vec2(0.0);
+    if (tr.archType < 0.32) {
+      envProfile = (1.0 - 0.72 * u) * (0.45 + 0.65 * sin(sat(u * 0.95 + 0.08) * PI));
+    } else if (tr.archType < 0.66) {
+      envProfile = (0.35 + 0.88 * pow(sat(u), 0.55) * (1.0 - 0.42 * u * u));
+    } else {
+      envProfile = 0.36 + 0.72 * sin(sat(u * 0.88 + 0.14) * PI);
+      float sideSign = mod(float(k), 2.0) < 0.5 ? 1.0 : -1.0;
+      lobeShift = bifAxis * (sideSign * tr.crownR * 0.32 * band(0.25, 0.85, u));
+    }
+
+    float spread = tr.crownR * envProfile * (0.50 + 0.52 * rk);
+    float cy = tr.crownBase + (0.94 - tr.crownBase) * u;
     vec3 spine = cy < 0.48 ? mix(origin, midTrunk, cy / 0.48) : mix(midTrunk, crownTop, (cy - 0.48) / 0.52);
-    vec3 cPos = spine + vec3(cos(ang) * spread, (hash12(id + float(k) * 11.1) - 0.45) * 0.68, sin(ang) * spread);
-    float rScale = (0.48 + 0.40 * (1.0 - 0.45 * u)) * (0.74 + 0.36 * hash12(id + float(k) * 19.3));
-    float ellip = 0.78 + 0.42 * hash12(id + float(k) * 29.1);
-    vec3 rad = vec3(tr.crownR * 0.50 * ellip, tr.h * 0.105, tr.crownR * 0.50 / ellip) * rScale;
-    intersectAspenCluster(o, v, cPos, rad, tr.leafCol, tr.instHash + float(k) * 0.27, u, tauP, shadowPass, refDetail,
+    vec3 cPos = spine + vec3(cos(ang) * spread + crownBias.x * u + lobeShift.x,
+                             (hash12(id + float(k) * 11.1) - 0.42) * 0.82,
+                             sin(ang) * spread + crownBias.y * u + lobeShift.y);
+    float rScale = (0.44 + 0.44 * (1.0 - 0.42 * u)) * (0.70 + 0.44 * hash12(id + float(k) * 19.3));
+    float ellip = 0.72 + 0.54 * hash12(id + float(k) * 29.1);
+    float vFlat = tr.archType < 0.32 ? 0.125 : 0.095;
+    vec3 rad = vec3(tr.crownR * 0.48 * ellip, tr.h * vFlat, tr.crownR * 0.48 / ellip) * rScale;
+    // Subtle sunlit top-crown warmth shift while strictly preserving the clone's genetic color family
+    vec3 sprayCol = mix(tr.leafCol * vec3(0.92, 0.98, 0.95), tr.leafCol * vec3(1.10, 1.04, 0.92), u);
+    intersectAspenCluster(o, v, cPos, rad, sprayCol, tr.instHash + float(k) * 0.27, u, tauP, shadowPass, refDetail,
                           t, norm, albedo, matId, occl, shimmer);
   }
 
