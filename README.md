@@ -1,6 +1,6 @@
 # GLSL Studies
 
-467 procedural graphics studies for GLSL ES 3.00 and WebGL2. The project’s GLSL source, documentation, and rendered previews are available under the [MIT License](LICENSE).
+517 procedural graphics studies for GLSL ES 3.00 and WebGL2. The project’s GLSL source, documentation, and rendered previews are available under the [MIT License](LICENSE).
 
 | Collection | Studies | Integration |
 | --- | ---: | --- |
@@ -14,22 +14,22 @@
 | [Interfaces](#interface-studies) | 10 | Scene modules with camera and caustic passes |
 | [Mechanical parts](#mechanical-parts) | 11 | Standalone fragment shaders |
 | [Construction, joinery and masonry](#construction-joinery-and-masonry) | 15 | Standalone fragment shaders |
-| [Textiles](#textiles) | 15 | Standalone fragment shaders |
+| [Textiles](#textiles) | 20 | Standalone fragment shaders |
 | [Wear, deposits and ageing](#wear-deposits-and-ageing) | 16 | Standalone fragment shaders |
 | [Liquid behavior and water surfaces](#liquid-behavior-and-water-surfaces) | 15 | Standalone fragment shaders |
-| [Snow and ice formations](#snow-and-ice-formations) | 11 | Standalone fragment shaders |
-| [Plant structures](#plant-structures) | 17 | Standalone fragment shaders |
-| [Animal surface structures](#animal-surface-structures) | 13 | Standalone fragment shaders |
-| [Minerals and crystals](#minerals-and-crystals) | 14 | Standalone fragment shaders |
+| [Snow and ice formations](#snow-and-ice-formations) | 16 | Standalone fragment shaders |
+| [Plant structures](#plant-structures) | 22 | Standalone fragment shaders |
+| [Animal surface structures](#animal-surface-structures) | 18 | Standalone fragment shaders |
+| [Minerals and crystals](#minerals-and-crystals) | 19 | Standalone fragment shaders |
 | [Paper, pigment, and print](#paper-pigment-and-print) | 11 | Standalone fragment shaders |
-| [Optical components](#optical-components) | 11 | Standalone fragment shaders |
+| [Optical components](#optical-components) | 16 | Standalone fragment shaders |
 | [Local deformation](#local-deformation) | 10 | Standalone fragment shaders |
 | [Biological skin and soft tissue](#biological-skin-and-soft-tissue) | 10 | Standalone fragment shaders |
-| [Fired ceramics, glazes, and glass](#fired-ceramics-glazes-and-glass) | 10 | Standalone fragment shaders |
-| [Food and culinary microstructures](#food-and-culinary-microstructures) | 10 | Standalone fragment shaders |
-| [Granular media, powders, and soils](#granular-media-powders-and-soils) | 10 | Standalone fragment shaders |
+| [Fired ceramics, glazes, and glass](#fired-ceramics-glazes-and-glass) | 15 | Standalone fragment shaders |
+| [Food and culinary microstructures](#food-and-culinary-microstructures) | 15 | Standalone fragment shaders |
+| [Granular media, powders, and soils](#granular-media-powders-and-soils) | 15 | Standalone fragment shaders |
 | [Combustion, plasma, and thermal phenomena](#combustion-plasma-and-thermal-phenomena) | 10 | Standalone fragment shaders |
-| [Metallurgy and industrial finishes](#metallurgy-and-industrial-finishes) | 10 | Standalone fragment shaders |
+| [Metallurgy and industrial finishes](#metallurgy-and-industrial-finishes) | 15 | Standalone fragment shaders |
 | [Foams, emulsions, and porous solids](#foams-emulsions-and-porous-solids) | 10 | Standalone fragment shaders |
 | [Electronics, microfabrication, and displays](#electronics-microfabrication-and-displays) | 10 | Standalone fragment shaders |
 | [Fungi, mosses, marine life, and biofilms](#fungi-mosses-marine-life-and-biofilms) | 10 | Standalone fragment shaders |
@@ -316,6 +316,15 @@ Thirty-seven standalone WebGL2 fragment shaders. See the [terrain guide](terrain
 | **[Corduroy](textiles/lib/13_corduroy.glsl)** | **[Chainmail](textiles/lib/14_chainmail.glsl)** | **[Sequins](textiles/lib/15_sequins.glsl)** |
 | [![Corduroy render](previews/textiles/13_corduroy.jpg)](textiles/lib/13_corduroy.glsl) | [![Chainmail render](previews/textiles/14_chainmail.jpg)](textiles/lib/14_chainmail.glsl) | [![Sequins render](previews/textiles/15_sequins.jpg)](textiles/lib/15_sequins.glsl) |
 
+| [Leno weave twisted warp](textiles/lib/16_leno_weave_twisted_warp.glsl) | [Double cloth pocket cutaway](textiles/lib/17_double_cloth_pocket_cutaway.glsl) | [Tablet woven turning band](textiles/lib/18_tablet_woven_turning_band.glsl) |
+| :---: | :---: | :---: |
+| [![Leno weave twisted warp](previews/textiles/16_leno_weave_twisted_warp.jpg)](textiles/lib/16_leno_weave_twisted_warp.glsl) | [![Double cloth pocket cutaway](previews/textiles/17_double_cloth_pocket_cutaway.jpg)](textiles/lib/17_double_cloth_pocket_cutaway.glsl) | [![Tablet woven turning band](previews/textiles/18_tablet_woven_turning_band.jpg)](textiles/lib/18_tablet_woven_turning_band.glsl) |
+
+| [Needle felt barbed entanglement](textiles/lib/19_needle_felt_barbed_entanglement.glsl) | [Smocked honeycomb pleats](textiles/lib/20_smocked_honeycomb_pleats.glsl) |  |
+| :---: | :---: | :---: |
+| [![Needle felt barbed entanglement](previews/textiles/19_needle_felt_barbed_entanglement.jpg)](textiles/lib/19_needle_felt_barbed_entanglement.glsl) | [![Smocked honeycomb pleats](previews/textiles/20_smocked_honeycomb_pleats.jpg)](textiles/lib/20_smocked_honeycomb_pleats.glsl) |  |
+
+
 ## Wear, deposits and ageing
 
 | [Directional scuff scratches](wear/lib/01_directional_scuff_scratches.glsl) | [Contact wear on handled high spots](wear/lib/02_contact_wear_on_handled_high_spots.glsl) | [Fretting marks around a joint](wear/lib/03_fretting_marks_around_a_joint.glsl) |
@@ -362,6 +371,15 @@ The footprint shader accepts `uPressure` from −1 (untouched snow) to +1 (full 
 | **[Compressed footprint with displaced snow](ice/lib/10_compressed_footprint_with_displaced_snow.glsl)** | **[Meltwater channels incised into ice](ice/lib/11_meltwater_channels_incised_into_ice.glsl)** |  |
 | [![Compressed footprint with displaced snow render](previews/ice/10_compressed_footprint_with_displaced_snow.jpg)](ice/lib/10_compressed_footprint_with_displaced_snow.glsl) | [![Meltwater channels incised into ice render](previews/ice/11_meltwater_channels_incised_into_ice.jpg)](ice/lib/11_meltwater_channels_incised_into_ice.glsl) |  |
 
+| [Frost flowers on sea ice](ice/lib/12_frost_flowers_on_sea_ice.glsl) | [Frozen methane bubble stacks](ice/lib/13_frozen_methane_bubble_stacks.glsl) | [Hair ice on decaying wood](ice/lib/14_hair_ice_on_decaying_wood.glsl) |
+| :---: | :---: | :---: |
+| [![Frost flowers on sea ice](previews/ice/12_frost_flowers_on_sea_ice.jpg)](ice/lib/12_frost_flowers_on_sea_ice.glsl) | [![Frozen methane bubble stacks](previews/ice/13_frozen_methane_bubble_stacks.jpg)](ice/lib/13_frozen_methane_bubble_stacks.glsl) | [![Hair ice on decaying wood](previews/ice/14_hair_ice_on_decaying_wood.jpg)](ice/lib/14_hair_ice_on_decaying_wood.glsl) |
+
+| [Faceted depth hoar cups](ice/lib/15_faceted_depth_hoar_cups.glsl) | [Rotten candle ice columns](ice/lib/16_rotten_candle_ice_columns.glsl) |  |
+| :---: | :---: | :---: |
+| [![Faceted depth hoar cups](previews/ice/15_faceted_depth_hoar_cups.jpg)](ice/lib/15_faceted_depth_hoar_cups.glsl) | [![Rotten candle ice columns](previews/ice/16_rotten_candle_ice_columns.jpg)](ice/lib/16_rotten_candle_ice_columns.glsl) |  |
+
+
 ## Plant structures
 
 The pine cone opens as `uOpen` moves from −1 to +1. Its default value of zero shows the scales partway open. In the weathered hollow seed capsule, `uOpen` widens the split-shell cutaway and enables a thin-wall diagnostic slice; optional `uDiagMode` (`0`–`4`), `uGridRes` (`32`/`64`/`128`), `uNaiveStep`, and `uSubvoxelOffset` compare analytic geometry against a virtual 3D trilinear voxel-grid distance field.
@@ -382,6 +400,15 @@ The pine cone opens as `uOpen` moves from −1 to +1. Its default value of zero 
 | **[Weathered hollow seed capsule](plants/lib/17_weathered_hollow_seed_capsule.glsl)** |  |  |
 | [![Weathered hollow seed capsule render](previews/plants/17_weathered_hollow_seed_capsule.jpg)](plants/lib/17_weathered_hollow_seed_capsule.glsl) |  |  |
 
+| [Fern crozier unfurling](plants/lib/18_fern_crozier_unfurling.glsl) | [Venus flytrap interlocking cilia](plants/lib/19_venus_flytrap_interlocking_cilia.glsl) | [Lotus receptacle and embedded nutlets](plants/lib/20_lotus_receptacle_and_embedded_nutlets.glsl) |
+| :---: | :---: | :---: |
+| [![Fern crozier unfurling](previews/plants/18_fern_crozier_unfurling.jpg)](plants/lib/18_fern_crozier_unfurling.glsl) | [![Venus flytrap interlocking cilia](previews/plants/19_venus_flytrap_interlocking_cilia.jpg)](plants/lib/19_venus_flytrap_interlocking_cilia.glsl) | [![Lotus receptacle and embedded nutlets](previews/plants/20_lotus_receptacle_and_embedded_nutlets.jpg)](plants/lib/20_lotus_receptacle_and_embedded_nutlets.glsl) |
+
+| [Horsetail whorled joints](plants/lib/21_horsetail_whorled_joints.glsl) | [Spiral aloe rosette](plants/lib/22_spiral_aloe_rosette.glsl) |  |
+| :---: | :---: | :---: |
+| [![Horsetail whorled joints](previews/plants/21_horsetail_whorled_joints.jpg)](plants/lib/21_horsetail_whorled_joints.glsl) | [![Spiral aloe rosette](previews/plants/22_spiral_aloe_rosette.jpg)](plants/lib/22_spiral_aloe_rosette.glsl) |  |
+
+
 ## Animal surface structures
 
 In the iris study, vary `uDilation` from 0 to 1 to widen the pupil and compress the surrounding fibres while the outer iris stays fixed.
@@ -398,6 +425,15 @@ In the iris study, vary `uDilation` from 0 to 1 to widen the pupil and compress 
 | **[Fish scales](animal/lib/13_fish_scales.glsl)** |  |  |
 | [![Fish scales render](previews/animal/13_fish_scales.jpg)](animal/lib/13_fish_scales.glsl) |  |  |
 
+| [Brittle star articulated ossicles](animal/lib/14_brittle_star_articulated_ossicles.glsl) | [Feather barbule hooklets](animal/lib/15_feather_barbule_hooklets.glsl) | [Chiton overlapping plates](animal/lib/16_chiton_overlapping_plates.glsl) |
+| :---: | :---: | :---: |
+| [![Brittle star articulated ossicles](previews/animal/14_brittle_star_articulated_ossicles.jpg)](animal/lib/14_brittle_star_articulated_ossicles.glsl) | [![Feather barbule hooklets](previews/animal/15_feather_barbule_hooklets.jpg)](animal/lib/15_feather_barbule_hooklets.glsl) | [![Chiton overlapping plates](previews/animal/16_chiton_overlapping_plates.jpg)](animal/lib/16_chiton_overlapping_plates.glsl) |
+
+| [Barnacle operculum and cirri](animal/lib/17_barnacle_operculum_and_cirri.glsl) | [Manta gill filter lobes](animal/lib/18_manta_gill_filter_lobes.glsl) |  |
+| :---: | :---: | :---: |
+| [![Barnacle operculum and cirri](previews/animal/17_barnacle_operculum_and_cirri.jpg)](animal/lib/17_barnacle_operculum_and_cirri.glsl) | [![Manta gill filter lobes](previews/animal/18_manta_gill_filter_lobes.jpg)](animal/lib/18_manta_gill_filter_lobes.glsl) |  |
+
+
 ## Minerals and crystals
 
 | [Agate slice with bands growing inward from a cavity](minerals/lib/01_agate_slice_with_bands_growing_inward_from_a_cavity.glsl) | [Quartz points lining a geode](minerals/lib/02_quartz_points_lining_a_geode.glsl) | [Splitting mica sheets](minerals/lib/03_splitting_mica_sheets.glsl) |
@@ -411,6 +447,15 @@ In the iris study, vary `uDilation` from 0 to 1 to widen the pupil and compress 
 | [![Branching manganese stains render](previews/minerals/10_branching_manganese_stains.jpg)](minerals/lib/10_branching_manganese_stains.glsl) | [![Oriented inclusions producing a star sapphire render](previews/minerals/11_oriented_inclusions_producing_a_star_sapphire.jpg)](minerals/lib/11_oriented_inclusions_producing_a_star_sapphire.glsl) | [![Quartz cluster render](previews/minerals/12_quartz_cluster.jpg)](minerals/lib/12_quartz_cluster.glsl) |
 | **[Bismuth hopper crystal](minerals/lib/13_bismuth_hopper_crystal.glsl)** | **[Labradorite](minerals/lib/14_labradorite.glsl)** |  |
 | [![Bismuth hopper crystal render](previews/minerals/13_bismuth_hopper_crystal.jpg)](minerals/lib/13_bismuth_hopper_crystal.glsl) | [![Labradorite render](previews/minerals/14_labradorite.jpg)](minerals/lib/14_labradorite.glsl) |  |
+
+| [Botryoidal malachite shell cutaway](minerals/lib/15_botryoidal_malachite_shell_cutaway.glsl) | [Desert rose gypsum blades](minerals/lib/16_desert_rose_gypsum_blades.glsl) | [Oolitic limestone grain coats](minerals/lib/17_oolitic_limestone_grain_coats.glsl) |
+| :---: | :---: | :---: |
+| [![Botryoidal malachite shell cutaway](previews/minerals/15_botryoidal_malachite_shell_cutaway.jpg)](minerals/lib/15_botryoidal_malachite_shell_cutaway.glsl) | [![Desert rose gypsum blades](previews/minerals/16_desert_rose_gypsum_blades.jpg)](minerals/lib/16_desert_rose_gypsum_blades.glsl) | [![Oolitic limestone grain coats](previews/minerals/17_oolitic_limestone_grain_coats.jpg)](minerals/lib/17_oolitic_limestone_grain_coats.glsl) |
+
+| [Tourmaline watermelon zoning](minerals/lib/18_tourmaline_watermelon_zoning.glsl) | [Fibrous satin spar gypsum](minerals/lib/19_fibrous_satin_spar_gypsum.glsl) |  |
+| :---: | :---: | :---: |
+| [![Tourmaline watermelon zoning](previews/minerals/18_tourmaline_watermelon_zoning.jpg)](minerals/lib/18_tourmaline_watermelon_zoning.glsl) | [![Fibrous satin spar gypsum](previews/minerals/19_fibrous_satin_spar_gypsum.jpg)](minerals/lib/19_fibrous_satin_spar_gypsum.glsl) |  |
+
 
 ## Paper, pigment, and print
 
@@ -435,6 +480,15 @@ In the iris study, vary `uDilation` from 0 to 1 to widen the pupil and compress 
 | [![Calcite double imaging render](previews/optics/07_calcite_double_imaging.jpg)](optics/lib/07_calcite_double_imaging.glsl) | [![Graded-index rod lens render](previews/optics/08_graded_index_rod_lens.jpg)](optics/lib/08_graded_index_rod_lens.glsl) | [![Privacy microlouver film render](previews/optics/09_privacy_microlouver_film.jpg)](optics/lib/09_privacy_microlouver_film.glsl) |
 | **[Cylindrical anamorphic lens](optics/lib/10_cylindrical_anamorphic_lens.glsl)** | **[Overlapping blades of a variable iris](optics/lib/11_overlapping_blades_of_a_variable_iris.glsl)** |  |
 | [![Cylindrical anamorphic lens render](previews/optics/10_cylindrical_anamorphic_lens.jpg)](optics/lib/10_cylindrical_anamorphic_lens.glsl) | [![Overlapping blades of a variable iris render](previews/optics/11_overlapping_blades_of_a_variable_iris.jpg)](optics/lib/11_overlapping_blades_of_a_variable_iris.glsl) |  |
+
+| [Axicon annular focus](optics/lib/12_axicon_annular_focus.glsl) | [Newton’s rings air wedge](optics/lib/13_newton_rings_air_wedge.glsl) | [Fiber optic bundle image relay](optics/lib/14_fiber_optic_bundle_image_relay.glsl) |
+| :---: | :---: | :---: |
+| [![Axicon annular focus](previews/optics/12_axicon_annular_focus.jpg)](optics/lib/12_axicon_annular_focus.glsl) | [![Newton’s rings air wedge](previews/optics/13_newton_rings_air_wedge.jpg)](optics/lib/13_newton_rings_air_wedge.glsl) | [![Fiber optic bundle image relay](previews/optics/14_fiber_optic_bundle_image_relay.jpg)](optics/lib/14_fiber_optic_bundle_image_relay.glsl) |
+
+| [Quadrant split image focusing screen](optics/lib/15_quadrant_split_image_focusing_screen.glsl) | [Cat eye bead retroreflector](optics/lib/16_cat_eye_bead_retroreflector.glsl) |  |
+| :---: | :---: | :---: |
+| [![Quadrant split image focusing screen](previews/optics/15_quadrant_split_image_focusing_screen.jpg)](optics/lib/15_quadrant_split_image_focusing_screen.glsl) | [![Cat eye bead retroreflector](previews/optics/16_cat_eye_bead_retroreflector.jpg)](optics/lib/16_cat_eye_bead_retroreflector.glsl) |  |
+
 
 ## Local deformation
 
@@ -472,6 +526,15 @@ In the iris study, vary `uDilation` from 0 to 1 to widen the pupil and compress 
 | **[Ash glaze drip over raw clay](ceramics/lib/10_ash_glaze_drip_over_raw_clay.glsl)** |  |  |
 | [![Ash glaze drip over raw clay render](previews/ceramics/10_ash_glaze_drip_over_raw_clay.jpg)](ceramics/lib/10_ash_glaze_drip_over_raw_clay.glsl) |  |  |
 
+| [Nerikomi folded colored clay](ceramics/lib/11_nerikomi_folded_colored_clay.glsl) | [Crystalline zinc silicate glaze fans](ceramics/lib/12_crystalline_zinc_silicate_glaze_fans.glsl) | [Sgraffito slip cross section](ceramics/lib/13_sgraffito_slip_cross_section.glsl) |
+| :---: | :---: | :---: |
+| [![Nerikomi folded colored clay](previews/ceramics/11_nerikomi_folded_colored_clay.jpg)](ceramics/lib/11_nerikomi_folded_colored_clay.glsl) | [![Crystalline zinc silicate glaze fans](previews/ceramics/12_crystalline_zinc_silicate_glaze_fans.jpg)](ceramics/lib/12_crystalline_zinc_silicate_glaze_fans.glsl) | [![Sgraffito slip cross section](previews/ceramics/13_sgraffito_slip_cross_section.jpg)](ceramics/lib/13_sgraffito_slip_cross_section.glsl) |
+
+| [Vitrifying kiln cone bending](ceramics/lib/14_vitrifying_kiln_cone_bending.glsl) | [Wheel thrown porcelain fluting](ceramics/lib/15_wheel_thrown_porcelain_fluting.glsl) |  |
+| :---: | :---: | :---: |
+| [![Vitrifying kiln cone bending](previews/ceramics/14_vitrifying_kiln_cone_bending.jpg)](ceramics/lib/14_vitrifying_kiln_cone_bending.glsl) | [![Wheel thrown porcelain fluting](previews/ceramics/15_wheel_thrown_porcelain_fluting.jpg)](ceramics/lib/15_wheel_thrown_porcelain_fluting.glsl) |  |
+
+
 ## Food and culinary microstructures
 
 | [Sourdough open crumb alveoli](food/lib/01_sourdough_open_crumb_alveoli.glsl) | [Laminated croissant pastry layers](food/lib/02_laminated_croissant_pastry_layers.glsl) | [Marbled beef muscle and fat](food/lib/03_marbled_beef_muscle_and_fat.glsl) |
@@ -484,6 +547,15 @@ In the iris study, vary `uDilation` from 0 to 1 to widen the pupil and compress 
 | **[Deep fried blistered batter](food/lib/10_deep_fried_blistered_batter.glsl)** |  |  |
 | [![Deep fried blistered batter render](previews/food/10_deep_fried_blistered_batter.jpg)](food/lib/10_deep_fried_blistered_batter.glsl) |  |  |
 
+| [Romanesco branching curds](food/lib/11_romanesco_branching_curds.glsl) | [Fig syconium cutaway](food/lib/12_fig_syconium_cutaway.glsl) | [Blood orange juice vesicles](food/lib/13_blood_orange_juice_vesicles.glsl) |
+| :---: | :---: | :---: |
+| [![Romanesco branching curds](previews/food/11_romanesco_branching_curds.jpg)](food/lib/11_romanesco_branching_curds.glsl) | [![Fig syconium cutaway](previews/food/12_fig_syconium_cutaway.jpg)](food/lib/12_fig_syconium_cutaway.glsl) | [![Blood orange juice vesicles](previews/food/13_blood_orange_juice_vesicles.jpg)](food/lib/13_blood_orange_juice_vesicles.glsl) |
+
+| [Morel cap pit topology](food/lib/14_morel_cap_pit_topology.glsl) | [Red cabbage folded section](food/lib/15_red_cabbage_folded_section.glsl) |  |
+| :---: | :---: | :---: |
+| [![Morel cap pit topology](previews/food/14_morel_cap_pit_topology.jpg)](food/lib/14_morel_cap_pit_topology.glsl) | [![Red cabbage folded section](previews/food/15_red_cabbage_folded_section.jpg)](food/lib/15_red_cabbage_folded_section.glsl) |  |
+
+
 ## Granular media, powders, and soils
 
 | [Dry sand avalanche and repose](granular/lib/01_dry_sand_avalanche_and_repose.glsl) | [Wet-to-dry sand capillary fringe](granular/lib/02_wet_to_dry_sand_capillary_fringe.glsl) | [Sorted shingle and pebble bed](granular/lib/03_sorted_shingle_and_pebble_bed.glsl) |
@@ -495,6 +567,15 @@ In the iris study, vary `uDilation` from 0 to 1 to widen the pupil and compress 
 | [![Coarse sea salt hopper flakes render](previews/granular/07_coarse_sea_salt_hopper_flakes.jpg)](granular/lib/07_coarse_sea_salt_hopper_flakes.glsl) | [![Roasted coffee grounds heap render](previews/granular/08_roasted_coffee_grounds_heap.jpg)](granular/lib/08_roasted_coffee_grounds_heap.glsl) | [![Wind-sorted ripple crests render](previews/granular/09_wind_sorted_ripple_crests.jpg)](granular/lib/09_wind_sorted_ripple_crests.glsl) |
 | **[Crumbling dried clay clods](granular/lib/10_crumbling_dried_clay_clods.glsl)** |  |  |
 | [![Crumbling dried clay clods render](previews/granular/10_crumbling_dried_clay_clods.jpg)](granular/lib/10_crumbling_dried_clay_clods.glsl) |  |  |
+
+| [Binary grain segregation drum](granular/lib/11_binary_grain_segregation_drum.glsl) | [Grain arch at hopper throat](granular/lib/12_grain_arch_at_hopper_throat.glsl) | [Armored bedload imbrication](granular/lib/13_armored_bedload_imbrication.glsl) |
+| :---: | :---: | :---: |
+| [![Binary grain segregation drum](previews/granular/11_binary_grain_segregation_drum.jpg)](granular/lib/11_binary_grain_segregation_drum.glsl) | [![Grain arch at hopper throat](previews/granular/12_grain_arch_at_hopper_throat.jpg)](granular/lib/12_grain_arch_at_hopper_throat.glsl) | [![Armored bedload imbrication](previews/granular/13_armored_bedload_imbrication.jpg)](granular/lib/13_armored_bedload_imbrication.glsl) |
+
+| [Magnetic iron filing chains](granular/lib/14_magnetic_iron_filing_chains.glsl) | [Vibrated standing grain heaps](granular/lib/15_vibrated_standing_grain_heaps.glsl) |  |
+| :---: | :---: | :---: |
+| [![Magnetic iron filing chains](previews/granular/14_magnetic_iron_filing_chains.jpg)](granular/lib/14_magnetic_iron_filing_chains.glsl) | [![Vibrated standing grain heaps](previews/granular/15_vibrated_standing_grain_heaps.jpg)](granular/lib/15_vibrated_standing_grain_heaps.glsl) |  |
+
 
 ## Combustion, plasma, and thermal phenomena
 
@@ -519,6 +600,15 @@ In the iris study, vary `uDilation` from 0 to 1 to widen the pupil and compress 
 | [![Engine-turned perlage guilloché render](previews/metals/07_engine_turned_perlon_guilloche.jpg)](metals/lib/07_engine_turned_perlon_guilloche.glsl) | [![Electroplated chrome blistering render](previews/metals/08_electroplated_chrome_blistering.jpg)](metals/lib/08_electroplated_chrome_blistering.glsl) | [![Case-hardened color bluing render](previews/metals/09_case_hardened_color_bluing.jpg)](metals/lib/09_case_hardened_color_bluing.glsl) |
 | **[Lead-free solder fillet and flux](metals/lib/10_lead_free_solder_fillet_and_flux.glsl)** |  |  |
 | [![Lead-free solder fillet and flux render](previews/metals/10_lead_free_solder_fillet_and_flux.jpg)](metals/lib/10_lead_free_solder_fillet_and_flux.glsl) |  |  |
+
+| [Dendritic solidification front](metals/lib/11_dendritic_solidification_front.glsl) | [Peened weld toe and heat tint](metals/lib/12_peened_weld_toe_and_heat_tint.glsl) | [Fatigue fracture beach marks](metals/lib/13_fatigue_fracture_beach_marks.glsl) |
+| :---: | :---: | :---: |
+| [![Dendritic solidification front](previews/metals/11_dendritic_solidification_front.jpg)](metals/lib/11_dendritic_solidification_front.glsl) | [![Peened weld toe and heat tint](previews/metals/12_peened_weld_toe_and_heat_tint.jpg)](metals/lib/12_peened_weld_toe_and_heat_tint.glsl) | [![Fatigue fracture beach marks](previews/metals/13_fatigue_fracture_beach_marks.jpg)](metals/lib/13_fatigue_fracture_beach_marks.glsl) |
+
+| [Forged layered damascus billet](metals/lib/14_forged_layered_damascus_billet.glsl) | [Bronze casting shrinkage porosity](metals/lib/15_bronze_casting_shrinkage_porosity.glsl) |  |
+| :---: | :---: | :---: |
+| [![Forged layered damascus billet](previews/metals/14_forged_layered_damascus_billet.jpg)](metals/lib/14_forged_layered_damascus_billet.glsl) | [![Bronze casting shrinkage porosity](previews/metals/15_bronze_casting_shrinkage_porosity.jpg)](metals/lib/15_bronze_casting_shrinkage_porosity.glsl) |  |
+
 
 ## Foams, emulsions, and porous solids
 
