@@ -138,7 +138,10 @@ JointData evalJointNetwork(vec2 xz) {
   vec2 q = xz + warp;
 
   // --- Set A: Master joints with organic variable spacing & en-echelon bridge clints ---
-  float uA = dot(q, DIR_A) / PITCH_A;
+  // Vary bed-scale joint spacing continuously through compressive and dilated zones.
+  float along = dot(q, DIR_B);
+  float compression = 0.37 * sin(dot(q, DIR_A) * 0.19 + 0.5 * sin(along * 0.13));
+  float uA = dot(q, DIR_A) / PITCH_A + compression;
   float cellA = floor(uA);
   float fracA = uA - cellA;
   float offA0 = 0.34 * (hash11(cellA * 17.3 + 2.1) - 0.5);
@@ -159,7 +162,7 @@ JointData evalJointNetwork(vec2 xz) {
 
   // --- Set B: Staggered cross-joints T-junctioning against master joints ---
   float staggerB = hash11(cellA * 31.7 + 9.4) * 0.88;
-  float uB = dot(q, DIR_B) / PITCH_B + staggerB;
+  float uB = dot(q, DIR_B) / PITCH_B + staggerB + 0.24 * sin(dot(q, DIR_A) * 0.35 + cellA);
   float cellB = floor(uB);
   float fracB = uB - cellB;
   float offB0 = 0.32 * (hash12(vec2(cellA, cellB)) - 0.5);
@@ -250,6 +253,10 @@ float macroPavementH(vec2 xz, out float pavementMask, out float scarMask, out fl
                     + 7.5 * (fbm3(xz * 0.026 + vec2(2.3, -1.7)) - 0.5)
                     + 4.5 * (ridge(xz * 0.052 + vec2(1.4, 3.2)) - 0.5);
 
+  // Buttresses and narrow gullies interrupt the headland at two scales.
+  float alongScar = dot(xz, normalize(vec2(1.0, -0.52)));
+  float jointAxis = alongScar + 1.8 * sin(alongScar * 0.27);
+  headlandArc += 2.5 * sin(jointAxis * 0.37) + 1.2 * sin(jointAxis * 0.79);
   // One monumental stratified limestone cliff amphitheater (14-20m tall on right, tapering cleanly into valley!)
   float rightPresence = band(-26.0, 14.0, xz.x + 0.35 * xz.y);
   float cliffHeight = (13.5 + 7.5 * fbm3(xz * 0.028 + vec2(3.1, -2.2))) * (0.28 + 0.72 * rightPresence);
