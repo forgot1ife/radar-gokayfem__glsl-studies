@@ -791,12 +791,14 @@ void main() {
     aggBarCol *= (0.90 + 0.16 * fbm3(q * 0.90) * fMid);
     vec3 barAlbedo = mix(aggBarCol, nearBarCol, nearW);
 
-    // 4. ACTIVE BRAIDED SANDY THALWEG (crisp flood-current ripples, sorted pale braid streaks & scattered pebbles!)
-    float braidStreak = fbm3(vec2(z.signedOff * 0.85, q.y * 0.09) + vec2(1.7, -3.2));
-    float flowRip = 0.5 + 0.5 * sin(q.y * 6.5 + 2.4 * fbm3(q * 0.45));
-    float washPeb = smoothstep(0.66, 0.86, vnoise(q * 7.5)) * fMid;
-    vec3 thalwegAlb = mix(vec3(0.58, 0.48, 0.35), vec3(0.76, 0.65, 0.49), 0.28 + 0.42 * braidStreak + 0.30 * flowRip * fMid);
-    thalwegAlb = mix(thalwegAlb, vec3(0.42, 0.36, 0.30), washPeb * 0.45);
+    // 4. ACTIVE BRAIDED SANDY THALWEG (crisp flood-current ripples, sorted pale braid streaks & fine sandy-pebble grit — no blocky blobs!)
+    float braidStreak = fbm3(vec2(z.signedOff * 0.95, q.y * 0.095) + vec2(1.7, -3.2));
+    float flowRip = 0.5 + 0.5 * sin(q.y * 6.8 + 2.4 * fbm3(q * 0.45));
+    float fineGrit = (0.55 * vnoise(q * 19.0) + 0.45 * vnoise(q * 38.0)) * fNearMicro;
+    float sortedPeb = smoothstep(0.68, 0.88, fbm3(q * 5.4 + vec2(2.1, -1.7))) * (1.0 - band(0.06, 0.36, groundPx));
+    vec3 thalwegAlb = mix(vec3(0.58, 0.48, 0.35), vec3(0.75, 0.64, 0.48), 0.28 + 0.44 * braidStreak + 0.28 * flowRip * fMid);
+    thalwegAlb = mix(thalwegAlb, vec3(0.47, 0.40, 0.32), sortedPeb * 0.30);
+    thalwegAlb *= (0.92 + 0.16 * (fineGrit - 0.5));
 
     // 5. STEPPED INSET FLOOD BENCH
     vec3 insetAlb = mix(vec3(0.56, 0.45, 0.31), barAlbedo, 0.46);
@@ -855,7 +857,10 @@ void main() {
     float directGate = band(0.0, 0.08, max(dot(macroN, sun), 0.0));
     float shadowTerm = vis * directGate;
 
-    float ao = 1.0 - 0.22 * z.cutbankMask - 0.18 * nearW * (1.0 - smoothstep(0.04, 0.14, pavC.edgeDist)) * z.pavementMask;
+    // Cutbank-toe broad contact AO grounding the steep incised walls into the inset flood bench + clast seam AO
+    float cutToe = exp(-sq((z.normDist - 0.86) / 0.08)) * (1.0 - z.fanMount);
+    float ao = 1.0 - 0.22 * z.cutbankMask - 0.20 * cutToe
+             - 0.18 * nearW * (1.0 - smoothstep(0.04, 0.14, pavC.edgeDist)) * z.pavementMask;
     // Warm reflected sunlight bouncing off the sunlit eastern cutbank into the shaded sandy wadi floor
     float wadiBounce = 0.22 * (z.thalwegMask + z.barMask + z.insetMask) * (1.0 - vis);
     vec3 illum = skyAmb * (0.38 + 0.62 * normal.y) * ao
