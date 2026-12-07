@@ -32,7 +32,7 @@ const float TAU = 6.28318530718;
 
 const float FAR   = 3200.0;
 const float SLOPE = 3.1;
-const float HAZE  = 2100.0;
+const float HAZE  = 2950.0;
 
 float sat(float x) { return clamp(x, 0.0, 1.0); }
 float sq(float x) { return x * x; }
@@ -262,25 +262,26 @@ TerrainSample evalTerrainFull(vec2 p) {
   float valleyH = floorSlope + moraineBench + wallRise + headRise + wallCouloir + rootTalus;
 
   // --- Bare Rock Glacier Tongue ---
-  float frontProf = pow(sat(fc.sFront / 18.0), 0.70);
-  float latProf = pow(sat((1.12 - an) / 0.23), 0.74);
-  float baseThickness = (22.5 + 4.5 * band(20.0, 150.0, fc.s)) * frontProf * latProf * (1.0 - band(240.0, 330.0, fc.s));
+  // Angle-of-repose (~36-38 deg) lobate snout & gentler talus-apron lateral skirts (zero smooth vertical hull!)
+  float frontProf = pow(sat(fc.sFront / 19.5), 0.72);
+  float latTalusWarp = 0.08 * (fbm3(p * 0.055) - 0.5);
+  float latProf = pow(sat((1.18 - an + latTalusWarp) / 0.34), 0.85);
+  float baseThickness = (21.5 + 4.5 * band(20.0, 150.0, fc.s)) * frontProf * latProf * (1.0 - band(240.0, 330.0, fc.s));
 
-  // Deep, craggy downstream-curving transverse compression ridges (5.5-7.4m amplitude)
-  float ridgeAmp = (5.6 + 1.8 * band(12.0, 95.0, fc.sFront)) * (1.0 - 0.25 * band(150.0, 235.0, fc.s));
-  // Irregular boulder-heap crest undulation along each arc
-  float heapBreak = 1.45 * (fbm3(p * 0.075) - 0.5) * fc.bodyMask;
+  // Bold, proud downstream-curving transverse compression ridges (6.4-8.2m amplitude) rising cleanly above margins!
+  float ridgeAmp = (6.4 + 1.9 * band(10.0, 95.0, fc.sFront)) * (1.0 - 0.25 * band(155.0, 240.0, fc.s));
+  float heapBreak = 1.55 * (fbm3(p * 0.078) - 0.5) * fc.bodyMask;
   float ridgesH = fc.ridgeWave * ridgeAmp + heapBreak;
 
-  // Lateral shear margin: proud outer levee (+3.8m) & deep inner shear furrow (-2.8m)
-  float shearLevee = 3.8 * fc.shearMask;
+  // Lateral shear margin: natural heaped boulder levee (+2.1m) & crisp inner shear furrow (-2.6m)
+  float shearLevee = 2.1 * fc.shearMask;
   float shearFurrow = exp(-sq((an - 0.76) / 0.078)) * band(15.0, 40.0, fc.sFront) * (1.0 - band(225.0, 300.0, fc.s));
-  float furrowCut = -2.85 * shearFurrow;
+  float furrowCut = -2.65 * shearFurrow;
 
-  // Natural irregular raveled scree chutes on the steep lobate snout (zero regular stripes!)
+  // Natural irregular raveled scree chutes on the steep lobate snout
   float chuteWarp = 1.4 * (fbm3(p * 0.055) - 0.5);
   float snoutChutes = fc.snoutFace * (1.0 - ridge(vec2(fc.n * 0.14 + chuteWarp, fc.sFront * 0.045)));
-  float chuteRelief = -0.75 * snoutChutes;
+  float chuteRelief = -0.82 * snoutChutes;
 
   // Angular multi-scale talus roughness baked into heightfield
   float microScale = mix(0.26, 0.88, sat(fc.blockDiam / 2.2));
@@ -288,11 +289,11 @@ TerrainSample evalTerrainFull(vec2 p) {
 
   float tongueH = max(0.0, baseThickness + ridgesH + shearLevee + furrowCut + chuteRelief) + blockRelief;
 
-  // Bright perennial snow patches tucked inside deep compression furrows, shear troughs & high cirque gullies
-  float furrowSnow = band(-0.34, -0.84, fc.ridgeWave) * band(18.0, 48.0, fc.sFront) * (0.45 + 0.55 * fbm3(p * 0.075));
-  float shearSnow  = shearFurrow * band(0.45, 0.80, fbm3(p * 0.065 + 3.1)) * 0.58;
-  float cirqueSnow = band(128.0, 235.0, valleyH + 38.0 * (fbm3(p * 0.009) - 0.5)) * band(0.50, 0.82, fbm3(p * 0.016 + 5.2));
-  float snowMask = sat(max(max(furrowSnow * 0.88, shearSnow), cirqueSnow * 0.85));
+  // Crisp perennial alpine snow strips nestled in deep arcuate compression furrows, shear troughs & cirque gullies
+  float furrowSnow = band(-0.18, -0.74, fc.ridgeWave) * band(14.0, 42.0, fc.sFront) * (0.52 + 0.48 * fbm3(p * 0.075));
+  float shearSnow  = shearFurrow * band(0.38, 0.76, fbm3(p * 0.065 + 3.1)) * 0.66;
+  float cirqueSnow = band(128.0, 235.0, valleyH + 38.0 * (fbm3(p * 0.009) - 0.5)) * band(0.48, 0.82, fbm3(p * 0.016 + 5.2));
+  float snowMask = sat(max(max(furrowSnow * 0.92, shearSnow), cirqueSnow * 0.88));
 
   TerrainSample ts;
   ts.h = valleyH + tongueH;
@@ -332,8 +333,8 @@ BlockInfo getBlockInCell(vec2 cid) {
   vec3 h = hash32(cid * 1.19 + vec2(11.7, 37.3));
   vec2 xz = (cid + 0.14 + 0.72 * h.xy) * BLK_CELL;
 
-  if (length(xz - vec2(-66.0, -88.0)) < 6.0) return bi;
-  if (length(xz - vec2(-28.0,  -4.0)) < 4.5) return bi;
+  if (length(xz - vec2(-78.0, -104.0)) < 6.0) return bi;
+  if (length(xz - vec2(-28.0,   -4.0)) < 4.5) return bi;
 
   TerrainSample ts = evalTerrainFull(xz);
   // Natural boulder-field clustering on foreground moraine; dense megablocks on carapace crests & lateral levees
@@ -552,13 +553,13 @@ void main() {
     eye  = vec3(eXZ.x, height(eXZ) + 46.0, eXZ.y);
     look = vec3(lXZ.x, height(lXZ) +  4.0, lXZ.y);
   } else {
-    // Hero 3/4 panoramic alpine vantage: foreground boulder-strewn moraine -> sunlit steep lobate snout ->
-    // sweeping nested downstream-curving transverse compression ridges & lateral shear levees ->
-    // jagged dark granite alpine cirque peaks & crisp cobalt sky!
-    vec2 eXZ = vec2(-66.0, -88.0);
-    vec2 lXZ = vec2( 10.0,  86.0);
-    eye  = vec3(eXZ.x, max(height(eXZ) + 38.0, 46.0), eXZ.y);
-    look = vec3(lXZ.x, height(lXZ) + 16.0, lXZ.y);
+    // Hero 3/4 panoramic alpine vantage framing the FULL lobate snout toe contact against the moraine ->
+    // bold sunlit downstream-curving transverse compression ridges & snow-accented furrows ->
+    // lateral shear margins -> jagged dark granite alpine cirque peaks & crisp cobalt sky!
+    vec2 eXZ = vec2(-78.0, -104.0);
+    vec2 lXZ = vec2( 10.0,   62.0);
+    eye  = vec3(eXZ.x, max(height(eXZ) + 44.0, 54.0), eXZ.y);
+    look = vec3(lXZ.x, height(lXZ) + 11.0, lXZ.y);
   }
 
   if (length(uEye - uTarget) > 0.001) {
@@ -600,11 +601,11 @@ void main() {
     skyAmb = vec3(0.22, 0.34, 0.56);
     bounceCol = vec3(0.19, 0.19, 0.18);
   } else {
-    // Hero crisp afternoon alpine light flooding the snout, curved ridges & cirque headwall
-    sun = normalize(vec3(-0.76, 0.42, -0.49));
-    sunCol = vec3(2.24, 1.78, 1.28);
-    skyAmb = vec3(0.19, 0.31, 0.54);
-    bounceCol = vec3(0.20, 0.18, 0.16);
+    // Hero crisp golden-afternoon alpine light raking sharply across every compression ridge & lobate snout
+    sun = normalize(vec3(-0.78, 0.38, -0.50));
+    sunCol = vec3(2.38, 1.82, 1.24);
+    skyAmb = vec3(0.16, 0.28, 0.54);
+    bounceCol = vec3(0.18, 0.16, 0.14);
   }
 
   // --- Primary Terrain Raymarch ---
@@ -738,31 +739,34 @@ void main() {
     float nMed   = fbm3(q * 0.078);
 
     // --- Distinct Bare High-Alpine Rock Materials ---
-    // 1. Cirque Bedrock & Moraine Scree (crisp dark charcoal-slate alpine granite with rusty joints)
-    float strata = ridge(vec2(q.x * 0.020 + p.y * 0.014, p.y * 0.038 + 1.4 * nBroad));
-    vec3 bedrock = mix(vec3(0.095, 0.110, 0.138), vec3(0.24, 0.245, 0.26), 0.55 * nBroad + 0.45 * strata);
-    bedrock = mix(bedrock, vec3(0.20, 0.16, 0.12), band(0.54, 0.82, nMed) * 0.36);
+    // 1. Cirque Bedrock & Moraine Scree (rich dark charcoal-indigo granodiorite + warm iron-oxide gneiss bands)
+    float strata = ridge(vec2(q.x * 0.018 + p.y * 0.014, p.y * 0.036 + 1.5 * nBroad));
+    float ironBand = band(0.48, 0.82, fbm3(q * 0.014 + vec2(-3.2, 4.7)));
+    vec3 bedrock = mix(vec3(0.072, 0.088, 0.122), vec3(0.22, 0.225, 0.24), 0.50 * nBroad + 0.50 * strata);
+    bedrock = mix(bedrock, vec3(0.23, 0.165, 0.115), ironBand * 0.44);
+    // Warm sunlit ochre-slate outwash cobble streaks on the proglacial valley floor
+    float floorZone = 1.0 - band(18.0, 75.0, p.y);
+    bedrock = mix(bedrock, vec3(0.19, 0.175, 0.155), floorZone * band(0.38, 0.74, nMed) * 0.45);
 
     // 2. Rock Glacier Weathered Megablock Carapace (warm iron-oxide gneiss + olive-gold alpine lichen patina)
-    vec3 caraDark = vec3(0.14, 0.13, 0.125);
-    vec3 caraRust = vec3(0.32, 0.23, 0.16);
-    vec3 caraLich = vec3(0.27, 0.27, 0.155);
-    vec3 carapace = mix(caraDark, caraRust, band(0.28, 0.78, nMed));
-    carapace = mix(carapace, caraLich, band(0.42, 0.80, fbm3(q * 0.11 + 4.1)) * band(0.45, 0.85, N.y) * 0.48);
+    vec3 caraDark = vec3(0.135, 0.125, 0.12);
+    vec3 caraRust = vec3(0.35, 0.245, 0.165);
+    vec3 caraLich = vec3(0.28, 0.28, 0.15);
+    vec3 carapace = mix(caraDark, caraRust, band(0.24, 0.76, nMed));
+    carapace = mix(carapace, caraLich, band(0.40, 0.78, fbm3(q * 0.11 + 4.1)) * band(0.42, 0.85, N.y) * 0.52);
     // Darker shaded fine-gravel crevices in deep compression furrows
     float furrowDark = band(0.0, -0.78, fc.ridgeWave) * fc.bodyMask;
-    carapace *= 1.0 - 0.30 * furrowDark;
+    carapace *= 1.0 - 0.34 * furrowDark;
 
     // 3. Lateral Shear Margins (crushed blue-gray aligned granite slabs)
-    vec3 shearRock = mix(vec3(0.18, 0.19, 0.21), vec3(0.32, 0.295, 0.26), nMed);
+    vec3 shearRock = mix(vec3(0.17, 0.18, 0.205), vec3(0.31, 0.285, 0.25), nMed);
     carapace = mix(carapace, shearRock, fc.shearMask * 0.65);
 
-    // 4. Steep Lobate Snout Apron (freshly raveled granite-gray/buff sandy-gravel talus, damp toe seepage)
-    vec3 snoutFresh = mix(vec3(0.185, 0.195, 0.215), vec3(0.32, 0.295, 0.26), nMed);
+    // 4. Steep Lobate Snout Apron (distinct freshly raveled cool granite-gray/buff talus, damp toe seepage)
+    vec3 snoutFresh = mix(vec3(0.21, 0.22, 0.24), vec3(0.36, 0.33, 0.29), nMed);
     snoutFresh *= 0.78 + 0.30 * (1.0 - ts.snoutChutes);
-    // Slightly darker damp permafrost melt seepage band right along the oversteepened snout toe
     float toeDamp = (1.0 - band(0.5, 6.2, fc.sFront)) * fc.snoutFace;
-    snoutFresh *= 1.0 - 0.26 * toeDamp;
+    snoutFresh *= 1.0 - 0.28 * toeDamp;
 
     vec3 albedo = mix(bedrock, carapace, band(0.08, 0.45, fc.bodyMask));
     albedo = mix(albedo, snoutFresh, band(0.12, 0.55, fc.snoutFace) * 0.92);
@@ -774,9 +778,9 @@ void main() {
     albedo *= 0.90 + (0.26 * cl1.x + 0.13 * cl2.x) * clStrength;
     albedo *= 1.0 - 0.36 * max(cl1.y, 0.62 * cl2.y) * clStrength * (1.0 - 0.65 * ts.snowMask);
 
-    // Crisp perennial alpine snow patches ONLY on flatter shelves & deep furrows (steep cirque granite stays dark!)
-    vec3 snowCol = vec3(0.82, 0.86, 0.93);
-    float snowFlat = ts.snowMask * band(0.62, 0.86, N.y);
+    // Crisp perennial alpine snow patches in deep arcuate furrows & high cirque benches
+    vec3 snowCol = vec3(0.86, 0.90, 0.96);
+    float snowFlat = ts.snowMask * mix(band(0.60, 0.84, N.y), band(0.45, 0.76, N.y), fc.bodyMask);
     albedo = mix(albedo, snowCol, snowFlat);
 
     // Combine faceted angular clast tilt + fine rock fracture micro-normals (calm on proglacial valley floor)

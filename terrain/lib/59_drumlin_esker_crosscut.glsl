@@ -29,9 +29,9 @@ out vec4 fragColor;
 const float PI  = 3.14159265359;
 const float TAU = 6.28318530718;
 
-const float FAR     = 2900.0;
-const float SLOPE   = 2.6;
-const float HAZE    = 2400.0;
+const float FAR     = 2950.0;
+const float SLOPE   = 2.65;
+const float HAZE    = 2850.0;
 const float WATER_Y = 2.45;
 
 // Pleistocene ice-sheet flow axis (~42 deg east of +Z: sweeping clearly from lower-left to upper-right)
@@ -347,21 +347,22 @@ TerrainSample evalTerrainFull(vec2 p) {
   EskerCoord ec = evalEskerCoord(p);
   float an = abs(ec.n);
 
-  // Irregular ice-wall slump scallops & downslope gravel rills along esker flanks
-  float flankWarp = fbm3(vec2(ec.s * 0.075, ec.n * 0.14));
-  float scallopedN = an + 1.35 * (flankWarp - 0.5) * band(1.5, 8.5, an);
+  // Irregular ice-wall slump scallops, kettle-collapse notches & downslope gravel rills along esker flanks
+  float flankWarp = fbm3(vec2(ec.s * 0.085, ec.n * 0.16));
+  float scallopedN = an + 1.65 * (flankWarp - 0.5) * band(1.2, 8.0, an);
   float uE = sat(1.0 - scallopedN / ec.width);
 
-  // Sharp, crisp angle-of-repose gravel spine (1.9m rounded knife-edge crest)
-  float sharpCrest = sqrt(sq(ec.n) + 3.0) / ec.width;
+  // Sharp, crisp angle-of-repose gravel spine with natural crest undulations & slump scars
+  float sharpCrest = sqrt(sq(ec.n) + 2.6) / ec.width;
   float rawSpine = max(0.0, 1.0 - sharpCrest);
   float notch = breachNotch(ec.s);
-  float eskerAmp = (10.2 + 2.8 * ec.bead + 1.1 * sin(ec.s * 0.115 + 0.9)) * (1.0 - 0.26 * notch);
+  float crestBreak = 1.0 + 0.16 * (fbm3(vec2(ec.s * 0.055, 2.3)) - 0.5);
+  float eskerAmp = (10.6 + 3.0 * ec.bead + 1.2 * sin(ec.s * 0.115 + 0.9)) * crestBreak * (1.0 - 0.28 * notch);
 
-  // Natural downslope erosion rills on the steep gravel faces (running down-flank, NOT horizontal!)
-  float rillVal = ridge(vec2(ec.s * 0.28 + 0.7 * flankWarp, an * 0.065));
-  float eskerRill = (1.0 - rillVal) * band(1.5, 6.2, an) * band(0.08, 0.42, rawSpine);
-  float eskerH = (eskerAmp * pow(rawSpine, 1.28) * band(0.0, 0.22, uE) - 0.58 * eskerRill) * valleyFade;
+  // Natural downslope erosion rills & talus chutes on the steep gravel faces
+  float rillVal = ridge(vec2(ec.s * 0.30 + 0.85 * flankWarp, an * 0.070));
+  float eskerRill = (1.0 - rillVal) * band(1.2, 6.2, an) * band(0.06, 0.42, rawSpine);
+  float eskerH = (eskerAmp * pow(rawSpine, 1.26) * band(0.0, 0.22, uE) - 0.72 * eskerRill) * valleyFade;
   float eskerMask = band(0.04, 0.34, rawSpine) * valleyFade;
   float crestMask = exp(-sq(ec.n / 2.4)) * valleyFade;
 
@@ -809,10 +810,11 @@ void main() {
     skyAmb = vec3(0.24, 0.34, 0.52);
     bounceCol = vec3(0.18, 0.19, 0.16);
   } else {
-    sun = normalize(vec3(-0.78, 0.33, -0.53));
-    sunCol = vec3(2.18, 1.66, 1.12);
-    skyAmb = vec3(0.20, 0.31, 0.50);
-    bounceCol = vec3(0.19, 0.17, 0.13);
+    // Hero golden-hour sub-Arctic light raking obliquely for strong drumlin-vs-esker relief contrast
+    sun = normalize(vec3(-0.80, 0.30, -0.52));
+    sunCol = vec3(2.36, 1.68, 1.04);
+    skyAmb = vec3(0.17, 0.29, 0.52);
+    bounceCol = vec3(0.18, 0.16, 0.12);
   }
 
   // --- Primary Terrain / Water Raymarch ---
@@ -945,44 +947,47 @@ void main() {
     vec3 peatSedge = mix(vec3(0.055, 0.075, 0.036), vec3(0.14, 0.12, 0.050), nMed);
     tillCol = mix(tillCol, peatSedge, swaleWet * 0.78);
 
-    // --- 2. Distinct Sharp-Crested Esker Gravel Spine (authentic multi-scale glaciofluvial gravel, zero snakeskin!) ---
-    vec3 gravLight = vec3(0.35, 0.30, 0.23);
-    vec3 gravSlate = vec3(0.165, 0.172, 0.176);
-    vec3 gravOchre = vec3(0.40, 0.275, 0.165);
-    float lensNoise = fbm4(vec2(ts.ec.s * 0.085, ts.ec.n * 0.28) + vec2(p.y * 0.14, 0.0));
-    vec3 eskerCol = mix(gravSlate, gravLight, 0.28 + 0.72 * lensNoise);
-    eskerCol = mix(eskerCol, gravOchre, band(0.40, 0.78, nMed) * 0.56);
-    // Darken downslope erosion rills with damp shadowed pebbles & sand
-    eskerCol *= 1.0 - 0.34 * ts.eskerRill;
+    // --- 2. Distinct Sharp-Crested Esker Gravel Spine (crisp gravel/cobble breakup across all distances!) ---
+    vec3 gravLight = vec3(0.36, 0.30, 0.225);
+    vec3 gravSlate = vec3(0.145, 0.155, 0.165);
+    vec3 gravOchre = vec3(0.42, 0.275, 0.155);
+    float lensNoise = fbm4(vec2(ts.ec.s * 0.095, ts.ec.n * 0.32) + vec2(p.y * 0.16, 0.0));
+    float midBreak  = fbm4(q * 0.16 + vec2(3.1, -5.4));
+    vec3 eskerCol = mix(gravSlate, gravLight, 0.22 + 0.78 * lensNoise);
+    eskerCol = mix(eskerCol, gravOchre, band(0.36, 0.76, nMed) * 0.60);
+    eskerCol *= 0.84 + 0.34 * midBreak;
+    // Strong downslope erosion rill darkening so midground esker reads as carved loose gravel, never flat clay
+    eskerCol *= 1.0 - 0.42 * ts.eskerRill;
     vec3 gE = gravelDetail(q, 0.52, footprint);
-    eskerCol *= (0.94 + 0.44 * gE.x) * (1.0 - 0.30 * gE.y);
-    eskerCol = mix(eskerCol, mix(vec3(0.24, 0.245, 0.25), vec3(0.42, 0.36, 0.29), fract(nFine * 3.7)), gE.z * 0.65);
-    // Patchy boreal lichen & sparse heather colonizing only the lower stable gravel skirt
+    eskerCol *= (0.94 + 0.44 * gE.x) * (1.0 - 0.32 * gE.y);
+    eskerCol = mix(eskerCol, mix(vec3(0.22, 0.23, 0.24), vec3(0.42, 0.36, 0.28), fract(nFine * 3.7)), gE.z * 0.68);
+    // Irregular heather/moss tongues creeping unevenly up the stable lower gravel skirt
     float steepFace = 1.0 - band(0.74, 0.92, N.y);
-    float gravelBare = sat(ts.eskerMask * (0.58 + 0.58 * steepFace + 0.58 * ts.crestMask) * (0.72 + 0.46 * nMed));
+    float skirtBreak = fbm3(vec2(ts.ec.s * 0.11, ts.ec.n * 0.22));
+    float gravelBare = sat(ts.eskerMask * (0.52 + 0.62 * steepFace + 0.60 * ts.crestMask) * (0.58 + 0.68 * skirtBreak));
 
     // --- 3. Lateral Braided Spill Fans (size-graded cobble apex to pale-tan sandbar toe) ---
     float fanCobDiam = mix(0.24, 0.62, ts.fanProx);
     vec3 gF = gravelDetail(q + 3.1, fanCobDiam, footprint);
-    vec3 fanApexCol = vec3(0.25, 0.23, 0.19);
-    vec3 fanToeCol  = vec3(0.39, 0.33, 0.24);
+    vec3 fanApexCol = vec3(0.23, 0.21, 0.175);
+    vec3 fanToeCol  = vec3(0.40, 0.33, 0.235);
     vec3 fanCol = mix(fanToeCol, fanApexCol, ts.fanProx);
-    fanCol = mix(fanCol, vec3(0.13, 0.118, 0.095), ts.fanRills * 0.60);
-    fanCol *= (0.94 + 0.38 * gF.x) * (1.0 - 0.26 * gF.y);
-    fanCol = mix(fanCol, vec3(0.32, 0.30, 0.26), gF.z * 0.55);
+    fanCol = mix(fanCol, vec3(0.11, 0.10, 0.082), ts.fanRills * 0.66);
+    fanCol *= (0.94 + 0.38 * gF.x) * (1.0 - 0.28 * gF.y);
+    fanCol = mix(fanCol, vec3(0.32, 0.30, 0.26), gF.z * 0.58);
 
     vec3 albedo = mix(tillCol, fanCol, band(0.10, 0.46, ts.fanMask) * 0.94);
     albedo = mix(albedo, eskerCol, band(0.14, 0.50, gravelBare));
 
-    // --- 4. Distant Jagged Glaciated Alpine Horizon (> 420m, dark exposed granite arêtes + crisp snow couloirs) ---
+    // --- 4. Distant Jagged Glaciated Alpine Horizon (deep indigo-granite arêtes vs bright sunlit snow) ---
     float rFar = length(q - vec2(0.0, 75.0));
-    float farRockMask = band(420.0, 720.0, rFar);
+    float farRockMask = band(420.0, 700.0, rFar);
     if (farRockMask > 0.001) {
-      float rockStrata = ridge(vec2(q.x * 0.015, p.y * 0.028 + 1.4 * nBroad));
-      vec3 alpineRock = mix(vec3(0.075, 0.092, 0.128), vec3(0.22, 0.23, 0.25), 0.52 * nBroad + 0.48 * rockStrata);
-      // Dark rocky arêtes with crisp snow in sheltered couloirs & high benches
-      float snowPatch = band(120.0, 235.0, p.y + 42.0 * (nBroad - 0.5)) * band(0.64, 0.86, N.y);
-      alpineRock = mix(alpineRock, vec3(0.80, 0.84, 0.91), snowPatch * 0.90);
+      float rockStrata = ridge(vec2(q.x * 0.014, p.y * 0.026 + 1.6 * nBroad));
+      vec3 alpineRock = mix(vec3(0.055, 0.072, 0.115), vec3(0.19, 0.20, 0.225), 0.48 * nBroad + 0.52 * rockStrata);
+      // Dark exposed granite faces & cirque ridges; crisp sunlit snow on benches & gullies
+      float snowPatch = band(115.0, 220.0, p.y + 44.0 * (nBroad - 0.5)) * band(0.62, 0.84, N.y);
+      alpineRock = mix(alpineRock, vec3(0.84, 0.88, 0.95), snowPatch * 0.92);
       albedo = mix(albedo, alpineRock, farRockMask);
     }
 
@@ -1056,9 +1061,10 @@ void main() {
     }
 
     float haze = 1.0 - exp(-t / HAZE);
-    vec3 fogCol = mix(skyColor(vec3(rd.x, 0.04, rd.z), sun, loopAng, neutral, 0.65),
-                      neutral ? vec3(0.58) : vec3(0.48, 0.58, 0.70), 0.30);
-    color = mix(color, fogCol, haze);
+    float sunS = max(dot(rd, sun), 0.0);
+    vec3 fogCol = mix(neutral ? vec3(0.56) : vec3(0.38, 0.50, 0.68),
+                      neutral ? vec3(0.68) : vec3(0.86, 0.72, 0.54), pow(max(sunS, 1e-6), 3.0) * 0.55);
+    color = mix(color, fogCol, haze * 0.82);
 
     // --- Diagnostic Modes ---
     if (uDebug == 1) {

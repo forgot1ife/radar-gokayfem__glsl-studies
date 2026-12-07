@@ -367,16 +367,16 @@ ShrubInfo getShrubInCell(vec2 cid) {
   float h3 = hash12(cid * 2.17 + vec2(7.3, 19.1));
   vec2 xz = (cid + 0.16 + 0.68 * h2) * SHRUB_CELL;
 
-  if (length(xz - vec2(22.0, -56.0)) < 7.5) return si;
+  if (length(xz - vec2(12.0, -38.0)) < 7.5) return si;
   if (length(xz - vec2(12.0,   2.0)) < 5.5) return si;
 
   SlumpSample ss = evalTerrainFull(xz);
-  bool onPlateau = (ss.h > 5.0 && ss.headwallMask < 0.08 && ss.scarMask < 0.15 && ss.bluffMask < 0.15);
-  bool onBlock   = (ss.blockTopMask > 0.52 && ss.h > 1.2);
+  bool onPlateau = (ss.h > 4.2 && ss.headwallMask < 0.08 && ss.scarMask < 0.15 && ss.bluffMask < 0.35);
+  bool onBlock   = (ss.blockTopMask > 0.50 && ss.h > 1.2);
   if (!onPlateau && !onBlock) return si;
 
   float clumpPatch = fbm3(xz * 0.055 + vec2(2.7, -5.1));
-  float prob = (onBlock ? 0.55 : 0.46) * (0.45 + 0.85 * band(0.26, 0.70, clumpPatch));
+  float prob = (onBlock ? 0.58 : 0.54) * (0.48 + 0.85 * band(0.24, 0.68, clumpPatch));
   if (h3 > prob) return si;
 
   si.exists = true;
@@ -558,12 +558,12 @@ void main() {
     eye  = vec3(112.0, 32.0, 92.0);
     look = vec3( -8.0,  4.5, 22.0);
   } else {
-    // Hero 3/4 lakeshore vantage framing the ENTIRE curved horseshoe headwall + exposed ice wedges ->
-    // jagged stepped thaw blocks -> uninterrupted glossy saturated debris tongue ->
-    // billowing milky ochre-tan sediment plume curling into the dark reflective lake -> Arctic horizon!
-    vec2 eXZ = vec2(22.0, -56.0);
-    eye  = vec3(eXZ.x, max(height(eXZ) + 20.0, 34.0), eXZ.y);
-    look = vec3( 4.0,  3.2, 34.0);
+    // Hero 3/4 lakeshore vantage over mossy polygon tundra rim framing the ENTIRE horseshoe headwall
+    // & exposed foliated ice wedges -> jagged stepped thaw blocks -> glossy rounded multi-lobed debris
+    // tongue -> swirling ochre/turquoise sediment plume in the dark reflective lake -> Arctic horizon!
+    vec2 eXZ = vec2(14.0, -38.0);
+    eye  = vec3(eXZ.x, max(height(eXZ) + 17.5, 30.0), eXZ.y);
+    look = vec3( 5.0,  2.8, 36.0);
   }
 
   if (length(uEye - uTarget) > 0.001) {
@@ -701,38 +701,50 @@ void main() {
     float nFine  = fbm3(q * 0.65);
 
     // --- 1. Organic Permafrost Polygon Tundra (rich fibrous tussocks, bearberry heath, lichen, peat troughs) ---
-    vec3 mossCol  = mix(vec3(0.088, 0.118, 0.042), vec3(0.21, 0.20, 0.064), nMed);
-    vec3 heathCol = mix(vec3(0.195, 0.068, 0.032), vec3(0.32, 0.17, 0.070), 0.55 * nMed + 0.45 * nBroad);
-    vec3 lichenCol = vec3(0.27, 0.28, 0.21);
-    float dryPatch = band(0.035, 0.20, ss.polyEdge);
-    vec3 tundraCol = mix(mossCol, heathCol, band(0.30, 0.74, fbm3(q * 0.042 + 2.4)) * dryPatch);
-    tundraCol = mix(tundraCol, lichenCol, band(0.55, 0.84, fbm3(q * 0.18 - 4.1)) * dryPatch * 0.38);
+    vec3 mossCol  = mix(vec3(0.085, 0.118, 0.042), vec3(0.205, 0.195, 0.062), nMed);
+    vec3 heathCol = mix(vec3(0.19, 0.066, 0.030), vec3(0.31, 0.165, 0.068), 0.55 * nMed + 0.45 * nBroad);
+    vec3 lichenCol = vec3(0.26, 0.27, 0.20);
+    // Gate polygon interior coloration to flat upland so steep slopes never show stretched Voronoi cells!
+    float dryPatch = mix(0.65, band(0.035, 0.20, ss.polyEdge), band(0.84, 0.95, N.y));
+    vec3 tundraCol = mix(mossCol, heathCol, band(0.30, 0.74, fbm3(q * 0.055 + 2.4)) * dryPatch);
+    tundraCol = mix(tundraCol, lichenCol, band(0.54, 0.82, fbm3(q * 0.20 - 4.1)) * dryPatch * 0.40);
 
-    // Rich meter-scale sedge tussock hummocks & directional tundra grass blades (zero airbrushed smoothness!)
-    float tussFade = 1.0 - band(0.025, 0.32, footprint);
+    // Rich meter-scale sedge tussock hummocks & directional tundra grass blades
+    float tussFade = 1.0 - band(0.025, 0.35, footprint);
     if (tussFade > 0.001) {
-      float sedge = fbm3(vec2(q.x * 3.4 + q.y * 1.4, q.y * 1.1));
-      float clumps = fbm3(q * 1.45 + vec2(5.2, -3.1));
-      tundraCol *= 0.80 + 0.42 * mix(nFine, 0.55 * sedge + 0.45 * clumps, 0.65) * tussFade;
+      float sedge = fbm3(vec2(q.x * 3.8 + q.y * 1.5, q.y * 1.2));
+      float clumps = fbm3(q * 1.65 + vec2(5.2, -3.1));
+      tundraCol *= 0.76 + 0.48 * mix(nFine, 0.55 * sedge + 0.45 * clumps, 0.68) * tussFade;
     }
 
-    // Wet dark peat in polygon troughs ONLY on dry flat upland (zero bleed onto shoreline bluffs!)
-    float troughWet = (1.0 - band(0.010, 0.080, ss.polyEdge)) * band(0.78, 0.94, N.y)
+    // Wet dark peat in polygon troughs ONLY on dry flat upland
+    float troughWet = (1.0 - band(0.010, 0.080, ss.polyEdge)) * band(0.82, 0.95, N.y)
                     * (1.0 - ss.bluffMask) * band(1.5, 4.5, ss.h);
-    tundraCol = mix(tundraCol, vec3(0.052, 0.048, 0.034), troughWet * 0.68);
+    tundraCol = mix(tundraCol, vec3(0.050, 0.046, 0.032), troughWet * 0.68);
     // Clean dark submerged lake silt wherever below water level
-    tundraCol = mix(vec3(0.072, 0.064, 0.052), tundraCol, band(-0.3, 0.5, ss.h));
+    tundraCol = mix(vec3(0.070, 0.062, 0.050), tundraCol, band(-0.3, 0.5, ss.h));
 
-    // Stratified Arctic coastal lakeshore bluff (100% replaces polygon pattern on steep coastal cliffs!)
-    float cliffSlope = (1.0 - band(0.76, 0.92, N.y)) * band(0.15, 0.55, ss.bluffMask);
+    // Stratified Arctic coastal lakeshore bluff: full blend on opposite/north shoreline cliffs, steep-only on foreground rim
+    float isFarBluff = band(25.0, 55.0, q.y);
+    float slopeGate = mix(1.0 - band(0.56, 0.74, N.y), 1.0 - band(0.78, 0.94, N.y), isFarBluff);
+    float cliffSlope = slopeGate * band(0.18, 0.58, ss.bluffMask);
     if (cliffSlope > 0.001) {
-      float bluffRills = fbm3(vec2(q.y * 0.24 + q.x * 0.12, p.y * 0.16));
-      float bluffStrata = fbm3(vec2(q.y * 0.04, p.y * 0.85));
-      vec3 siltFace = mix(vec3(0.145, 0.115, 0.082), vec3(0.28, 0.22, 0.15), 0.55 * bluffRills + 0.45 * bluffStrata);
-      // Dark organic peat cap near top of cliff & wet dark silt strandline at lake edge
-      siltFace = mix(siltFace, vec3(0.075, 0.055, 0.035), band(9.5, 11.8, p.y) * 0.72);
-      siltFace = mix(siltFace, vec3(0.068, 0.062, 0.052), (1.0 - band(0.2, 1.4, p.y)) * 0.75);
+      float bluffRills = fbm3(vec2(q.y * 0.28 + q.x * 0.14, p.y * 0.18));
+      float bluffStrata = fbm3(vec2(q.y * 0.04, p.y * 0.90));
+      vec3 siltFace = mix(vec3(0.135, 0.105, 0.076), vec3(0.27, 0.21, 0.14), 0.55 * bluffRills + 0.45 * bluffStrata);
+      siltFace = mix(siltFace, vec3(0.070, 0.050, 0.032), band(9.5, 11.8, p.y) * 0.78);
+      siltFace = mix(siltFace, vec3(0.062, 0.056, 0.046), (1.0 - band(0.2, 1.4, p.y)) * 0.78);
       tundraCol = mix(tundraCol, siltFace, cliffSlope);
+    }
+
+    // Eroded muddy permafrost cheek-walls flanking the slump outlet (u in [10, 48])
+    float cheekWall = band(8.0, 22.0, ss.slumpUV.x) * (1.0 - band(44.0, 56.0, ss.slumpUV.x))
+                    * (1.0 - band(0.62, 0.86, N.y)) * (1.0 - ss.headwallMask);
+    if (cheekWall > 0.001) {
+      float gully = fbm3(vec2(ss.slumpUV.x * 0.45, p.y * 0.35));
+      vec3 slumpSilt = mix(vec3(0.075, 0.060, 0.046), vec3(0.18, 0.145, 0.105), gully);
+      slumpSilt = mix(slumpSilt, vec3(0.065, 0.045, 0.028), band(8.5, 11.5, p.y) * 0.72);
+      tundraCol = mix(tundraCol, slumpSilt, cheekWall * 0.88);
     }
 
     // --- 2. Horseshoe Headwall: Exposed Polygon-Aligned Foliated Ice Wedges & Dark Tabular Ground Ice ---
@@ -854,14 +866,14 @@ void main() {
       vec3 rSky = skyColor(refl, sun, loopAng, neutral, neutral ? 0.25 : 0.92);
       float fres = 0.035 + 0.92 * pow(max(1.0 - sat(dot(-rd, wN)), 1e-6), 5.0);
 
-      // Deep indigo-teal clear thermokarst lake vs high-contrast swirling ochre-khaki/olive-turquoise silt plume!
-      vec3 clearWater  = neutral ? vec3(0.09) : vec3(0.022, 0.058, 0.092);
-      vec3 plumeTeal   = neutral ? vec3(0.28) : vec3(0.16, 0.23, 0.19);
-      vec3 plumeSilt   = neutral ? vec3(0.46) : vec3(0.44, 0.34, 0.20);
-      vec3 plumeBright = neutral ? vec3(0.60) : vec3(0.58, 0.46, 0.28);
-      vec3 plumeCol = mix(plumeTeal, plumeSilt, band(0.12, 0.62, plumeAmt * (0.65 + 0.65 * plSwirl)));
-      plumeCol = mix(plumeCol, plumeBright, band(0.45, 0.92, plumeAmt * plSwirl));
-      vec3 waterBody = mix(clearWater, plumeCol, band(0.04, 0.55, plumeAmt));
+      // Deep indigo-teal clear thermokarst lake vs crisp swirling ochre-khaki & turquoise-olive silt plume!
+      vec3 clearWater  = neutral ? vec3(0.08) : vec3(0.018, 0.052, 0.088);
+      vec3 plumeTeal   = neutral ? vec3(0.26) : vec3(0.14, 0.22, 0.185);
+      vec3 plumeSilt   = neutral ? vec3(0.46) : vec3(0.46, 0.35, 0.20);
+      vec3 plumeBright = neutral ? vec3(0.62) : vec3(0.62, 0.49, 0.29);
+      vec3 plumeCol = mix(plumeTeal, plumeSilt, band(0.10, 0.58, plumeAmt * (0.55 + 0.78 * plSwirl)));
+      plumeCol = mix(plumeCol, plumeBright, band(0.42, 0.88, plumeAmt * plSwirl));
+      vec3 waterBody = mix(clearWater, plumeCol, band(0.04, 0.52, plumeAmt));
 
       float extScale = mix(0.95, 0.14, plumeAmt);
       vec3 waterLit = waterBody * (skyAmb * 0.95 + sunCol * max(sun.y, 0.12) * vis * cShad * 0.78);
