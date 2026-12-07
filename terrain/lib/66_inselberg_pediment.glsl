@@ -182,38 +182,42 @@ vec2 sheetwashField(vec2 p) {
 
 // Exposed in-situ beveled granite bedrock pediment mask (0 = transported sheetwash gravel, 1 = beveled granite bedrock)
 float pedimentBedrockMask(vec2 p) {
-  float rDome = length((p - DOME_CTR) / vec2(78.0, 58.0));
-  float nearPiedmont = 1.0 - smoothstep(0.92, 1.38, rDome);
+  float rDome = length((p - DOME_CTR) / vec2(86.0, 66.0));
+  // Broad beveled rock-pediment apron hugging the sharp piedmont angle (knick) around the bornhardt base
+  float nearPiedmont = 1.0 - smoothstep(0.88, 1.46, rDome);
 
-  float t1 = 1.0 - smoothstep(5.5, 13.5, length(p - TOR1_CTR));
-  float t2 = 1.0 - smoothstep(4.5, 11.5, length(p - TOR2_CTR));
-  float t3 = 1.0 - smoothstep(5.0, 12.5, length(p - TOR3_CTR));
+  float t1 = 1.0 - smoothstep(5.5, 14.5, length(p - TOR1_CTR));
+  float t2 = 1.0 - smoothstep(4.5, 12.0, length(p - TOR2_CTR));
+  float t3 = 1.0 - smoothstep(5.0, 13.0, length(p - TOR3_CTR));
 
   vec2 sw = sheetwashField(p);
-  float rockNoise = fbm3(p * 0.032 + vec2(-2.1, 4.7));
-  float pavement = smoothstep(0.55, 0.72, rockNoise - 0.26 * sw.x);
+  float rockNoise = fbm3(p * 0.028 + vec2(-2.1, 4.7));
+  float pavement = smoothstep(0.56, 0.74, rockNoise - 0.24 * sw.x);
 
-  float washCut = smoothstep(0.36, 0.84, sw.x) * (1.0 - 0.55 * nearPiedmont);
+  // Braided sheetwash gravel fans sweeping radially off the pediment apron across the foreground basin
+  float washCut = smoothstep(0.42, 0.86, sw.x) * (1.0 - 0.62 * nearPiedmont);
   float raw = max(max(nearPiedmont, max(t1, max(t2, t3))), pavement);
-  return sat(raw - 0.68 * washCut);
+  return sat(raw - 0.60 * washCut);
 }
 
-// Gently concave-upward sloping pediment + distant inselberg / mesa horizon
+// Identifiable concave-upward sloping pediment beneath the bornhardt + distant inselberg horizon
 float pedimentHeight(vec2 p) {
   vec2 d = p - DOME_CTR;
   float r = length(d);
 
-  // Concave-upward pediment slope (~3.4 deg near piedmont angle, flattening smoothly into the broad basin)
-  float conc = 11.5 * exp(-r * 0.0072) + 0.012 * max(0.0, 190.0 - r) + 0.006 * max(0.0, r - 210.0);
-  float gentleUndul = 0.75 * fbm3(p * 0.013 + vec2(2.1, -3.4));
+  // Classic concave-upward pediment profile: ~4.6 deg ramp rising smoothly to the piedmont angle,
+  // easing gently down to ~1.2 deg across the broad foreground sheetwash apron & desert basin!
+  float conc = 16.5 * exp(-r * 0.0088) + 0.014 * max(0.0, 195.0 - r) + 0.006 * max(0.0, r - 215.0);
+  float gentleUndul = 0.70 * fbm3(p * 0.013 + vec2(2.1, -3.4));
 
-  // Subtle shallow braided sheetwash rills (~11 cm deep) & low gravel bar swells
+  // Soft shallow braided sheetwash rills (~8 cm deep) & low gravel bar swells strictly in sheetwash zones
   vec2 sw = sheetwashField(p);
   float bedM = pedimentBedrockMask(p);
-  float rillCut = -0.11 * sw.x * (1.0 - bedM) * smoothstep(52.0, 86.0, r);
-  float barLift =  0.12 * (1.0 - sw.x) * sw.y * (1.0 - bedM) * smoothstep(56.0, 92.0, r);
-  // Smooth beveled granite whaleback bedrock slab emergence (gentle natural slope, no pinched ridge!)
-  float rockLip =  0.13 * smoothstep(0.30, 0.88, bedM);
+  float gravelOnly = smoothstep(0.55, 0.08, bedM);
+  float rillCut = -0.09 * sw.x * gravelOnly * smoothstep(58.0, 92.0, r);
+  float barLift =  0.11 * (1.0 - sw.x) * sw.y * gravelOnly * smoothstep(60.0, 96.0, r);
+  // Gentle beveled bedrock whaleback emergence (zero pinched seam!)
+  float rockLip =  0.09 * smoothstep(0.28, 0.88, bedM);
 
   // Distant desert inselbergs & arid mountain silhouettes along the far horizon (> 280 m)
   float farMask = smoothstep(260.0, 480.0, r);
@@ -564,8 +568,11 @@ void main() {
   bool neutral = (lightMode == 1);
 
   // Camera presets (metres, +Y up):
-  vec3 eye = vec3(-12.0, 9.0, -44.0);
-  vec3 look = vec3(8.0, 22.0, 102.0);
+  // Hero: intentional elevated 3/4 oblique pediment vantage revealing the unmistakable concave-upward
+  // sloping pediment ramp sweeping radially down from the sharp piedmont angle beneath the granite bornhardt,
+  // exposing the beveled granite bedrock apron & tor pedestals against braided golden-ochre sheetwash gravel fans!
+  vec3 eye = vec3(-34.0, 22.0, -52.0);
+  vec3 look = vec3(12.0, 21.0, 96.0);
   if (camMode == 1) {
     // Close/Macro: tight framing on Tor 1's stacked corestones, beveled granite bedrock plinth,
     // and sharp contact with braided sheetwash gravel & rooted xerophytic scrub
@@ -574,8 +581,8 @@ void main() {
     look = vec3(-21.0, ty + 3.5, 17.0);
   } else if (camMode == 2) {
     // Reverse: elevated eastern vista looking across the bornhardt whaleback down the broad pediment & tors
-    eye = vec3(124.0, 44.0, 198.0);
-    look = vec3(-12.0, 14.0, 36.0);
+    eye = vec3(124.0, 48.0, 198.0);
+    look = vec3(-12.0, 16.0, 36.0);
   }
   if (length(uEye - uTarget) > 0.001) {
     eye = uEye;

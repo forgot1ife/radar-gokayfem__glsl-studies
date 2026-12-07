@@ -148,18 +148,19 @@ WadiZones queryWadiZones(vec2 p) {
   float wadiFade = 1.0 - smoothstep(frontZ - 140.0, frontZ - 20.0, p.y);
   z.fanMount = smoothstep(frontZ - 55.0, frontZ + 185.0, p.y);
 
-  // Upper varnished desert pavement terrace outside the incised rim
-  z.pavementMask = mix(1.0, smoothstep(0.96, 1.12, z.normDist), wadiFade) * (1.0 - z.fanMount);
+  // Upper varnished desert pavement terrace terminates cleanly RIGHT AT THE SHARP INCISED RIM (normDist >= 1.00)
+  // — zero dark pavement clasts draping down the bright stratified alluvial cutbank wall!
+  z.pavementMask = mix(1.0, smoothstep(0.995, 1.045, z.normDist), wadiFade) * (1.0 - z.fanMount);
 
-  // Crisp steep incised cutbank wall
-  z.cutbankMask = smoothstep(0.77, 0.88, z.normDist) * (1.0 - smoothstep(0.98, 1.10, z.normDist)) * wadiFade;
+  // Crisp steep incised stratified alluvial cutbank wall strictly below the sharp pavement rim
+  z.cutbankMask = smoothstep(0.82, 0.90, z.normDist) * (1.0 - smoothstep(0.995, 1.045, z.normDist)) * wadiFade;
 
   // Asymmetric stepped inset flood bench (wider on inner point-bar sides of meanders)
   float meanderBias = sin(p.y * 0.028 + 0.25);
   float insetSide = smoothstep(-0.35, 0.65, sign(z.signedOff) * meanderBias);
   float insetInner = mix(0.68, 0.52, insetSide);
   z.insetMask = smoothstep(insetInner - 0.08, insetInner + 0.08, z.normDist)
-              * (1.0 - smoothstep(0.80, 0.90, z.normDist)) * wadiFade;
+              * (1.0 - smoothstep(0.82, 0.90, z.normDist)) * wadiFade;
 
   // Active braided channel floor: longitudinal mid-channel fresh gravel bars + braided sandy thalweg
   float inFloor = (1.0 - smoothstep(insetInner - 0.08, insetInner + 0.06, z.normDist)) * wadiFade;
@@ -190,11 +191,12 @@ float heightMacro(vec2 p) {
   float insetSide = smoothstep(-0.35, 0.65, sign(z.signedOff) * meanderBias);
   float insetInner = mix(0.68, 0.52, insetSide);
 
-  float upperDrop = 1.38 * (1.0 - smoothstep(0.84, 1.03, z.normDist));
-  float innerDrop = 0.90 * (1.0 - smoothstep(insetInner - 0.09, insetInner + 0.09, z.normDist));
+  // Sharp incised arroyo cutbank drop (normDist 0.89..1.005) separating flat armored pavement from inset wadi!
+  float upperDrop = 1.46 * (1.0 - smoothstep(0.89, 1.005, z.normDist));
+  float innerDrop = 0.88 * (1.0 - smoothstep(insetInner - 0.08, insetInner + 0.08, z.normDist));
   // Stratified alluvial cutbank ledges & slumped gravel talus cones at bank toe
-  float bankRough = (0.22 * (fbm3(vec2(p.y * 0.18, z.signedOff * 0.42)) - 0.5)
-                   + 0.10 * sin(z.normDist * 18.0 + 3.0 * fbm3(p * 0.14))) * z.cutbankMask;
+  float bankRough = (0.18 * (fbm3(vec2(p.y * 0.18, z.signedOff * 0.42)) - 0.5)
+                   + 0.08 * sin(z.normDist * 22.0 + 3.0 * fbm3(p * 0.14))) * z.cutbankMask;
 
   float barLift = 0.36 * z.barMask + 0.09 * sin(p.y * 0.20 + z.signedOff * 0.45) * z.barMask;
   float thalwegScour = -0.10 * z.thalwegMask;
@@ -363,7 +365,7 @@ float heightCombined(vec2 p, float dist, float rNear) {
   WadiZones z = queryWadiZones(p);
 
   // Mean clast height matched identically by both near discrete clasts and far aggregate relief
-  float pavMeanH = 0.030;
+  float pavMeanH = 0.022;
   float barMeanH = 0.034;
   float aggOffset = pavMeanH * z.pavementMask + barMeanH * z.barMask + 0.016 * z.insetMask;
 
@@ -377,10 +379,11 @@ float heightCombined(vec2 p, float dist, float rNear) {
   if (z.pavementMask > 0.02 || z.barMask > 0.02 || z.insetMask > 0.02) {
     float hPav = 0.0;
     if (z.pavementMask > 0.02) {
-      ClastSample c1 = evalPavementClasts(p, 0.22, 0.048);
+      // Tightly embedded, flush-seated desert pavement clasts (maxH = 0.034 m — authentic gibber armor, not chunky bricks!)
+      ClastSample c1 = evalPavementClasts(p, 0.22, 0.034);
       float fineH = 0.0;
       if (dist < rNear * 0.58) {
-        ClastSample c2 = evalPavementClasts(p + vec2(3.1, -1.7), 0.10, 0.018);
+        ClastSample c2 = evalPavementClasts(p + vec2(3.1, -1.7), 0.10, 0.016);
         fineH = c2.height * (1.0 - c1.coverage * 0.72);
       }
       hPav = max(c1.height, fineH);
@@ -729,10 +732,9 @@ void main() {
 
     if (nearW > 0.005) {
       if (z.pavementMask > 0.01) {
-        // Multi-scale interlocked desert pavement clasts: primary angular cobbles (0.22 m) + interstitial smaller clasts (0.10 m)
-        ClastSample p1 = evalPavementClasts(q, 0.22, 0.048);
-        ClastSample p2 = evalPavementClasts(q + vec2(3.1, -1.7), 0.10, 0.022);
-        // Secondary smaller clasts fill narrow gaps & split occasional cells for organic non-uniform rock sizes!
+        // Multi-scale flush-seated interlocked desert pavement clasts (0.22 m primary + 0.10 m interstitial)
+        ClastSample p1 = evalPavementClasts(q, 0.22, 0.034);
+        ClastSample p2 = evalPavementClasts(q + vec2(3.1, -1.7), 0.10, 0.016);
         float splitMask = step(0.68, hash(floor(q / 0.22) + vec2(17.1, -9.3)));
         if (splitMask > 0.5 || p1.coverage < 0.35) {
           pavC = p2;
@@ -789,12 +791,15 @@ void main() {
     aggBarCol *= (0.90 + 0.16 * fbm3(q * 0.90) * fMid);
     vec3 barAlbedo = mix(aggBarCol, nearBarCol, nearW);
 
-    // 4. ACTIVE BRAIDED SANDY THALWEG (rippled pale flood sand & fine sorted gravel)
-    float flowRip = 0.5 + 0.5 * sin(q.y * 5.8 + 2.0 * fbm3(q * 0.48));
-    vec3 thalwegAlb = mix(vec3(0.62, 0.51, 0.37), vec3(0.74, 0.63, 0.48), 0.35 + 0.36 * flowRip * fMid + 0.29 * fbm3(q * 0.22));
+    // 4. ACTIVE BRAIDED SANDY THALWEG (crisp flood-current ripples, sorted pale braid streaks & scattered pebbles!)
+    float braidStreak = fbm3(vec2(z.signedOff * 0.85, q.y * 0.09) + vec2(1.7, -3.2));
+    float flowRip = 0.5 + 0.5 * sin(q.y * 6.5 + 2.4 * fbm3(q * 0.45));
+    float washPeb = smoothstep(0.66, 0.86, vnoise(q * 7.5)) * fMid;
+    vec3 thalwegAlb = mix(vec3(0.58, 0.48, 0.35), vec3(0.76, 0.65, 0.49), 0.28 + 0.42 * braidStreak + 0.30 * flowRip * fMid);
+    thalwegAlb = mix(thalwegAlb, vec3(0.42, 0.36, 0.30), washPeb * 0.45);
 
     // 5. STEPPED INSET FLOOD BENCH
-    vec3 insetAlb = mix(vec3(0.54, 0.43, 0.29), barAlbedo, 0.42);
+    vec3 insetAlb = mix(vec3(0.56, 0.45, 0.31), barAlbedo, 0.46);
 
     // 6. DISTANT ALLUVIAL BAJADA & CRAGGY STRATIFIED DESERT MOUNTAINS (smooth organic transition, ZERO dark bar!)
     float mStrata = 0.5 + 0.5 * sin(p.y * 0.32 + 2.8 * fbm3(q * 0.014));
@@ -819,12 +824,12 @@ void main() {
       fbm3(q * 5.2 + vec2(0.08, 0.0)) - fbm3(q * 5.2 - vec2(0.08, 0.0)),
       fbm3(q * 5.2 + vec2(0.0, 0.08)) - fbm3(q * 5.2 - vec2(0.0, 0.08))
     );
-    // Subtle stratified gravel-lens relief on incised cutbanks + current ripples in sandy thalweg
-    float cutBump = cos(p.y * 15.0 + 2.0 * fbm3(vec2(q.y * 0.25, p.y * 2.4))) * z.cutbankMask * fMid * 0.16;
-    float ripG = cos(q.y * 5.8 + 2.0 * fbm3(q * 0.48)) * z.thalwegMask * fMid * 0.09;
+    // Subtle stratified gravel-lens relief on incised cutbanks + crisp current ripples & pebble micro-relief in thalweg
+    float cutBump = cos(p.y * 15.0 + 2.0 * fbm3(vec2(q.y * 0.25, p.y * 2.4))) * z.cutbankMask * fMid * 0.18;
+    float ripG = cos(q.y * 6.5 + 2.4 * fbm3(q * 0.45)) * z.thalwegMask * fMid * 0.16;
     vec3 normal = normalize(geomN
-      + vec3(nearTilt.x, 0.0, nearTilt.y) * (0.28 * nearW)
-      + vec3(aggBump.x, cutBump, aggBump.y) * (0.42 * fMid * (1.0 - 0.70 * nearW))
+      + vec3(nearTilt.x, 0.0, nearTilt.y) * (0.24 * nearW)
+      + vec3(aggBump.x, cutBump, aggBump.y) * (0.42 * fMid * (1.0 - 0.68 * nearW))
       + vec3(0.0, 0.0, ripG));
 
     // Soft terrain, cutbank & near-clast micro-shadowing (prompt.md H.4)

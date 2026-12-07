@@ -113,24 +113,25 @@ vec4 evalArm(vec2 p, float angle, float armLen, float sinAmp, float sinFreq,
   // Behind the summit (u < 0), drop cleanly at repose so all 3 arms converge to a single sharp apex
   float backDrop = reposeSlope * posSmooth(-u, 1.4);
 
-  // Asymmetric cross-section: knife-edge brink (eps = 0.13 m) dividing 33 deg lee slipface from convex stoss
+  // Asymmetric cross-section: razor knife-edge brink (eps = 0.09 m) separating steep planar
+  // ~33.4 deg repose lee slipface from a broad, gentle (~12-14 deg) convex windward stoss slope!
   float sLee = leeSign * vs;
-  float dLee = posSmooth(sLee, 0.12);
-  float dStoss = posSmooth(-sLee, 0.22);
+  float dLee = posSmooth(sLee, 0.09);
+  float dStoss = posSmooth(-sLee, 0.20);
 
-  // Planar-to-slightly-concave lee slipface at ~33 deg repose; gently convex windward stoss (~15-19 deg)
-  float leeDrop = reposeSlope * dLee - 0.0011 * min(dLee * dLee, 2600.0) * 0.14;
-  float stossDrop = stossSlope * dStoss * (0.82 + 0.26 * smoothstep(0.0, 62.0, dStoss));
+  // Planar-to-slightly-concave lee slipface strictly at repose (~33.4 deg); broad gentle wind-packed stoss (~12.5 deg)
+  float leeDrop = reposeSlope * dLee - 0.0010 * min(dLee * dLee, 2600.0) * 0.12;
+  float stossDrop = stossSlope * dStoss * (0.76 + 0.30 * smoothstep(0.0, 72.0, dStoss));
 
-  // Lobate grainflow avalanche tongues & slump aprons running strictly down the steep lee slipface
-  float chutePhase = uPos * 0.28 + 2.1 * vnoise(vec2(uPos * 0.075, leeSign * 4.3));
-  float tongueEnv = smoothstep(0.6, 5.5, dLee) * (1.0 - smoothstep(20.0, 48.0, dLee));
-  float chute = (0.30 * sin(chutePhase) + 0.14 * sin(chutePhase * 2.3 + 1.1)) * tongueEnv
-              * smoothstep(5.0, 24.0, crestH);
+  // Lobate grainflow avalanche tongues & faint slump aprons running strictly down the steep lee slipface
+  float chutePhase = uPos * 0.26 + 2.2 * vnoise(vec2(uPos * 0.070, leeSign * 4.3));
+  float tongueEnv = smoothstep(0.5, 4.8, dLee) * (1.0 - smoothstep(18.0, 46.0, dLee));
+  float chute = (0.32 * sin(chutePhase) + 0.14 * sin(chutePhase * 2.2 + 1.1)) * tongueEnv
+              * smoothstep(5.0, 22.0, crestH);
 
   // Wide smooth basal plinth fillet so dune toes sweep seamlessly into the interdune floor
-  float h = smax(crestH - backDrop - leeDrop - stossDrop + chute, 0.0, 9.5);
-  float brink = exp(-sq(vs / 1.15)) * smoothstep(-2.5, 5.5, u) * smoothstep(5.0, 20.0, crestH);
+  float h = smax(crestH - backDrop - leeDrop - stossDrop + chute, 0.0, 10.5);
+  float brink = exp(-sq(vs / 0.95)) * smoothstep(-2.5, 5.0, u) * smoothstep(5.0, 19.0, crestH);
   return vec4(h, sLee, brink, uNorm);
 }
 
@@ -174,17 +175,18 @@ struct DuneInfo {
 };
 
 // Three nonidentical sinuous radiating arms meeting at the central pyramidal crest junction:
-// Arm 0 (SW sweeping curved S-arm): long sweeping spine toward foreground-left, steep SE slipface at 33.2 deg
-// Arm 1 (ESE hooked sickle arm): shorter curved spine to right-foreground, steep SSW slipface at 32.4 deg
-// Arm 2 (NNW towering rear buttress arm): long broad rear spine curving away, steep ENE slipface at 32.9 deg
+// Strong physical stoss (~12.5 deg, slope ~0.22) vs lee slipface (~33.4 deg, slope ~0.66) asymmetry!
+// Arm 0 (SW curved S-arm): long sweeping spine, steep SE slipface at 33.6 deg vs gentle NW stoss at 12.7 deg
+// Arm 1 (ESE hooked sickle arm): shorter curved spine, steep SSW slipface at 32.8 deg vs gentle NNE stoss at 13.5 deg
+// Arm 2 (NNW towering foreground-sweeping arm): long S-curved spine, steep ENE lee slipface at 33.4 deg vs broad WSW stoss at 12.1 deg
 float evalStarRaw(vec2 p, out vec4 a0, out vec4 a1, out vec4 a2) {
-  a0 = evalArm(p, -2.14, 182.0,  24.0, 0.027, -0.46,  1.0, 0.655, 0.275, 1.15, 3.0);
-  a1 = evalArm(p, -0.26, 142.0, -18.0, 0.032, -0.54, -1.0, 0.635, 0.295, 1.28, 2.4);
-  a2 = evalArm(p,  1.76, 208.0,  21.0, 0.023,  0.40,  1.0, 0.648, 0.265, 1.05, 3.5);
+  a0 = evalArm(p, -2.14, 186.0,  24.0, 0.027, -0.46,  1.0, 0.665, 0.225, 1.14, 3.0);
+  a1 = evalArm(p, -0.26, 146.0, -18.0, 0.032, -0.54, -1.0, 0.645, 0.240, 1.26, 2.4);
+  a2 = evalArm(p,  1.76, 212.0,  22.0, 0.023,  0.42,  1.0, 0.660, 0.215, 1.04, 3.5);
 
   // Smooth concave inter-arm amphitheater basins (wide k in troughs, crisp peak at summit)
   float rSum = length(p - SUMMIT);
-  float kBasin = mix(1.8, 18.0, smoothstep(5.0, 62.0, rSum));
+  float kBasin = mix(1.6, 18.5, smoothstep(5.0, 62.0, rSum));
   return smax(smax(a0.x, a1.x, kBasin), a2.x, kBasin);
 }
 
@@ -376,19 +378,19 @@ void main() {
   int lightMode = (uLightMode != 0) ? uLightMode : ((uLight == 2) ? 2 : (uLight == 1 ? 4 : 0));
   bool neutral = (lightMode == 1);
 
-  // Camera presets (metres, +Y up):
-  // Hero: elevated oblique ridge vista looking across all 3 sweeping nonidentical curved arms:
-  // Arm 2 sweeps dramatically toward foreground-left/center with razor sunlit/shadowed crest,
-  // Arm 0 & Arm 1 radiate cleanly to left and right from the towering central pyramidal junction!
-  vec3 eye = vec3(-114.0, 49.0, 128.0);
-  vec3 look = vec3(8.0, 28.0, 0.0);
+  // Hero: elevated 3/4 ridge vantage clearly contrasting the broad gentle (~12.5 deg)
+  // sunlit wind-rippled stoss flank (right) against the razor-brink steep (~33.4 deg)
+  // deeply shadowed smooth lee slipface (left) across all three radiating curved arms!
+  vec3 eye = vec3(-102.0, 51.0, 134.0);
+  vec3 look = vec3(6.0, 27.0, 2.0);
   if (camMode == 1) {
-    // Close/Macro: intimate oblique ridge shot right along Arm 2's knife-edge S-crest brink toward the summit:
-    // razor-crisp sunlit bifurcating wind ripples terminating cleanly at the brink against the silky 33 deg shadowed slipface!
+    // Close/Macro: intimate oblique ridge shot riding right along Arm 2's knife-edge brink:
+    // sunlit locally oriented bifurcating ripples on the gentle stoss terminating dead-sharp at the brink
+    // against the steep 33.4 deg deeply shadowed smooth avalanche slipface!
     vec2 bp = vec2(-18.0, 48.0);
     float bh = heightMacro(bp);
-    eye = vec3(-24.5, bh + 5.2, 62.0);
-    look = vec3(-4.0, bh + 11.0, 18.0);
+    eye = vec3(-19.0, bh + 5.2, 68.0);
+    look = vec3(-3.0, bh + 11.5, 16.0);
   } else if (camMode == 2) {
     // Reverse: south-southeast elevated vista looking back across the sunlit Arm 0/Arm 1 basin & erg horizon
     eye = vec3(92.0, 52.0, -138.0);
@@ -409,13 +411,15 @@ void main() {
   vec2 uv = (2.0 * gl_FragCoord.xy - uResolution) / max(1.0, uResolution.y);
   vec3 v = normalize(fwd + 0.56 * (uv.x * right + uv.y * up));
 
-  // Cross-lighting carving stark chiaroscuro across every razor crestline
+  // Cross-lighting strictly from camera-right (SW: -0.52, +0.22, -0.82), perpendicular to the razor brink:
+  // Right-hand gentle (~12.5 deg) rippled stoss blazes in warm afternoon gold, while the left-hand
+  // steep (~33.4 deg repose) smooth lee slipface drops into crisp velvet shadow locked right on the brink!
   vec3 sun;
   if (lightMode == 1) {
-    sun = normalize(vec3(-0.88, 0.28, -0.38));
+    sun = normalize(vec3(-0.84, 0.29, -0.46));
   } else if (lightMode == 2) {
     // Ultra-low grazing golden cross-sun raking sharply across ripples & slipface ridges
-    sun = normalize(vec3(-0.94, 0.14, -0.31));
+    sun = normalize(vec3(-0.88, 0.14, -0.45));
   } else if (lightMode == 3) {
     // Dramatic backlit sun behind the central crest junction from the hero camera perspective
     sun = normalize(vec3(0.68, 0.21, -0.70));
@@ -423,8 +427,9 @@ void main() {
     // uLight == 1 alternate high desert sun
     sun = normalize(vec3(-0.32, 0.88, 0.35));
   } else {
-    // Hero golden late-afternoon cross-sun (~12 deg elevation) splitting every knife-edge crest into blazing gold vs deep shadow
-    sun = normalize(vec3(-0.90, 0.21, -0.38));
+    // Hero golden late-afternoon cross-sun (~13 deg elevation): blazing sunlit gentle (~12.5 deg) rippled stoss
+    // contrasted sharply across the knife-edge brink against deeply shadowed steep (~33.4 deg) smooth slipfaces!
+    sun = normalize(vec3(-0.84, 0.23, -0.49));
   }
 
   float maxRippleDist = uReference ? 64.0 : 32.0;
