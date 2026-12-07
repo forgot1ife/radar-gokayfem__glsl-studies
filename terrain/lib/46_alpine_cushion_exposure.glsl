@@ -164,78 +164,107 @@ const vec3 REVERSE = vec3(8.5, 3.6, 26.5);
 const vec3 RLOOK   = vec3(-1.2, 1.3, -6.0);
 const vec3 SUN_DEF = vec3(-0.68, 0.40, -0.61);
 
-// Frost-shattered fellfield ridge + lee glacial saddle + moraine spurs + distant jagged horn peaks
+// Frost-shattered fellfield ridge + lee glacial hollow + single unified alpine cirque massif
+// (connected by broad shoulders, descending lateral spurs, and a wide central glacial saddle).
 float rockHeight(vec2 p) {
   float fgShoulder = 2.1 * (1.0 - band(-14.0, 14.0, p.y)) - 0.055 * clamp(p.y, -20.0, 30.0);
   float westCrest = 2.9 * band(-2.0, -20.0, p.x) * (1.0 - band(18.0, 56.0, p.y));
-  vec2 hRel = (p - vec2(7.8, 19.5)) / vec2(12.0, 13.0);
-  float leeHollow = -2.35 * exp(-dot(hRel, hRel) * 0.92);
-  vec2 h2 = (p - vec2(-8.8, 30.5)) / vec2(10.0, 10.5);
-  float leeHollow2 = -1.65 * exp(-dot(h2, h2) * 0.90);
+  // One unified sweeping concave lee snow-hollow curving diagonally across midground (no isolated round puddles)
+  vec2 hRel = (p - vec2(6.5, 20.5)) / vec2(14.5, 11.5);
+  float leeHollow = -2.35 * exp(-dot(hRel, hRel) * 0.85);
+  // Connected lee trough tail extending uphill-left along the lee of westCrest
+  vec2 hTail = (p - vec2(-8.5, 26.5)) / vec2(11.5, 8.8);
+  float leeHollow2 = -1.45 * exp(-dot(hTail, hTail) * 0.88);
 
-  // Mid-far periglacial moraine spurs & glacial valley rim (z in 52..170 m) bridging foreground to peaks!
-  float moraineBand = band(48.0, 95.0, p.y) * (1.0 - band(145.0, 210.0, p.y));
-  float moraineSpurs = moraineBand * (6.2 * ridge(p * 0.022 + vec2(2.1, -3.4)) -
-                                      4.8 * exp(-sq((p.x - 10.0) / 55.0)));
-  // Glacial trough depression between fellfield rim and distant massif
-  float cirqueDrop = -9.5 * band(95.0, 165.0, p.y) * (1.0 - band(215.0, 300.0, p.y));
+  // Mid-far periglacial moraine spurs & glacial valley rim (z in 52..170 m)
+  float moraineBand = band(48.0, 95.0, p.y) * (1.0 - band(148.0, 215.0, p.y));
+  float moraineSpurs = moraineBand * (5.6 * ridge(p * 0.022 + vec2(2.1, -3.4)) -
+                                      4.2 * exp(-sq((p.x - 8.0) / 58.0)));
+  // Glacial cirque basin floor cradled in front of the curved headwall
+  float cirqueBasin = -8.5 * band(100.0, 175.0, p.y) * (1.0 - band(225.0, 305.0, p.y));
 
-  float undul = 1.65 * fbm4(p * 0.042 + vec2(2.3, -4.1)) + 0.36 * ridge(p * 0.14 + vec2(-1.8, 3.2));
+  float undul = 1.60 * fbm4(p * 0.042 + vec2(2.3, -4.1)) + 0.36 * ridge(p * 0.14 + vec2(-1.8, 3.2));
   float gravel = 0.08 * fbm3(p * 0.56);
 
-  // Distant glaciated alpine massif with sharp jagged granite aretes & pyramidal horn peaks
-  float farMask = band(175.0, 345.0, p.y);
-  float colNotch = 0.44 + 0.56 * band(28.0, 145.0, abs(p.x - 18.0));
-  float areteL = 0.55 * pow(sat(ridge(p * 0.0054 + vec2(1.9, -1.3))), 2.0) +
-                 0.30 * pow(sat(ridge(p * 0.0155 + vec2(-3.2, 4.1))), 1.8) +
-                 0.15 * pow(sat(ridge(p * 0.034 - vec2(1.1, 2.3))), 1.6);
-  float areteR = 0.55 * pow(sat(ridge(p * 0.0050 - vec2(2.4, 1.1))), 2.0) +
-                 0.30 * pow(sat(ridge(p * 0.0148 + vec2(5.1, -2.7))), 1.8) +
-                 0.15 * pow(sat(ridge(p * 0.032 + vec2(3.4, -1.8))), 1.6);
-  float hornL = exp(-sq((p.x + 155.0) / 110.0)) * 102.0 * areteL;
-  float hornR = exp(-sq((p.x - 172.0) / 116.0)) * 114.0 * areteR;
-  float midRange = (46.0 * pow(sat(ridge(p * 0.0068 + vec2(3.1, 2.7))), 1.8) +
-                    20.0 * pow(sat(ridge(p * 0.018 + vec2(-1.2, 4.3))), 1.65)) * colNotch;
-  float distantPeaks = farMask * (midRange + hornL + hornR);
+  // Single unified alpine cirque amphitheater: curved horseshoe headwall connected by broad shoulders,
+  // wide central glacial saddle, and descending lateral arête spurs sitting cleanly under alpine sky.
+  float arcZ = 355.0 - 0.0016 * clamp(p.x * p.x, 0.0, 52000.0);
+  float headwallRise = band(arcZ - 155.0, arcZ + 25.0, p.y);
+  // Broad crest profile: wide central saddle (~31 m) rising smoothly to broad left (~52 m) & right (~58 m) shoulders
+  float westMassif = 21.0 * exp(-sq((p.x + 152.0) / 140.0));
+  float eastMassif = 25.0 * exp(-sq((p.x - 158.0) / 148.0));
+  float westShoulder = 13.0 * exp(-sq((p.x + 70.0) / 76.0));
+  float eastShoulder = 14.5 * exp(-sq((p.x - 78.0) / 80.0));
+  float saddleBase = 30.0 + 3.5 * sin(p.x * 0.011 + 0.6);
 
-  return fgShoulder + westCrest + leeHollow + leeHollow2 + moraineSpurs + cirqueDrop +
-         undul + gravel + distantPeaks;
+  float macroRock = 0.65 * ridge(p * 0.0052 + vec2(1.4, -1.7)) +
+                    0.35 * fbm4(p * 0.012 + vec2(-2.8, 3.1));
+  float fineCrag  = 0.60 * ridge(p * 0.017 + vec2(4.2, -2.1)) +
+                    0.40 * ridge(p * 0.036 - vec2(1.9, 3.4));
+  float headwallH = (saddleBase + westMassif + eastMassif + westShoulder + eastShoulder) *
+                    (0.76 + 0.28 * macroRock) + 9.5 * fineCrag;
+  float crestRoll = 1.0 - 0.35 * band(arcZ + 55.0, arcZ + 220.0, p.y);
+
+  // Descending lateral cirque spurs projecting forward from the left and right shoulders into the basin
+  float spurL1 = exp(-sq((p.x + 118.0 + 0.36 * (p.y - 245.0)) / 38.0)) *
+                 band(165.0, 275.0, p.y) * (1.0 - band(315.0, 390.0, p.y));
+  float spurR1 = exp(-sq((p.x - 125.0 - 0.40 * (p.y - 250.0)) / 42.0)) *
+                 band(170.0, 280.0, p.y) * (1.0 - band(320.0, 395.0, p.y));
+  float spurMid = exp(-sq((p.x + 28.0 + 0.24 * (p.y - 270.0)) / 34.0)) *
+                  band(205.0, 300.0, p.y) * (1.0 - band(335.0, 405.0, p.y));
+  float lateralSpurs = (18.0 * spurL1 + 20.0 * spurR1 + 12.0 * spurMid) * (0.72 + 0.42 * fineCrag);
+
+  float cirqueMassif = headwallRise * crestRoll * headwallH + lateralSpurs;
+
+  return fgShoulder + westCrest + leeHollow + leeHollow2 + moraineSpurs + cirqueBasin +
+         undul + gravel + cirqueMassif;
 }
 
 float snowPersistIndex(vec2 p) {
-  vec2 hRel = (p - vec2(7.5, 19.2)) / vec2(11.8, 12.6);
+  // Single wind-sculpted topographic lee snowdrift ribbon tucked into the concave lee hollow
+  // (connected lee drift + irregular wind-blown tongues; zero floating isolated ridge blobs!).
+  vec2 wUV = vec2(dot(p, WIND_DIR), dot(p, vec2(-WIND_DIR.y, WIND_DIR.x)));
+  float windWarp = 3.8 * (fbm3(wUV * vec2(0.065, 0.14) + vec2(2.3, -1.7)) - 0.5);
+  vec2 qDrift = p + WIND_DIR * windWarp + vec2(-WIND_DIR.y, WIND_DIR.x) * (2.2 * (fbm3(p * 0.09) - 0.5));
+
+  // Primary lee drift ribbon following the curved hollow from (-9, 27) across (6, 20) to (18, 12)
+  vec2 hRel = (qDrift - vec2(6.5, 20.5)) / vec2(14.5, 10.5);
   float h1 = exp(-dot(hRel, hRel) * 0.85);
-  vec2 h2 = (p - vec2(-8.5, 30.0)) / vec2(10.0, 10.6);
-  float h2v = exp(-dot(h2, h2) * 0.88);
-  vec2 h3 = (p - vec2(14.0, 4.5)) / vec2(7.0, 10.5);
-  float h3v = 0.80 * exp(-dot(h3, h3) * 0.92);
-  // Subtle mid-far moraine lee snow strips bridging midground to peaks
-  vec2 h4 = (p - vec2(-22.0, 82.0)) / vec2(18.0, 14.0);
-  float h4v = 0.72 * exp(-dot(h4, h4) * 0.85);
-  vec2 h5 = (p - vec2(28.0, 96.0)) / vec2(22.0, 15.0);
-  float h5v = 0.74 * exp(-dot(h5, h5) * 0.85);
+  vec2 h2 = (qDrift - vec2(-8.2, 26.2)) / vec2(11.5, 8.2);
+  float h2v = 0.92 * exp(-dot(h2, h2) * 0.90);
+  // Subtle connecting wind-tail bridge between the two hollows so snow reads as one lee snowbank system
+  vec2 hBridge = (qDrift - vec2(-1.5, 23.2)) / vec2(8.5, 6.2);
+  float hB = 0.78 * exp(-dot(hBridge, hBridge) * 0.95);
+  // Lee drift tucked tightly along the far-right slope margin (outside reverse foreground center)
+  vec2 h3 = (qDrift - vec2(17.5, 11.5)) / vec2(8.2, 10.0);
+  float h3v = 0.82 * exp(-dot(h3, h3) * 0.92);
 
   float hHere = rockHeight(p);
   float hUp = rockHeight(p - WIND_DIR * 9.0);
-  float topoLee = band(-0.1, 2.5, hUp - hHere);
+  float topoLee = band(0.1, 2.8, hUp - hHere);
 
-  float driftNoise = fbm3(p * 0.085 + vec2(5.1, -2.9));
-  float raw = max(max(max(h1, h2v * 0.90), h3v), max(h4v, h5v)) * (0.78 + 0.34 * driftNoise) +
-              0.22 * topoLee * driftNoise;
+  // Multi-scale feathery drift breakup along snow margins
+  float driftNoise = 0.62 * fbm3(wUV * vec2(0.075, 0.16) + vec2(5.1, -2.9)) +
+                     0.38 * fbm3(p * 0.28 + vec2(-3.4, 6.1));
+  float raw = max(max(h1, h2v), max(hB, h3v)) * (0.70 + 0.48 * driftNoise) +
+              0.24 * topoLee * driftNoise;
   float windScour = band(-3.5, -14.0, p.x) * (1.0 - band(16.0, 38.0, p.y));
-  float alpineSnow = band(180.0, 290.0, p.y) * band(18.0, 56.0, hHere) * (0.45 + 0.55 * driftNoise);
+  // Keep distant ridge beyond z = 40..165 and exposed far-west flank clean of floating snow slivers
+  float midClean = (1.0 - band(38.0, 56.0, p.y) * (1.0 - band(165.0, 210.0, p.y))) *
+                   band(-22.0, -11.0, p.x);
+  float alpineSnow = band(175.0, 265.0, p.y) * band(10.0, 52.0, hHere) * (0.48 + 0.52 * driftNoise);
   float meltShift = (uOpen > 0.5) ? 0.17 : 0.0;
-  return sat(max(raw - windScour * 0.68, alpineSnow * 0.62) - meltShift);
+  return sat(max((raw - windScour * 0.68) * midClean, alpineSnow * 0.66) - meltShift);
 }
 
 float snowDepth(vec2 p) {
   if (p.y > 140.0) return 0.0;
   float sp = snowPersistIndex(p);
-  float mask = band(0.56, 0.88, sp);
+  float mask = band(0.50, 0.88, sp);
   if (mask <= 0.001) return 0.0;
   vec2 wUV = vec2(dot(p, WIND_DIR), dot(p, vec2(-WIND_DIR.y, WIND_DIR.x)));
-  float sastrugi = 0.075 * (fbm3(wUV * vec2(0.32, 1.15)) - 0.5);
-  return max(0.0, mask * (0.78 + 0.52 * sp) + sastrugi * mask);
+  float sastrugi = 0.065 * (fbm3(wUV * vec2(0.32, 1.15)) - 0.5);
+  return max(0.0, mask * (0.62 + 0.48 * sp) + sastrugi * mask);
 }
 
 float height(vec2 p) {
@@ -738,28 +767,36 @@ vec3 fellfieldMaterial(vec3 p, vec3 N, float px, out int surfClass, out float cl
   gravel = mix(gravel, dampCrevice, creviceSoil * 0.36);
   gravel = mix(gravel, alpineTurf, turfMask * 0.54);
 
-  // 2. Dark wet snowbed meltwater gravel rim bordering persistent snowbanks
-  float meltRim = band(0.44, 0.57, sp) * (1.0 - band(0.56, 0.66, sp)) * (1.0 - band(100.0, 180.0, q.y));
-  gravel *= mix(1.0, 0.48, meltRim);
+  // 2. Dark damp snowbed meltwater gravel rim feathering softly around wind-drifted snowbanks
+  float edgeFeather = 0.16 * (fbm3(q * 0.65) - 0.5) + 0.08 * (fine - 0.5);
+  float meltRim = band(0.34, 0.54, sp + edgeFeather) * (1.0 - band(0.54, 0.72, sp + edgeFeather)) *
+                  (1.0 - band(100.0, 180.0, q.y));
+  gravel *= mix(1.0, 0.54, meltRim);
 
-  // 3. Distant jagged dark metamorphic alpine massif with natural slope/couloir snow (no horizontal stripe!)
+  // 3. Distant unified alpine cirque massif: fractured dark metamorphic granite headwall & spurs
   float mtnMask = band(155.0, 240.0, q.y);
-  float rockRib = ridge(q * 0.026 + vec2(0.0, p.y * 0.024));
-  vec3 cliffRock = mix(vec3(0.062, 0.082, 0.128), vec3(0.21, 0.23, 0.275), rockRib);
+  float rockRib = ridge(q * 0.024 + vec2(0.0, p.y * 0.022));
+  vec3 cliffRock = mix(vec3(0.068, 0.088, 0.132), vec3(0.22, 0.24, 0.285), rockRib);
   gravel = mix(gravel, cliffRock, mtnMask * 0.94);
 
-  // 4. Persistent lee snowbanks + natural slope/couloir snowfields on distant peaks (warped organic snowline!)
-  float snowMask = band(0.015, 0.10, sd);
+  // 4. Feathered wind-drifted snowbanks (lacy rock-and-snow melt edges, zero hard floating puddles!)
+  // Thin snow feathers break organically over angular scree clasts at the margin
+  float lacyBreak = 0.12 * (fbm3(q * 0.72) - 0.5) + 0.06 * clastBump;
+  float snowMask = band(0.008, 0.16, sd + lacyBreak) * band(0.46, 0.66, sp + edgeFeather);
+  // Subtle dirty/wind-dusted firn rim where snow meets wet gravel so transition is completely natural
+  float rimDust = band(0.02, 0.35, snowMask) * (1.0 - band(0.45, 0.88, snowMask));
   float macroSnowN = fbm3(q * 0.014 + vec2(1.4, -2.1));
-  // Steep exposed granite faces shed snow; concave couloirs & gentler cirque shelves retain crisp white snow
+  // Cirque headwall & spurs: steep cliff ribs shed snow, broad saddle/couloirs/cirque floor hold glacier snow
   float warpedElev = p.y + 34.0 * (macroSnowN - 0.5) - 18.0 * rockRib;
   float slopeSnow = band(0.68, 0.89, N.y + 0.16 * (macroSnowN - 0.45));
   float couloirSnow = (1.0 - band(0.32, 0.68, rockRib)) * band(0.54, 0.80, N.y);
-  float valleyGlacier = band(158.0, 225.0, q.y) * (1.0 - band(6.0, 44.0, warpedElev)) * band(0.66, 0.88, N.y);
+  float valleyGlacier = band(162.0, 230.0, q.y) * (1.0 - band(10.0, 48.0, warpedElev)) * band(0.64, 0.86, N.y);
   float peakSnow = mtnMask * max(max(slopeSnow, couloirSnow * 0.92), valleyGlacier);
   snowMask = sat(max(snowMask, peakSnow * 0.96));
 
   vec3 snowCol = mix(vec3(0.68, 0.77, 0.89), vec3(0.85, 0.87, 0.90), 0.55 + 0.45 * fine);
+  // Subtle mineral dust/grit patina right on the thinning snowbank fringe
+  snowCol = mix(snowCol, vec3(0.42, 0.44, 0.47), rimDust * 0.42);
   vec3 col = mix(gravel, snowCol, snowMask);
 
   if (snowMask > 0.5) surfClass = 2;
