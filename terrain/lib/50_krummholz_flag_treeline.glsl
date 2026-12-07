@@ -90,12 +90,12 @@ const float HAZE = 720.0;
 const float CELL = 5.8;
 
 // Camera presets (EYE/LOOK Y are offsets above terrain height when uEye==uTarget)
-// Hero sits on the rocky foreground saddle approach looking across the col and down the lee flank:
-// foreground granite & lichen + prostrate krummholz mat -> sculpted flag trees along saddle lip ->
-// continuous transition into taller upright sheltered spruce down the right leeward basin ->
-// sharp granite-and-snow alpine massif on the horizon.
-const vec3 EYE     = vec3(-17.0, 6.4, -30.5);
-const vec3 LOOK    = vec3(16.5, 0.8, 36.0);
+// Hero frames the full wind-exposure treeline gradient: foreground lichen-crusted granite &
+// prostrate krummholz mats -> iconic wind-pruned flag trees with tattered downwind banners on the
+// saddle lip -> continuous descent into taller upright sheltered Engelmann spruce on the right flank ->
+// crisp high-contrast glaciated alpine peaks behind.
+const vec3 EYE     = vec3(-16.0, 6.2, -29.5);
+const vec3 LOOK    = vec3(20.5, 0.2, 35.0);
 const vec3 CLOSE   = vec3(-11.5, 2.7, -4.5);
 const vec3 CLOOK   = vec3(-0.6, 2.1, 11.5);
 const vec3 REVERSE = vec3(46.0, 16.5, 58.0);
@@ -622,54 +622,69 @@ void visitTreeCell(vec3 o, vec3 v, vec2 id, float windWave, float galeBoost, flo
     }
   }
 
-  int boughCount = (startT < 62.0 || uReference) ? 18 : (startT < 125.0 ? 12 : 7);
+  // Tiered boughs: full conical sheltered spruce spire -> ragged tattered leeward flag banners + basal cushion skirt
+  int boughCount = (startT < 68.0) ? 18 : (startT < 135.0 ? 13 : 9);
   float windAng = atan(WIND_DIR.y, WIND_DIR.x);
+  float farBoost = 1.0 + 0.36 * band(65.0, 145.0, startT) * (1.0 - s.flagFactor * 0.45);
+
+  // Cohesive conical spire crown apex for upright sheltered spruces (eliminates thin bare tips!)
+  if (s.flagFactor < 0.55) {
+    float spireMix = 1.0 - band(0.18, 0.55, s.flagFactor);
+    vec3 apexPos = tipTrunk - vec3(0.0, 0.45 + 0.35 * s.seed, 0.0);
+    vec3 apexRad = vec3(0.45 + 0.22 * s.seed, 0.95 + 0.45 * s.seed, 0.45 + 0.22 * s.seed) * spireMix * farBoost;
+    boughSpray(o, v, apexPos, apexRad, leanVec * 0.25, needleCol * 1.08,
+               s.seed + 0.91, frostAmt * 0.7, phenoCode, t, norm, pigment, matId, occl, hitPheno);
+  }
 
   for (int j = 0; j < 18; j++) {
     if (j >= boughCount) break;
-    float u = (float(j) + 0.32) / float(boughCount);
-    float basalShelter = 1.0 - band(0.12, 0.30, u);
-    float localFlag = s.flagFactor * (1.0 - 0.72 * basalShelter);
+    float u = (float(j) + 0.30) / float(boughCount);
+    // Low snowpack-protected basal cushion skirt stays fuller around base (u < 0.24)
+    float basalShelter = 1.0 - band(0.12, 0.28, u);
+    float localFlag = s.flagFactor * (1.0 - 0.76 * basalShelter);
+
+    // On strong flag trees, prune selective mid-upper wind-abraded gaps so banners read as ragged plumes, not domes!
+    float gapHash = hash(id + vec2(float(j) * 3.7, 11.3));
+    if (localFlag > 0.58 && u > 0.26 && u < 0.86 && gapHash < 0.26) continue;
 
     float rawAng = float(j) * 2.39996 + s.seed * TAU;
     float relAng = mod(rawAng - windAng + PI, TAU) - PI;
-    float compAng = windAng + relAng * mix(1.0, 0.22, localFlag);
+    // Compress azimuths tightly downwind (+WIND_DIR) on exposed flag trees
+    float compAng = windAng + relAng * mix(1.0, 0.16, localFlag);
     vec2 dirXZ = vec2(cos(compAng), sin(compAng));
     vec2 perpXZ = vec2(-dirXZ.y, dirXZ.x);
 
-    // Sculpted conical spire profile for sheltered spruce vs tattered uneven banner flags
-    float spireTaper = 1.0 - 0.86 * u;
-    float tierGap = 0.72 + 0.44 * hash(id + vec2(float(j), 3.7));
-    float bannerProfile = mix(spireTaper, (0.38 + 0.62 * sin(u * PI * 0.94 + 0.18)) * tierGap, localFlag * 0.88);
-    float bLen = s.width * bannerProfile * (0.80 + 0.32 * hash(id + vec2(float(j), 9.1)));
-    bLen *= mix(1.0, 1.32, localFlag);
+    // Full conical spire on sheltered spruce vs asymmetric elongated ragged banner streamers on flag trees
+    float spireTaper = 1.0 - 0.74 * u;
+    float bannerPlume = (0.34 + 0.66 * sin(u * PI * 0.88 + 0.28)) * (0.58 + 0.72 * gapHash);
+    float bLen = s.width * mix(spireTaper, bannerPlume, localFlag * 0.92) * (0.82 + 0.30 * hash(id + vec2(float(j), 9.1)));
+    bLen *= mix(1.08, 1.48, localFlag);
 
     float by = 0.08 + 0.88 * u;
     vec3 joint = (by < 0.52) ? mix(origin, midTrunk, by / 0.52)
                              : mix(midTrunk, tipTrunk, (by - 0.52) / 0.48);
 
-    float tipGust = swayAmt * (0.35 + 1.35 * u) * (1.0 + 0.6 * sin(windWave * 2.0 + float(j)));
-    float droopY = mix(-bLen * (0.28 + 0.16 * s.seed), -bLen * 0.05 + 0.12 * localFlag, localFlag);
+    float tipGust = swayAmt * (0.35 + 1.40 * u) * (1.0 + 0.6 * sin(windWave * 2.0 + float(j)));
+    float droopY = mix(-bLen * (0.24 + 0.14 * s.seed), -bLen * 0.02 + 0.16 * localFlag, localFlag);
     vec3 endP = joint + vec3(dirXZ.x * bLen + WIND_DIR.x * tipGust,
                              droopY,
                              dirXZ.y * bLen + WIND_DIR.y * tipGust);
 
-    if (startT < 54.0) {
-      woodSegment(o, v, joint, endP, 0.042 * (1.0 - 0.5 * u), 0.010, barkCol,
-                  stripBark * 0.5, phenoCode, t, norm, pigment, matId, occl, hitPheno);
+    if (startT < 58.0) {
+      woodSegment(o, v, joint, endP, 0.044 * (1.0 - 0.5 * u), 0.011, barkCol,
+                  stripBark * 0.55, phenoCode, t, norm, pigment, matId, occl, hitPheno);
     }
 
-    int sprays = (startT < 72.0 || uReference) ? 3 : 2;
-    float farBoost = 1.0 + 0.42 * band(65.0, 145.0, startT) * (1.0 - localFlag * 0.5);
+    int sprays = (startT < 76.0) ? 3 : 2;
     for (int k = 0; k < 3; k++) {
       if (k >= sprays) break;
-      float fk = 0.32 + 0.33 * float(k);
+      float fk = 0.30 + 0.34 * float(k);
       vec3 spPos = mix(joint, endP, fk);
-      spPos.xz += perpXZ * (0.16 * bLen * sin(float(k) * 3.9 + rawAng));
-      vec3 spRad = vec3(0.38 * bLen + 0.16, 0.22 * bLen + 0.12, 0.36 * bLen + 0.15) * farBoost;
-      spRad.y *= mix(1.0, 0.72, localFlag);
-      boughSpray(o, v, spPos, spRad, dirXZ * (0.20 + 0.18 * localFlag), needleCol,
-                 s.seed + u + float(k) * 0.29, frostAmt * (0.4 + 0.6 * u), phenoCode,
+      spPos.xz += perpXZ * (0.14 * bLen * sin(float(k) * 3.9 + rawAng));
+      vec3 spRad = vec3(0.40 * bLen + 0.18, 0.25 * bLen + 0.14, 0.38 * bLen + 0.17) * farBoost;
+      spRad.y *= mix(1.0, 0.66, localFlag);
+      boughSpray(o, v, spPos, spRad, dirXZ * (0.20 + 0.22 * localFlag), needleCol,
+                 s.seed + u + float(k) * 0.29, frostAmt * (0.35 + 0.65 * u), phenoCode,
                  t, norm, pigment, matId, occl, hitPheno);
     }
   }
@@ -975,9 +990,12 @@ void main() {
       color += sunCol * spec;
     }
 
-    float haze = 1.0 - exp(-t / HAZE);
-    vec3 fogCol = mix(effLightMode == 1 ? vec3(0.56) : vec3(0.54, 0.65, 0.78),
-                      sky(vec3(v.x, 0.04, v.z), sun, effLightMode, phase) * 0.88, 0.52);
+    // Elevation-attenuated atmospheric depth: cool alpine aerial blue fills the valley trough
+    // without washing out high distant granite-and-snow peak silhouettes!
+    float altAtten = exp(-max(0.0, ground - 26.0) * 0.0085);
+    float haze = (1.0 - exp(-t / (HAZE * 1.18))) * (0.36 + 0.64 * altAtten);
+    vec3 fogCol = mix(effLightMode == 1 ? vec3(0.56) : vec3(0.46, 0.59, 0.76),
+                      sky(vec3(v.x, 0.04, v.z), sun, effLightMode, phase) * 0.86, 0.48);
     color = mix(color, fogCol, haze);
   }
 
@@ -1021,9 +1039,10 @@ void main() {
     float dTerm = (treeMat == 2) ? wrapDiff : diff;
     color = treeC * (amb + shadow * sunCol * (0.10 + 0.90 * dTerm + backScatter) * treeOccl);
 
-    float haze = 1.0 - exp(-treeT / HAZE);
-    vec3 fogCol = mix(effLightMode == 1 ? vec3(0.56) : vec3(0.54, 0.65, 0.78),
-                      sky(vec3(v.x, 0.04, v.z), sun, effLightMode, phase) * 0.88, 0.52);
+    float altAtten = exp(-max(0.0, pos.y - 26.0) * 0.0085);
+    float haze = (1.0 - exp(-treeT / (HAZE * 1.18))) * (0.36 + 0.64 * altAtten);
+    vec3 fogCol = mix(effLightMode == 1 ? vec3(0.56) : vec3(0.46, 0.59, 0.76),
+                      sky(vec3(v.x, 0.04, v.z), sun, effLightMode, phase) * 0.86, 0.48);
     color = mix(color, fogCol, haze);
   }
 

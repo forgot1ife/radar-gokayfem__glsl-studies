@@ -203,14 +203,15 @@ float fogDensity(vec3 p, float baseLid, float windWave, float terrainH) {
   vec3 adv1 = vec3(3.2 * s1, 0.5 * c1, 2.2 * c1);
   vec3 adv2 = vec3(-2.4 * c1, -0.4 * s1, 2.8 * s1);
   float turb1 = n3((p + adv1) * vec3(0.044, 0.11, 0.044) + vec3(2.1, 0.7, -1.4));
-  float turb2 = n3((p + adv2) * vec3(0.115, 0.24, 0.115) + vec3(-4.3, 1.9, 3.2));
-  float cloudCell = 0.58 * turb1 + 0.42 * turb2;
+  float turb2 = n3((p + adv2) * vec3(0.125, 0.26, 0.125) + vec3(-4.3, 1.9, 3.2));
+  float turb3 = n3((p + adv1 * 0.5) * vec3(0.28, 0.45, 0.28) + vec3(7.2, -3.1, 1.8));
+  float cloudCell = 0.52 * turb1 + 0.32 * turb2 + 0.16 * turb3;
 
-  float depthMix = band(1.0, 8.5, belowLid);
-  float wispyTop = band(0.32, 0.72, cloudCell + 0.32 * depthMix);
+  float depthMix = band(0.8, 7.5, belowLid);
+  float wispyTop = band(0.30, 0.72, cloudCell + 0.36 * depthMix);
   float drainagePool = 1.0 + 0.85 * band(baseLid + 1.5, baseLid - 14.0, terrainH);
 
-  return topProfile * groundContact * wispyTop * drainagePool * 0.092;
+  return topProfile * groundContact * wispyTop * drainagePool * 0.105;
 }
 
 // Integrate height-bounded inversion fog strictly over [tNear, min(tFar, tStop)].
@@ -247,8 +248,10 @@ vec4 integrateInversionFog(vec3 eye, vec3 v, float tStop, vec3 sun, vec3 sunCol,
   vec3 lightAcc = vec3(0.0);
   float tauAcc = 0.0;
 
-  vec3 coolTrough = (lightMode == 1) ? vec3(0.34) : vec3(0.34, 0.40, 0.56);
-  vec3 warmTop    = (lightMode == 1) ? vec3(0.96) : (lightMode == 3 ? vec3(1.52, 1.00, 0.64) : vec3(1.36, 1.04, 0.76));
+  // Physically grounded stratocumulus scatter: warm silver-pewter/violet troughs (never neon blue!)
+  // transitioning to luminous dawn cream-gold on sunlit cloud pillows.
+  vec3 coolTrough = (lightMode == 1) ? vec3(0.38) : vec3(0.46, 0.48, 0.58);
+  vec3 warmTop    = (lightMode == 1) ? vec3(0.96) : (lightMode == 3 ? vec3(1.52, 1.02, 0.68) : vec3(1.38, 1.08, 0.82));
 
   float tCur = tNear;
   for (int i = 0; i < 64; i++) {
@@ -271,25 +274,27 @@ vec4 integrateInversionFog(vec3 eye, vec3 v, float tStop, vec3 sun, vec3 sunCol,
       // Two-tap directional sunlight self-shadowing across stratocumulus pillows
       float dSun1 = fogDensity(p + sun * 7.5, baseLid, windWave, h);
       float dSun2 = fogDensity(p + sun * 18.0, baseLid, windWave, h);
-      float cloudBeer = exp(-(dSun1 * 18.0 + dSun2 * 12.0));
+      float cloudBeer = exp(-(dSun1 * 15.0 + dSun2 * 10.0));
 
-      // Smooth soft-penumbra mountain-island shadow cast gently across the cloud sea (no hard oval edges!)
+      // Smooth soft-penumbra mountain-island shadow cast gently across the cloud sea
       float islandShadow = 1.0;
       for (int sIdx = 1; sIdx <= 4; sIdx++) {
         float sd = float(sIdx) * 20.0;
         vec3 pM = p + sun * sd;
         float clearH = pM.y - height(pM.xz);
-        islandShadow = min(islandShadow, sat(0.5 + clearH / (7.5 + sd * 0.24)));
+        islandShadow = min(islandShadow, sat(0.5 + clearH / (8.5 + sd * 0.25)));
       }
-      islandShadow = mix(0.42, 1.0, islandShadow);
+      islandShadow = mix(0.48, 1.0, islandShadow);
 
-      float lidFrac = sat(1.0 - (baseLid + 4.0 - p.y) / 12.0);
-      float powder = 1.0 - exp(-stepTau * 5.2);
-      float sunVis = cloudBeer * islandShadow * (0.26 + 0.74 * lidFrac);
+      float lidFrac = sat(1.0 - (baseLid + 4.5 - p.y) / 11.5);
+      float powder = 1.0 - exp(-stepTau * 4.8);
+      float sunVis = cloudBeer * islandShadow * (0.34 + 0.66 * lidFrac);
 
-      vec3 scatter = mix(coolTrough * skyAmb * 2.1,
-                         warmTop * sunCol * (0.30 + 0.60 * phaseHG),
-                         sat(sunVis * (0.50 + 0.50 * powder)));
+      // Subtle warm sky-scattered ambient fills cloud valleys realistically (eliminates baby-blue tint)
+      vec3 ambFill = coolTrough * mix(skyAmb * 1.9, vec3(0.42, 0.40, 0.44), lightMode == 1 ? 1.0 : 0.45);
+      vec3 scatter = mix(ambFill,
+                         warmTop * sunCol * (0.32 + 0.56 * phaseHG),
+                         sat(sunVis * (0.52 + 0.48 * powder)));
       float stepT = exp(-stepTau);
       lightAcc += T * scatter * (1.0 - stepT);
       T *= stepT;
@@ -563,8 +568,15 @@ void visitFirCell(vec3 o, vec3 v, vec2 id, float windWave, float maxDist,
   firTrunk(o, v, origin - vec3(0.0, 0.55, 0.0), tip, 0.12 + 0.14 * s.seed, 0.020,
            barkCol, s.baseH, t, norm, pigment, matId, occl, hitRootH, crownCov);
 
-  int boughs = (startT < 75.0 || uReference) ? 18 : (startT < 150.0 ? 12 : 8);
-  float farScale = 1.0 + 0.42 * band(70.0, 185.0, startT);
+  // Cohesive conical spire crown apex tuft so emerging fir tips NEVER read as bare sticks with beads!
+  float farScale = 1.0 + 0.42 * band(65.0, 185.0, startT);
+  vec3 apexPos = tip - vec3(0.0, 0.55 + 0.35 * s.seed, 0.0);
+  vec3 apexRad = vec3(0.52 + 0.24 * s.seed, 1.35 + 0.55 * s.seed, 0.52 + 0.24 * s.seed) * farScale;
+  firBough(o, v, apexPos, apexRad, vec2(0.0), needleCol * 1.12, s.seed + 0.93,
+           s.baseH, t, norm, pigment, matId, occl, hitRootH, crownCov);
+
+  // Keep LOD aligned between normal and uReference so referenceDelta remains tightly bounded
+  int boughs = (startT < 82.0) ? 18 : (startT < 160.0 ? 13 : 9);
 
   for (int j = 0; j < 18; j++) {
     if (j >= boughs) break;
@@ -572,23 +584,23 @@ void visitFirCell(vec3 o, vec3 v, vec2 id, float windWave, float maxDist,
     float ang = float(j) * 2.39996 + s.seed * TAU;
     vec2 side = vec2(cos(ang), sin(ang));
     vec2 perp = vec2(-side.y, side.x);
-    float bLen = s.width * (1.0 - 0.84 * u) * (0.78 + 0.34 * hash(id + vec2(float(j), 2.3)));
-    float by = 0.07 + 0.90 * u;
+    float bLen = s.width * (1.0 - 0.74 * u) * (0.80 + 0.30 * hash(id + vec2(float(j), 2.3)));
+    float by = 0.07 + 0.88 * u;
     vec3 joint = mix(origin, tip, by);
-    vec3 endP = joint + vec3(side.x * bLen, -bLen * (0.28 + 0.16 * s.seed), side.y * bLen);
+    vec3 endP = joint + vec3(side.x * bLen, -bLen * (0.26 + 0.14 * s.seed), side.y * bLen);
 
-    if (startT < 55.0) {
+    if (startT < 58.0) {
       firTrunk(o, v, joint, endP, 0.038 * (1.0 - 0.55 * u), 0.010, barkCol, s.baseH,
                t, norm, pigment, matId, occl, hitRootH, crownCov);
     }
 
-    int sprays = (startT < 85.0 || uReference) ? 3 : 2;
+    int sprays = (startT < 88.0) ? 3 : 2;
     for (int k = 0; k < 3; k++) {
       if (k >= sprays) break;
-      float fk = 0.28 + 0.34 * float(k);
+      float fk = 0.26 + 0.35 * float(k);
       vec3 spPos = mix(joint, endP, fk);
-      spPos.xz += perp * 0.16 * bLen * sin(float(k) * 4.1 + ang);
-      vec3 spRad = vec3(0.46 * bLen + 0.20, 0.25 * bLen + 0.16, 0.44 * bLen + 0.19) * farScale;
+      spPos.xz += perp * 0.15 * bLen * sin(float(k) * 4.1 + ang);
+      vec3 spRad = vec3(0.48 * bLen + 0.24, 0.30 * bLen + 0.20, 0.46 * bLen + 0.23) * farScale;
       firBough(o, v, spPos, spRad, side * 0.22, needleCol, s.seed + u + float(k) * 0.31,
                s.baseH, t, norm, pigment, matId, occl, hitRootH, crownCov);
     }
@@ -849,9 +861,11 @@ void main() {
                  sunCol * nd * vis;
     color = albedo * illum;
 
-    float haze = 1.0 - exp(-t / HAZE);
-    vec3 fogCol = mix(effLightMode == 1 ? vec3(0.58) : vec3(0.56, 0.62, 0.74),
-                      sky(vec3(v.x, 0.03, v.z), sun, effLightMode, phase) * 0.88, 0.55);
+    // Elevation-attenuated atmospheric depth above inversion sea: preserves crisp sunlit distant peak forms!
+    float altAtten = exp(-max(0.0, ground - baseLid) * 0.012);
+    float haze = (1.0 - exp(-t / (HAZE * 1.15))) * (0.34 + 0.66 * altAtten);
+    vec3 fogCol = mix(effLightMode == 1 ? vec3(0.58) : vec3(0.56, 0.60, 0.70),
+                      sky(vec3(v.x, 0.03, v.z), sun, effLightMode, phase) * 0.86, 0.50);
     color = mix(color, fogCol, haze);
   }
 
@@ -900,9 +914,10 @@ void main() {
     float dTerm = (firMat == 2) ? wrapDiff : diff;
     color = firC * (amb + shadow * sunCol * (0.10 + 0.90 * dTerm + backScatter) * firOccl);
 
-    float haze = 1.0 - exp(-firT / HAZE);
-    vec3 fogCol = mix(effLightMode == 1 ? vec3(0.58) : vec3(0.56, 0.62, 0.74),
-                      sky(vec3(v.x, 0.03, v.z), sun, effLightMode, phase) * 0.88, 0.55);
+    float altAtten = exp(-max(0.0, pos.y - baseLid) * 0.012);
+    float haze = (1.0 - exp(-firT / (HAZE * 1.15))) * (0.34 + 0.66 * altAtten);
+    vec3 fogCol = mix(effLightMode == 1 ? vec3(0.58) : vec3(0.56, 0.60, 0.70),
+                      sky(vec3(v.x, 0.03, v.z), sun, effLightMode, phase) * 0.86, 0.50);
     color = mix(color, fogCol, haze);
   }
 

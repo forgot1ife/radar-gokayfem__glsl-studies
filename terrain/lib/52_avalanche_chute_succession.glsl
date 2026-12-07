@@ -263,16 +263,18 @@ vec3 terrainMaterial(vec3 p, vec3 N, float px, float age, out float snowAmt) {
   vec3 col = mix(groundCol, rock, rockExpose * 0.94);
 
   // Localized dirty compacted avalanche snow/firn patches in shaded lobe pockets,
-  // PLUS crisp bright white snowfields & starting-zone couloirs contrasting sharply against dark granite cliffs!
+  // PLUS crisp high-contrast alpine snowfields & starting couloirs cleanly above the dark rocky chute throat
+  // (avoids milky snow-blur smudge where the track enters the starting zone!).
   float lobeSnow = lm * band(0.70, 0.87, fb(q * 0.13 + vec2(2.4, -3.1))) *
                    (1.0 - band(3.5, 9.0, age)) * band(0.72, 0.90, N.y);
-  float couloirBias = 0.20 * exp(-sq((q.x - chuteCenterX(q.y)) / 36.0)) * band(100.0, 155.0, y);
-  float upperSnow = band(92.0, 128.0, y) * band(0.54, 0.78, N.y + 0.22 * (macro - 0.46) + couloirBias);
+  float throatClear = 1.0 - 0.78 * trackMask(q) * (1.0 - band(118.0, 142.0, y));
+  float couloirSnow = 0.24 * exp(-sq((q.x - chuteCenterX(q.y)) / 34.0)) * band(124.0, 158.0, y);
+  float upperSnow = band(102.0, 132.0, y) * band(0.56, 0.78, N.y + 0.22 * (macro - 0.48) + couloirSnow) * throatClear;
   snowAmt = sat(max(lobeSnow * 0.85, upperSnow));
 
   vec3 dirtyFirn  = mix(vec3(0.46, 0.47, 0.49), vec3(0.74, 0.76, 0.80), fine);
-  vec3 alpineSnow = mix(vec3(0.76, 0.83, 0.92), vec3(0.96, 0.98, 1.0), fine);
-  vec3 snowCol = mix(dirtyFirn, alpineSnow, band(58.0, 100.0, y));
+  vec3 alpineSnow = mix(vec3(0.78, 0.85, 0.94), vec3(0.97, 0.99, 1.0), fine);
+  vec3 snowCol = mix(dirtyFirn, alpineSnow, band(64.0, 108.0, y));
 
   col = mix(col, snowCol, snowAmt);
   return col;
@@ -793,9 +795,15 @@ void visitPatchCell(vec3 o, vec3 v, vec2 id, float windWave, float openShift, fl
   woodCyl(o, v, origin - vec3(0.0, 0.55, 0.0), tip, isOld ? (0.14 + 0.15 * s.seed) : (0.07 + 0.06 * s.seed),
           0.018, barkCol, 0.0, fd, s.guild, 1, t, norm, pigment, matId, occl, hitGuild);
 
+  // Cohesive conical spire crown apex tuft so foreground & bordering firs read lush, never spindly!
+  float farScale = 1.0 + 0.42 * band(65.0, 190.0, startT);
+  vec3 apexPos = tip - vec3(0.0, isOld ? (0.65 + 0.35 * s.seed) : (0.35 + 0.20 * s.seed), 0.0);
+  vec3 apexRad = vec3(isOld ? 0.56 : 0.38, isOld ? 1.45 : 0.92, isOld ? 0.56 : 0.38) * (0.82 + 0.36 * s.seed) * farScale;
+  foliageProxy(o, v, apexPos, apexRad, vec2(0.0), needleCol * 1.12, s.seed + 0.91,
+               false, s.guild, t, norm, pigment, matId, occl, hitGuild);
+
   // Keep bough/spray LOD closely aligned between normal and uReference so referenceDelta stays tight
-  int boughs = (startT < 85.0) ? (isOld ? 18 : 13) : (startT < 160.0 ? 11 : 7);
-  float farScale = 1.0 + 0.44 * band(70.0, 190.0, startT);
+  int boughs = (startT < 88.0) ? (isOld ? 18 : 13) : (startT < 165.0 ? 12 : 8);
 
   for (int j = 0; j < 18; j++) {
     if (j >= boughs) break;
@@ -803,12 +811,12 @@ void visitPatchCell(vec3 o, vec3 v, vec2 id, float windWave, float openShift, fl
     float ang = float(j) * 2.39996 + s.seed * TAU;
     vec2 side = vec2(cos(ang), sin(ang));
     vec2 perp = vec2(-side.y, side.x);
-    float bLen = s.width * (1.0 - 0.85 * u) * (0.78 + 0.34 * hash(id + vec2(float(j), 2.7)));
-    float by = (isOld ? 0.08 : 0.12) + 0.86 * u;
+    float bLen = s.width * (1.0 - 0.74 * u) * (0.80 + 0.30 * hash(id + vec2(float(j), 2.7)));
+    float by = (isOld ? 0.07 : 0.11) + 0.85 * u;
     vec3 joint = mix(origin, tip, by);
-    vec3 endP = joint + vec3(side.x * bLen, -bLen * (isOld ? 0.30 : 0.14), side.y * bLen);
+    vec3 endP = joint + vec3(side.x * bLen, -bLen * (isOld ? 0.27 : 0.14), side.y * bLen);
 
-    if (startT < 50.0) {
+    if (startT < 54.0) {
       woodCyl(o, v, joint, endP, 0.036 * (1.0 - 0.55 * u), 0.010, barkCol,
               0.0, fd, s.guild, 1, t, norm, pigment, matId, occl, hitGuild);
     }
@@ -816,10 +824,10 @@ void visitPatchCell(vec3 o, vec3 v, vec2 id, float windWave, float openShift, fl
     int sprays = (startT < 88.0) ? 3 : 2;
     for (int k = 0; k < 3; k++) {
       if (k >= sprays) break;
-      float fk = 0.30 + 0.33 * float(k);
+      float fk = 0.26 + 0.35 * float(k);
       vec3 spPos = mix(joint, endP, fk);
-      spPos.xz += perp * 0.16 * bLen * sin(float(k) * 4.1 + ang);
-      vec3 spRad = vec3(0.45 * bLen + 0.18, 0.24 * bLen + 0.14, 0.43 * bLen + 0.17) * farScale;
+      spPos.xz += perp * 0.15 * bLen * sin(float(k) * 4.1 + ang);
+      vec3 spRad = vec3(0.48 * bLen + 0.23, 0.30 * bLen + 0.19, 0.46 * bLen + 0.22) * farScale;
       foliageProxy(o, v, spPos, spRad, side * 0.20, needleCol, s.seed + u + float(k) * 0.31,
                    false, s.guild, t, norm, pigment, matId, occl, hitGuild);
     }
@@ -1083,9 +1091,11 @@ void main() {
       color += sunCol * spec;
     }
 
-    float haze = 1.0 - exp(-t / HAZE);
-    vec3 fogCol = mix(effLightMode == 1 ? vec3(0.56) : vec3(0.54, 0.65, 0.78),
-                      sky(vec3(v.x, 0.04, v.z), sun, effLightMode, phase) * 0.88, 0.52);
+    // Elevation-attenuated atmospheric depth: keeps bordering dark fir walls & upper alpine granite crags crisp!
+    float altAtten = exp(-max(0.0, ground - 28.0) * 0.0085);
+    float haze = (1.0 - exp(-t / (HAZE * 1.15))) * (0.34 + 0.66 * altAtten);
+    vec3 fogCol = mix(effLightMode == 1 ? vec3(0.56) : vec3(0.46, 0.58, 0.76),
+                      sky(vec3(v.x, 0.04, v.z), sun, effLightMode, phase) * 0.86, 0.48);
     color = mix(color, fogCol, haze);
   }
 
@@ -1129,9 +1139,10 @@ void main() {
     float dTerm = (vegMat == 2 || vegMat == 3) ? wrapDiff : diff;
     color = vegC * (amb + shadow * sunCol * (0.10 + 0.90 * dTerm + backScatter) * vegOccl);
 
-    float haze = 1.0 - exp(-vegT / HAZE);
-    vec3 fogCol = mix(effLightMode == 1 ? vec3(0.56) : vec3(0.54, 0.65, 0.78),
-                      sky(vec3(v.x, 0.04, v.z), sun, effLightMode, phase) * 0.88, 0.52);
+    float altAtten = exp(-max(0.0, pos.y - 28.0) * 0.0085);
+    float haze = (1.0 - exp(-vegT / (HAZE * 1.15))) * (0.34 + 0.66 * altAtten);
+    vec3 fogCol = mix(effLightMode == 1 ? vec3(0.56) : vec3(0.46, 0.58, 0.76),
+                      sky(vec3(v.x, 0.04, v.z), sun, effLightMode, phase) * 0.86, 0.48);
     color = mix(color, fogCol, haze);
   }
 
