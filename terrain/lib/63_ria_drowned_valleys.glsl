@@ -291,10 +291,12 @@ RiaData evalRia(vec2 p, bool withCanopy) {
   r.canopyAge = 0.5;
   r.speciesMix = 0.0;
 
+  // Broad rounded undulating Atlantic coastal hills (C1-smooth ridge so interlocking spurs have broad natural crests, never pinched tips!)
   float macro = fbm2(p * 0.0038 + vec2(2.1, -1.4));
-  float hillWave = ridge2(p * 0.0046 + vec2(-1.7, 3.3));
+  float rw = 2.0 * fbm2(p * 0.0046 + vec2(-1.7, 3.3)) - 1.0;
+  float hillWave = 1.0 - sqrt(rw * rw + 0.12);
   float med   = fbm2(p * 0.015 + vec2(-3.7, 5.2));
-  float upland = 36.0 + 28.0 * hillWave + 18.0 * macro + 8.5 * med + 0.018 * max(p.y + 80.0, 0.0);
+  float upland = 37.0 + 26.0 * hillWave + 18.0 * macro + 8.5 * med + 0.018 * max(p.y + 80.0, 0.0);
 
   vec2 pw = p + vec2(8.0 * (fbm2(p * 0.011 + 3.0) - 0.5),
                      7.0 * (fbm2(p * 0.011 - 9.0) - 0.5));
@@ -319,16 +321,17 @@ RiaData evalRia(vec2 p, bool withCanopy) {
 
   float h = smin(upland, hCarve, 11.5);
 
-  // Asymmetric estuarine foreshore: mud/shingle point-bar bench on inner bends vs craggy cleaved slate ledges on outer cut-banks
+  // Varied estuarine foreshore shelf geometry:
+  // Broad gentle submerged mudflat/silt point-bars on inner bends & creek mouths vs stepped rocky bedrock aprons off spur points
   float dMin = min(d1, d2);
   float innerBend = band(-10.0, 18.0, (pw.x - tx) * sign(sin(pw.y * 0.019 + 0.42)));
   r.innerBend = innerBend;
-  float mudShelf = exp(-sq((h - (W_DATUM - 0.20)) / 1.35)) * (0.25 + 0.75 * innerBend);
-  h = mix(h, W_DATUM - 0.12 + 0.24 * (med - 0.5), mudShelf * 0.36);
+  float mudShelf = exp(-sq((h - (W_DATUM - 0.15)) / 1.95)) * (0.32 + 0.68 * innerBend);
+  h = mix(h, W_DATUM - 0.10 + 0.28 * (med - 0.5), mudShelf * 0.46);
 
-  // Craggy slate foreshore outcrops breaking up the intertidal bank on steeper spur tips (eliminates smooth highway ribbon!)
-  float shoreRockBand = exp(-sq((h - (W_DATUM + 0.95)) / 1.45)) * (1.0 - innerBend * 0.65);
-  h += shoreRockBand * 0.85 * (ridge2(p * 0.16) - 0.42);
+  // Broad submerged & intertidal cleaved-slate rock ledges at spur toes (sloping smoothly underwater, never a sharp cliff cut!)
+  float shoreRockApron = exp(-sq((h - (W_DATUM + 0.35)) / 1.85)) * (1.0 - innerBend * 0.60);
+  h += shoreRockApron * 0.72 * (ridge2(p * 0.15) - 0.40);
 
   float aboveWater = band(-1.5, 5.5, h);
   float hillDetail = (3.6 * (fbm(p * 0.040) - 0.5) + 1.85 * (ridge2(p * 0.078) - 0.5)) * aboveWater;
@@ -479,11 +482,10 @@ vec3 shadeLandMaterial(vec3 p, vec3 N, RiaData r, float px, out float wetOut, ou
 
   vec3 col = mix(ground, canopyCol, r.canopyMask);
 
-  // Crisp intertidal wetness & dark water-edge capillary saturation line strictly aligned to shared tidal datum
-  float wetBand = 1.0 - band(W_DATUM - 0.2, W_DATUM + 1.38 + 0.45 * (med - 0.5), r.bareH);
-  float meniscusDark = exp(-sq((r.bareH - (W_DATUM + 0.18)) / 0.28));
-  wetOut = sat(wetBand + meniscusDark * 0.45) * (1.0 - r.canopyMask);
-  col *= mix(1.0, 0.48, wetOut);
+  // Continuous wet substrate transition across tidal datum (eliminates dark razor-line cut at waterline!)
+  float wetBand = 1.0 - band(W_DATUM - 0.30, W_DATUM + 1.55 + 0.55 * (med - 0.5), r.bareH);
+  wetOut = wetBand * (1.0 - r.canopyMask);
+  col *= mix(1.0, 0.56, wetOut);
 
   // Crisp leafy bough micro-normals on canopy + cleaved rock / tussock bump on ground
   vec3 bump = vec3(0.0);
@@ -728,8 +730,8 @@ void main() {
       }
 
       if (isWater) {
-        // Convincing glancing-angle sheltered estuarine water: organic wind cat's-paws + multi-scale ripples
-        // (eliminates horizontal ripple stripes while sharpening reflections of sky & drowned valleys!)
+        // Sheltered estuarine ria water: organic wind cat's-paws + seamless shallow transmission over wet mud/rock
+        // (ZERO painted foam dashes along calm estuary banks; smooth footprint-aware shallow edge!)
         float ampNear = 1.0 - band(0.14, 1.35, footprint);
         float ampGust = 1.0 - band(0.40, 3.8, footprint);
         vec2 gustUV = R2 * q * 0.075 + vec2(0.28 * sin(ph), -0.22 * cos(ph));
@@ -742,17 +744,19 @@ void main() {
           fbm2(gustUV + vec2(0.16, 0.0)) - fbm2(gustUV),
           fbm2(gustUV + vec2(0.0, 0.16)) - fbm2(gustUV)
         );
-        float shelter = 0.35 + 0.65 * band(4.0, 30.0, min(r.dOrder1, r.dOrder2));
+        float depthCalm = band(0.0, 0.38, waterDepth);
+        float shelter = (0.35 + 0.65 * band(4.0, 30.0, min(r.dOrder1, r.dOrder2))) * depthCalm;
         vec3 wn = normalize(vec3((0.085 * catPaw.x * ampNear + 0.13 * swellG.x * ampGust) * shelter * gustMask,
                                  1.0,
                                  (0.085 * catPaw.y * ampNear + 0.13 * swellG.y * ampGust) * shelter * gustMask));
 
-        // Clear estuarine depth transition: warm olive-amber shoals near banks -> rich deep marine teal-indigo trunk
+        // Continuous shallow transmission: wet mud/slate substrate seamlessly submerges into warm olive-teal -> deep indigo trunk
         vec3 refr = refract(rd, wn, 1.0 / 1.333);
         float pathLen = waterDepth / max(0.35, -refr.y);
-        vec3 tr = exp(-pathLen * vec3(0.62, 0.28, 0.24));
+        vec3 tr = exp(-pathLen * vec3(0.62, 0.29, 0.25));
         vec3 waterVol = mix(vec3(0.032, 0.135, 0.118), vec3(0.008, 0.044, 0.078), band(0.8, 6.2, pathLen));
-        vec3 underCol = albedo * illum * 0.68 * tr + waterVol * (1.0 - tr);
+        vec3 wetSubstrate = mix(col, albedo * illum * 0.82, band(0.0, 0.55, waterDepth));
+        vec3 underCol = wetSubstrate * tr + waterVol * (1.0 - tr);
 
         vec3 reflDir = reflect(rd, wn);
         vec3 reflCol = skyColor(reflDir, sunDir, sunCol);
@@ -769,17 +773,15 @@ void main() {
           rt += 5.8 + 0.30 * rt;
         }
 
-        // Glancing Fresnel modulated by calm glassy mirror lanes vs wind-ruffled patches
-        float fres = (0.030 + 0.88 * pow(1.0 - sat(dot(-rd, wn)), 4.6)) * mix(1.08, 0.84, gustMask * 0.65);
+        // Smooth Fresnel film ramp over shallow depth & glancing footprint (no hard dark seam!)
+        float filmRamp = band(0.0, max(0.32, footprint * 1.15), waterDepth);
+        float fres = (0.030 + 0.88 * pow(1.0 - sat(dot(-rd, wn)), 4.6)) * mix(1.08, 0.84, gustMask * 0.65) * filmRamp;
         vec3 wCol = mix(underCol, reflCol, sat(fres));
-        wCol += sunCol * pow(max(dot(reflDir, sunDir), 0.0), 280.0) * vis * 1.05;
+        wCol += sunCol * pow(max(dot(reflDir, sunDir), 0.0), 280.0) * vis * 1.05 * filmRamp;
 
-        float shoreLine = (1.0 - band(0.02, 0.34, waterDepth)) *
-                          band(0.42, 0.76, fbm2(q * 0.85 + vec2(0.4 * sin(ph), 0.4 * cos(ph))));
-        vec3 foam = vec3(0.78, 0.84, 0.86) * (skyAmb * 0.65 + sunCol * 0.35 * vis);
-        wCol = mix(wCol, foam, shoreLine * 0.42);
-
-        col = mix(col, wCol, band(0.0, 0.075, waterDepth));
+        // Wavelength- & footprint-aware edge coverage so mudflat & rocky spurs merge seamlessly into sheltered ria water
+        float edgeCov = band(0.0, max(0.18, footprint * 0.85), waterDepth);
+        col = mix(col, wCol, edgeCov);
       }
 
       float haze = 1.0 - exp(-t / HAZE);
