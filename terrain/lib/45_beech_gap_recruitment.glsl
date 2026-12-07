@@ -4,8 +4,8 @@
 // ACES fitted transform by Stephen Hill, published in Baking Lab (MIT).
 // Polynomial smooth minimum and capsule SDF adapted from Inigo Quilez (MIT).
 // Concave slope cove geomorphology, explicit veteran crown canopy-gap openness field,
-// gap-driven sapling age/density recruitment, and windthrow root-plate / nurse-log
-// geometry are original derivations.
+// gap-driven sapling age/density recruitment, 3D porous beech foliage, and windthrow
+// root-plate / mossy nurse-log / bracket-fungi SDFs are original derivations.
 // See THIRD_PARTY_NOTICES.md in the repository for source links and notices.
 precision highp float;
 precision highp int;
@@ -13,7 +13,8 @@ precision highp int;
 // Old-growth European beech woodland (Fagus sylvatica) draped across a steep concave cove slope.
 // Explicit veteran crowns wall a windthrow canopy gap whose sky-openness field drives sapling
 // recruitment density, age, height, and sunlit foliage release. A ray-intersected windthrow
-// pit-and-mound, upturned root plate, and mossy decaying nurse log anchor the foreground gap.
+// pit-and-mound, upturned root plate, and mossy decaying nurse log with bracket fungi and
+// crest-rooted seedlings anchor the foreground clearing.
 // World coordinates in metres; +Y up. See terrain/README.md.
 //
 // Controls (all optional; uResolution alone renders the hero frame):
@@ -71,6 +72,11 @@ vec2 hash2(vec2 p) {
   a += dot(a, a.yzx + 33.33);
   return fract((a.xx + a.yz) * a.zy);
 }
+float hash3(vec3 p) {
+  p = fract(p * 0.1031);
+  p += dot(p, p.zyx + 31.32);
+  return fract((p.x + p.y) * p.z);
+}
 
 float vnoise(vec2 p) {
   vec2 i = floor(p);
@@ -78,6 +84,18 @@ float vnoise(vec2 p) {
   f = f * f * (3.0 - 2.0 * f);
   return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
              mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+
+// Isotropic 3D value noise for streak-free beech foliage & bark/moss relief
+float vnoise3(vec3 p) {
+  vec3 i = floor(p);
+  vec3 f = p - i;
+  f = f * f * (3.0 - 2.0 * f);
+  float n00 = mix(hash3(i + vec3(0, 0, 0)), hash3(i + vec3(1, 0, 0)), f.x);
+  float n10 = mix(hash3(i + vec3(0, 1, 0)), hash3(i + vec3(1, 1, 0)), f.x);
+  float n01 = mix(hash3(i + vec3(0, 0, 1)), hash3(i + vec3(1, 0, 1)), f.x);
+  float n11 = mix(hash3(i + vec3(0, 1, 1)), hash3(i + vec3(1, 1, 1)), f.x);
+  return mix(mix(n00, n10, f.y), mix(n01, n11, f.y), f.z);
 }
 
 const mat2 R2 = mat2(0.8, 0.6, -0.6, 0.8);
@@ -97,21 +115,18 @@ float fbm3(vec2 p) {
 // Steep concave cove slope + windthrow pit-and-mound geomorphology (metres)
 // ---------------------------------------------------------------------------
 const float FAR   = 520.0;
-const float SLOPE = 2.6;
+const float SLOPE = 2.65;
 const float HAZE  = 240.0;
 
-// Hero overlooks unobstructed root plate & nurse log in foreground, rising into sunlit sapling gap
 const vec3 EYE     = vec3(-1.1, 2.75, -8.2);
 const vec3 LOOK    = vec3(1.0, 4.3, 15.0);
-// Close-up cleanly frames the craggy root plate, pit, mossy nurse log & crest seedlings
-const vec3 CLOSE   = vec3(-0.35, 1.75, -2.55);
-const vec3 CLOOK   = vec3(1.15, 1.05, 3.65);
-// Reverse sits cleanly between upper perimeter veterans looking downhill across gap & nurse log
+// Macro frames BOTH the craggy upturned root plate and mossy decaying nurse log with fungi & seedlings
+const vec3 CLOSE   = vec3(-1.45, 1.85, -3.55);
+const vec3 CLOOK   = vec3(0.55, 1.15, 3.05);
 const vec3 REVERSE = vec3(-1.8, 4.8, 25.2);
 const vec3 RLOOK   = vec3(0.4, 1.6, 2.2);
 const vec3 SUN_DEF = vec3(0.54, 0.60, -0.59);
 
-// Windthrow pit & upturned root plate placed prominently in unobstructed near foreground
 const vec2 PIT_POS   = vec2(-3.2, 1.65);
 const vec2 ROOT_BASE = vec2(-2.25, 2.05);
 
@@ -132,7 +147,7 @@ float height(vec2 p) {
   float h = baseSlope(p);
   vec2 dp = p - PIT_POS;
   float pitR2 = dot(dp * vec2(0.66, 0.76), dp * vec2(0.66, 0.76));
-  float pit = -0.84 * exp(-pitR2 * 0.85);
+  float pit = -0.86 * exp(-pitR2 * 0.85);
   vec2 dm = p - (ROOT_BASE + vec2(0.32, -0.30));
   float mound = 0.36 * exp(-dot(dm, dm) * 0.58);
   return h + pit + mound;
@@ -150,18 +165,17 @@ vec3 terrainNormal(vec2 q, float eps) {
 // ---------------------------------------------------------------------------
 const int NUM_VETS = 8;
 vec4 getVeteran(int i) {
-  // xy = world XZ trunk base, z = crown radius (m), w = trunk height (m)
-  if (i == 0) return vec4(-9.6,   2.6, 6.2, 16.8);
-  if (i == 1) return vec4(-11.2, 13.0, 6.8, 18.4);
-  if (i == 2) return vec4(-7.2,  24.2, 6.5, 17.8);
-  if (i == 3) return vec4( 3.8,  26.6, 6.8, 18.6);
-  if (i == 4) return vec4(11.8,  21.8, 6.5, 17.6);
-  if (i == 5) return vec4(12.2,  10.4, 6.4, 17.4);
-  if (i == 6) return vec4( 9.8,  -1.2, 5.9, 16.0);
-  return             vec4(-7.8,  -5.8, 5.5, 15.2);
+  // Asymmetric spacing & varied crown radii/heights around the windthrow amphitheater
+  if (i == 0) return vec4(-9.6,   2.6, 6.4, 17.2);
+  if (i == 1) return vec4(-11.4, 13.4, 7.1, 19.2);
+  if (i == 2) return vec4(-6.6,  24.6, 6.8, 18.4);
+  if (i == 3) return vec4( 4.1,  26.4, 7.0, 19.6);
+  if (i == 4) return vec4(11.9,  21.4, 6.7, 17.8);
+  if (i == 5) return vec4(12.2,   9.8, 6.6, 18.2);
+  if (i == 6) return vec4( 9.8,  -1.4, 6.0, 16.2);
+  return             vec4(-7.8,  -5.8, 5.7, 15.6);
 }
 
-// Canopy openness / gap light availability field in [0.06, 0.96]
 float gapOpenness(vec2 p) {
   vec2 gRel = (p - vec2(1.4, 12.0)) / vec2(9.8, 12.2);
   float matrixCanopy = band(0.76, 1.38, length(gRel));
@@ -179,7 +193,7 @@ float gapOpenness(vec2 p) {
 }
 
 // ---------------------------------------------------------------------------
-// Windthrow Root Plate & Decaying Nurse Log (Exact 3D SDF + Bounding Box)
+// Windthrow Root Plate, Mossy Nurse Log & Bracket Fungi (Exact 3D SDF)
 // ---------------------------------------------------------------------------
 vec3 logStart() {
   vec2 p = ROOT_BASE + vec2(0.45, 0.18);
@@ -190,7 +204,7 @@ vec3 logEnd() {
   return vec3(p.x, baseSlope(p) + 0.26, p.y);
 }
 
-// Capsule SDF (Inigo Quilez, MIT)
+// Tapered capsule SDF (Inigo Quilez, MIT)
 vec2 sdTaperCapsule(vec3 p, vec3 a, vec3 b, float ra, float rb) {
   vec3 pa = p - a, ba = b - a;
   float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
@@ -198,6 +212,7 @@ vec2 sdTaperCapsule(vec3 p, vec3 a, vec3 b, float ra, float rb) {
   return vec2(length(pa - ba * h) - r, h);
 }
 
+// Returns vec2(sdf, partId): 1 = root plate, 2 = nurse log, 3 = bracket polypore fungi
 vec2 mapWindthrow(vec3 p) {
   vec3 la = logStart();
   vec3 lb = logEnd();
@@ -209,16 +224,31 @@ vec2 mapWindthrow(vec3 p) {
   float tAlong = clamp(dot(p - la, logAxis) / length(lb - la), 0.0, 1.0);
   qLog -= logSide * (0.14 * sin(tAlong * PI));
   vec2 cap = sdTaperCapsule(qLog, la, lb, 0.46, 0.26);
-  float barkF = 0.028 * (fbm3(vec2(tAlong * 8.0, atan(dot(p - la, logUp), dot(p - la, logSide)) * 2.4)) - 0.5);
+  // Deeply weathered bark cracks & mossy longitudinal furrows along nurse log
+  float angL = atan(dot(p - la, logUp), dot(p - la, logSide));
+  float barkF = 0.032 * (fbm3(vec2(tAlong * 10.5, angL * 3.2)) - 0.5) +
+                0.014 * sin(angL * 9.0 + 2.5 * fbm3(p.xz * 2.2));
   float dLog = cap.x + barkF;
 
   // Snapped snag limbs jutting from the decaying nurse log
-  vec3 stubA = mix(la, lb, 0.58);
-  vec3 stubB = stubA + logSide * 0.56 + vec3(0.0, 0.52, 0.14);
-  dLog = smin(dLog, sdTaperCapsule(p, stubA, stubB, 0.13, 0.05).x, 0.08);
-  vec3 stubC = mix(la, lb, 0.80);
-  vec3 stubD = stubC - logSide * 0.44 + vec3(0.0, 0.54, 0.22);
+  vec3 stubA = mix(la, lb, 0.56);
+  vec3 stubB = stubA + logSide * 0.58 + vec3(0.0, 0.54, 0.14);
+  dLog = smin(dLog, sdTaperCapsule(p, stubA, stubB, 0.13, 0.048).x, 0.08);
+  vec3 stubC = mix(la, lb, 0.78);
+  vec3 stubD = stubC - logSide * 0.46 + vec3(0.0, 0.52, 0.22);
   dLog = smin(dLog, sdTaperCapsule(p, stubC, stubD, 0.11, 0.04).x, 0.07);
+
+  // Bracket/shelf fungi (Fomes fomentarius tinder polypores) tiered along front-facing bark
+  float dFungi = 1e5;
+  for (int f = 0; f < 4; f++) {
+    float fu = 0.26 + float(f) * 0.14 + 0.03 * sin(float(f) * 4.1);
+    float fr = mix(0.46, 0.26, fu);
+    vec3 fCenter = mix(la, lb, fu) + logSide * (0.14 * sin(fu * PI)) - logSide * (fr * 0.88) +
+                   vec3(0.0, -0.06 + 0.08 * sin(float(f) * 2.3), 0.0);
+    vec3 fp = (p - fCenter) / vec3(0.11 + 0.03 * float(f & 1), 0.048, 0.12);
+    float fEll = (length(fp) - 1.0) * 0.045;
+    dFungi = min(dFungi, max(fEll, -(p.y - fCenter.y + 0.025)));
+  }
 
   // Upturned Windthrow Root Plate standing craggily at the pit lip
   vec3 plateCenter = vec3(ROOT_BASE.x, baseSlope(ROOT_BASE) + 1.24, ROOT_BASE.y);
@@ -228,31 +258,33 @@ vec2 mapWindthrow(vec3 p) {
   vec3 rel = p - plateCenter;
   vec3 loc = vec3(dot(rel, pRight), dot(rel, pUp), dot(rel, pNorm));
   float ang = atan(loc.y, loc.x);
-  float crag = 0.26 * sin(ang * 5.0 + 0.7) + 0.18 * cos(ang * 9.0 - 1.3) +
-               0.24 * (fbm3(loc.xy * 1.55 + vec2(3.2, -1.8)) - 0.5);
-  vec3 eRad = vec3(1.32 + crag * 0.55, 1.42 + crag * 0.55, 0.38 + 0.15 * fbm3(loc.xy * 2.4));
+  float crag = 0.28 * sin(ang * 5.0 + 0.7) + 0.19 * cos(ang * 9.0 - 1.3) +
+               0.26 * (fbm3(loc.xy * 1.65 + vec2(3.2, -1.8)) - 0.5);
+  vec3 eRad = vec3(1.34 + crag * 0.55, 1.44 + crag * 0.55, 0.40 + 0.16 * fbm3(loc.xy * 2.6));
   vec3 qEll = loc / eRad;
-  float dPlate = (length(qEll) - 1.0) * min(eRad.x, min(eRad.y, eRad.z)) * 0.78;
+  float dPlate = (length(qEll) - 1.0) * min(eRad.x, min(eRad.y, eRad.z)) * 0.78 +
+                 0.035 * (vnoise3(p * 6.5) - 0.5);
 
-  // Radiating gnarly torn roots splaying from the root collar
+  // Radiating gnarly torn buttress roots splaying from the root collar
   vec3 collar = la - logAxis * 0.28;
   float dRoots = 1e5;
-  for (int r = 0; r < 6; r++) {
-    float ra = -1.05 + float(r) * 0.42 + 0.12 * sin(float(r) * 3.7);
-    vec3 rDir = normalize(pRight * sin(ra) * 0.94 + pUp * cos(ra) * 0.95 - pNorm * 0.20);
-    vec3 rTip = collar + rDir * (1.35 + 0.38 * hash(vec2(float(r), 4.1)));
-    dRoots = min(dRoots, sdTaperCapsule(p, collar, rTip, 0.14, 0.030).x);
+  for (int r = 0; r < 7; r++) {
+    float ra = -1.15 + float(r) * 0.38 + 0.12 * sin(float(r) * 3.7);
+    vec3 rDir = normalize(pRight * sin(ra) * 0.94 + pUp * cos(ra) * 0.95 - pNorm * 0.18);
+    vec3 rTip = collar + rDir * (1.38 + 0.42 * hash(vec2(float(r), 4.1)));
+    dRoots = min(dRoots, sdTaperCapsule(p, collar, rTip, 0.14, 0.026).x);
   }
-  dPlate = smin(dPlate, dRoots, 0.12);
+  dPlate = smin(dPlate, dRoots, 0.11);
 
-  float dAll = smin(dLog, dPlate, 0.14);
-  float pid = (dLog < dPlate + 0.04) ? 2.0 : 1.0;
+  float dMain = smin(dLog, dPlate, 0.14);
+  float dAll = min(dMain, dFungi);
+  float pid = (dFungi < dMain - 0.002) ? 3.0 : ((dLog < dPlate + 0.04) ? 2.0 : 1.0);
   return vec2(dAll, pid);
 }
 
 vec3 calcWindthrowNormal(vec3 p) {
   const vec2 k = vec2(1.0, -1.0);
-  const float e = 0.008;
+  const float e = 0.007;
   return normalize(k.xyy * mapWindthrow(p + k.xyy * e).x +
                    k.yyx * mapWindthrow(p + k.yyx * e).x +
                    k.yxy * mapWindthrow(p + k.yxy * e).x +
@@ -280,33 +312,50 @@ bool traceWindthrow(vec3 ro, vec3 rd, float tMax, out float tHit, out vec3 nHit,
   if (t1 <= t0) return false;
 
   float t = t0;
-  int steps = uReference ? 80 : 54;
-  for (int i = 0; i < 80; i++) {
+  int steps = uReference ? 84 : 58;
+  for (int i = 0; i < 84; i++) {
     if (i >= steps || t > t1) break;
     vec3 p = ro + rd * t;
     vec2 res = mapWindthrow(p);
-    if (res.x < 0.004) {
+    if (res.x < 0.0035) {
       tHit = t;
       nHit = calcWindthrowNormal(p);
       wPart = int(res.y + 0.5);
-      float f = fbm4(p.xz * 3.0 + vec2(p.y * 2.6, -p.y * 2.1));
-      float mossPatch = band(0.28, 0.68, nHit.y) * band(0.30, 0.66, fbm3(p.xz * 2.1 + vec2(4.1, p.y)));
-      vec3 velvetMoss = mix(vec3(0.055, 0.155, 0.026), vec3(0.16, 0.31, 0.048), f);
-      if (wPart == 2) {
-        vec3 bark = mix(vec3(0.16, 0.155, 0.145), vec3(0.30, 0.29, 0.265), f);
-        vec3 heartwood = vec3(0.34, 0.22, 0.115);
-        float endCut = band(0.92, 1.0, dot(p - la, normalize(lb - la)) / length(lb - la));
-        cHit = mix(bark, heartwood, endCut * 0.78);
-        cHit = mix(cHit, velvetMoss, mossPatch * 0.90);
+      // 3D isotropic bark/moss/soil micro-detail
+      float f3 = 0.58 * vnoise3(p * 4.5) + 0.42 * vnoise3(p * 11.5 + vec3(3.1, -2.4, 5.2));
+      float micro = vnoise3(p * 26.0);
+      float mossPatch = band(0.20, 0.66, nHit.y) * band(0.28, 0.68, vnoise3(p * 2.6 + vec3(4.1, 0.0, -3.2)));
+      vec3 velvetMoss = mix(vec3(0.048, 0.145, 0.022), vec3(0.165, 0.315, 0.045), micro) * (0.76 + 0.45 * f3);
+      if (wPart == 3) {
+        // Bracket polypore fungi: warm cream underside, concentric banded charcoal-tan hoof cap
+        float bandR = 0.5 + 0.5 * sin(length(p.xz) * 42.0 + f3 * 4.0);
+        vec3 capCol = mix(vec3(0.18, 0.14, 0.10), vec3(0.46, 0.38, 0.28), bandR);
+        vec3 poreCol = vec3(0.68, 0.62, 0.48);
+        cHit = mix(poreCol, capCol, band(-0.15, 0.35, nHit.y));
+      } else if (wPart == 2) {
+        // Decaying silver-gray beech bark with dark split cracks, exposed amber rot wood & thick velvet moss
+        float rotCrack = band(0.54, 0.78, vnoise3(p * vec3(5.0, 12.0, 5.0)));
+        vec3 bark = mix(vec3(0.13, 0.125, 0.115), vec3(0.29, 0.28, 0.255), f3);
+        vec3 rotWood = vec3(0.28, 0.165, 0.082) * (0.75 + 0.45 * micro);
+        float endCut = band(0.91, 1.0, dot(p - la, normalize(lb - la)) / length(lb - la));
+        cHit = mix(bark, rotWood, max(rotCrack * 0.42, endCut * 0.85));
+        cHit = mix(cHit, velvetMoss, mossPatch * 0.92);
+        // Subtle fine normal bump for velvety moss & weathered wood grain
+        vec3 bn = vec3(vnoise3(p * 18.0 + vec3(0.2, 0, 0)) - vnoise3(p * 18.0 - vec3(0.2, 0, 0)),
+                       vnoise3(p * 18.0 + vec3(0, 0.2, 0)) - vnoise3(p * 18.0 - vec3(0, 0.2, 0)),
+                       vnoise3(p * 18.0 + vec3(0, 0, 0.2)) - vnoise3(p * 18.0 - vec3(0, 0, 0.2)));
+        nHit = normalize(nHit + 0.38 * bn);
       } else {
-        vec3 darkSoil = mix(vec3(0.065, 0.046, 0.028), vec3(0.15, 0.105, 0.062), f);
-        vec3 ochreSub = vec3(0.27, 0.175, 0.092);
-        vec3 rootWood = vec3(0.25, 0.19, 0.13);
-        float clod = band(0.46, 0.76, fbm3(p.xy * 3.4 + p.z));
-        float rootLine = band(0.55, 0.80, fbm3(p.xy * 6.2));
-        cHit = mix(darkSoil, ochreSub, clod * 0.55);
-        cHit = mix(cHit, rootWood, rootLine * 0.42);
-        cHit = mix(cHit, velvetMoss, mossPatch * 0.66);
+        // Upturned root plate: crumbly dark humus, ochre clay clods, pale fibrous torn roots & mossy crest
+        vec3 darkSoil = mix(vec3(0.068, 0.048, 0.028), vec3(0.16, 0.112, 0.066), f3);
+        vec3 ochreSub = vec3(0.32, 0.21, 0.105);
+        vec3 rootWood = vec3(0.30, 0.23, 0.155);
+        float clod = band(0.44, 0.74, vnoise3(p * 4.2 + vec3(1.2, 3.4, -2.1)));
+        float rootLine = band(0.54, 0.80, vnoise3(p * 8.5));
+        cHit = mix(darkSoil, ochreSub, clod * 0.56);
+        cHit = mix(cHit, rootWood, rootLine * 0.48);
+        cHit = mix(cHit, velvetMoss, mossPatch * 0.72);
+        cHit *= 0.84 + 0.32 * micro;
       }
       return true;
     }
@@ -321,7 +370,7 @@ bool traceWindthrow(vec3 ro, vec3 rd, float tMax, out float tHit, out vec3 nHit,
 vec3 sky(vec3 v, vec3 sun, float loopRad) {
   float y = max(0.001, v.y);
   float s = max(dot(v, sun), 0.0);
-  vec3 zenith  = vec3(0.075, 0.21, 0.46);
+  vec3 zenith  = vec3(0.072, 0.205, 0.46);
   vec3 horizon = vec3(0.75, 0.79, 0.78);
   vec3 col = mix(horizon, zenith, pow(sat(y), 0.48));
   col += vec3(0.62, 0.42, 0.18) * pow(s, 4.5) * (1.0 - 0.45 * sat(y));
@@ -337,42 +386,64 @@ vec3 sky(vec3 v, vec3 sun, float loopRad) {
 }
 
 // ---------------------------------------------------------------------------
-// Forest floor materials (crisp copper beech leaf litter, moss, damp windthrow pit)
+// Forest floor materials & contact AO (copper leaf litter, mossy understory, pit mud)
 // ---------------------------------------------------------------------------
+float floorContactAO(vec2 q) {
+  float ao = 1.0;
+  // Nurse log ground-contact shadow strip
+  vec2 la2 = logStart().xz, lb2 = logEnd().xz;
+  vec2 pa = q - la2, ba = lb2 - la2;
+  float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
+  float dLog = length(pa - ba * h);
+  ao = min(ao, band(0.28, 1.25, dLog));
+  // Root plate base shadow
+  ao = min(ao, band(0.40, 1.95, length(q - ROOT_BASE)));
+  // Veteran trunk base buttress shadows
+  for (int i = 0; i < NUM_VETS; i++) {
+    vec4 vet = getVeteran(i);
+    ao = min(ao, band(0.45, 2.35, length(q - vet.xy)));
+  }
+  return mix(0.38, 1.0, ao);
+}
+
 vec3 floorMaterial(vec3 p, vec3 N, float px) {
   vec2 q = p.xz;
   float open = gapOpenness(q);
-  float f = fbm4(q * 0.85);
-  float detailFade = 1.0 - band(0.025, 0.18, px);
-  // Crisp individual fallen beech-leaf litter flakes (fine high-frequency texture, not blobby!)
-  float leaf1 = vnoise(R2 * q * vec2(11.5, 17.2));
-  float leaf2 = vnoise(q * vec2(24.0, 19.5) + vec2(5.2, -3.1));
+  float f = fbm4(q * 0.75);
+  float detailFade = 1.0 - band(0.022, 0.16, px);
+  float leaf1 = vnoise(R2 * q * vec2(12.5, 18.2));
+  float leaf2 = vnoise(q * vec2(26.0, 21.5) + vec2(5.2, -3.1));
   float leafFlake = band(0.32, 0.78, 0.62 * leaf1 + 0.38 * leaf2) * detailFade;
 
-  vec3 humus = vec3(0.062, 0.040, 0.022);
-  vec3 copperLeaf = mix(vec3(0.23, 0.102, 0.036), vec3(0.37, 0.18, 0.056), f);
+  vec3 humus = vec3(0.056, 0.036, 0.020);
+  vec3 copperLeaf = mix(vec3(0.22, 0.098, 0.034), vec3(0.36, 0.175, 0.054), f);
   vec3 litter = mix(humus, copperLeaf, 0.42 + 0.50 * leafFlake);
   litter *= 0.88 + 0.24 * leaf2 * detailFade;
 
-  // Sunlit gap-floor woodland herb/moss flush
-  vec3 gapMoss = mix(vec3(0.062, 0.145, 0.030), vec3(0.165, 0.255, 0.048), fbm3(q * 2.2));
-  float greenFloor = band(0.28, 0.76, open) * band(0.34, 0.70, fbm3(q * 0.32 + vec2(5.1, -3.4)));
-  vec3 col = mix(litter, gapMoss, greenFloor * 0.65);
+  // Lush woodland fern/wood-sorrel & moss carpet in sunlit gap & damp hollows
+  vec3 gapMoss = mix(vec3(0.058, 0.145, 0.028), vec3(0.165, 0.255, 0.046), fbm3(q * 2.2));
+  float greenFloor = band(0.26, 0.76, open) * band(0.30, 0.68, fbm3(q * 0.34 + vec2(5.1, -3.4)));
+  vec3 col = mix(litter, gapMoss, greenFloor * 0.68);
+
+  // Shaded mossy understory fern & bilberry patches clothing the upper concave walls (no bare brown hillside!)
+  float upperWall = band(14.0, 38.0, q.y) + band(8.5, 22.0, abs(q.x)) * band(2.0, 18.0, q.y);
+  float mossySlope = sat(upperWall) * band(0.28, 0.68, fbm3(q * 0.24 + vec2(-3.2, 6.4)));
+  vec3 shadeFern = mix(vec3(0.048, 0.102, 0.028), vec3(0.11, 0.165, 0.042), f);
+  col = mix(col, shadeFern, mossySlope * 0.64);
 
   // Dark damp excavated subsoil inside the windthrow pit
   float inPit = 1.0 - band(0.85, 2.55, length((q - PIT_POS) * vec2(0.80, 0.90)));
   vec3 pitMud = mix(vec3(0.045, 0.032, 0.020), vec3(0.125, 0.085, 0.048), f);
   col = mix(col, pitMud, inPit * 0.88);
 
-  // Distant upper slope shaded woodland understory & mossy litter
-  float farSlope = band(32.0, 95.0, length(q - vec2(0.0, 12.0)));
-  vec3 farForest = mix(vec3(0.065, 0.105, 0.038), vec3(0.14, 0.16, 0.055), f);
-  col = mix(col, farForest, farSlope * 0.72);
+  float farSlope = band(36.0, 95.0, length(q - vec2(0.0, 12.0)));
+  vec3 farForest = mix(vec3(0.052, 0.098, 0.030), vec3(0.12, 0.155, 0.046), f);
+  col = mix(col, farForest, farSlope * 0.78);
   return col;
 }
 
 // ---------------------------------------------------------------------------
-// Tree & Sapling Geometry Primitives (Fluted Bark Limbs + Crisp Beech Sprays)
+// Tree & Sapling Geometry (Fluted Buttressed Limbs + 3D Isotropic Beech Foliage)
 // ---------------------------------------------------------------------------
 bool hitLimb(vec3 o, vec3 v, vec3 foot, vec3 tip, float r0, float r1, vec3 barkCol, bool flared,
              inout float tBest, inout vec3 nBest, inout vec3 cBest, inout int matId,
@@ -395,22 +466,24 @@ bool hitLimb(vec3 o, vec3 v, vec3 foot, vec3 tip, float r0, float r1, vec3 barkC
   if (at <= 0.015 || at >= tBest || y < 0.0 || y > L) return false;
   vec3 rad = normalize(ox + dx * at + vec3(1e-5));
   float phi = atan(rad.z, rad.x);
-  // Smooth silver-gray beech bark with subtle horizontal lenticels, root-buttress shading & basal moss
-  float lenticel = vnoise(vec2(phi * 3.0, y * 10.5));
+  // Smooth elephant-gray beech bark with horizontal lenticels, mossy basal collar & pale lichen patches
+  float lenticel = vnoise(vec2(phi * 3.0, y * 11.5));
+  float lichen = band(0.62, 0.84, vnoise(vec2(phi * 2.2 + 4.1, y * 1.8)));
   float flute = flared ? (0.5 + 0.5 * cos(phi * 5.0 + 0.6)) * (1.0 - band(0.0, 2.8, y)) : 0.0;
-  float mossLow = flared ? (1.0 - band(0.0, 2.6, y)) * band(0.34, 0.70, vnoise(vec2(phi * 3.2, y * 2.8))) : 0.0;
+  float mossLow = flared ? (1.0 - band(0.0, 2.6, y)) * band(0.32, 0.68, vnoise(vec2(phi * 3.2, y * 2.8))) : 0.0;
   vec3 tang = cross(axis, rad);
   tBest = at;
-  nBest = normalize(rad - axis * k + (0.14 * (lenticel - 0.5) + 0.28 * flute * sin(phi * 5.0 + 0.6)) * tang);
-  vec3 bCol = barkCol * (0.82 + 0.30 * lenticel - 0.14 * flute);
-  cBest = mix(bCol, vec3(0.068, 0.155, 0.030), mossLow * 0.62);
+  nBest = normalize(rad - axis * k + (0.14 * (lenticel - 0.5) + 0.30 * flute * sin(phi * 5.0 + 0.6)) * tang);
+  vec3 bCol = barkCol * (0.80 + 0.32 * lenticel - 0.14 * flute);
+  bCol = mix(bCol, vec3(0.30, 0.32, 0.28), lichen * 0.36);
+  cBest = mix(bCol, vec3(0.062, 0.155, 0.028), mossLow * 0.68);
   matId = 1;
-  occl = flared ? sat(0.54 + 0.34 * (y / max(L, 1.0)) - 0.12 * flute) : 0.88;
+  occl = flared ? sat(0.52 + 0.36 * (y / max(L, 1.0)) - 0.12 * flute) : 0.88;
   outTag = hitTag;
   return true;
 }
 
-// Airy layered beech leaf spray (crisp leaf-scale breakup, translucent edges, visible sky cutouts)
+// Streak-free 3D isotropic beech leaf spray (crisp leaf clusters + sky cutouts + warm depth)
 bool hitBeechSpray(vec3 o, vec3 v, vec3 center, vec3 radii, vec3 leafCol, float seed, bool fineMode,
                    inout float tBest, inout vec3 nBest, inout vec3 cBest, inout int matId,
                    inout float occl, int hitTag, inout int outTag) {
@@ -425,27 +498,27 @@ bool hitBeechSpray(vec3 o, vec3 v, vec3 center, vec3 radii, vec3 leafCol, float 
   float t1 = min(tBest, (-B + sqD) / A);
   if (t1 <= t0) return false;
 
-  int steps = fineMode ? 14 : 9;
+  int steps = fineMode ? 15 : 10;
   float dt = max(0.020, (t1 - t0) / float(steps));
   float at = t0 + 0.18 * dt;
   bool found = false;
   vec3 rad = vec3(0.0), pos = vec3(0.0);
   float leafVal = 0.0;
 
-  for (int i = 0; i < 14; i++) {
+  for (int i = 0; i < 15; i++) {
     if (i >= steps || at >= t1) break;
     rad = q + d * at;
     pos = o + v * at;
     float r2 = dot(rad, rad);
     float az = atan(rad.z, rad.x);
-    float tier = 0.5 + 0.5 * cos(rad.y * 6.5 + seed * 4.0);
-    float lobe = 0.5 + 0.5 * cos(az * 6.0 + seed * 7.7 + 1.8 * rad.y);
-    // Crisp multi-frequency leaf-cluster porosity (prevents play-doh blobs!)
-    vec2 fuv = pos.xz * 4.2 + pos.y * vec2(2.6, -3.2) + seed * 13.0;
-    float clump = 0.45 * vnoise(fuv) + 0.35 * vnoise(fuv * 2.5 + vec2(3.4, -6.1)) +
-                  0.20 * vnoise(fuv * 5.8 + vec2(-7.2, 2.9));
-    float fill = 1.0 - r2 - 0.32 * (1.0 - lobe) * length(rad.xz) - 0.16 * (1.0 - tier);
-    if (fill > 0.24 + (clump - 0.46) * 1.38) {
+    float tier = 0.5 + 0.5 * cos(rad.y * 6.0 + seed * 4.0);
+    float lobe = 0.5 + 0.5 * cos(az * 6.0 + seed * 7.7 + 1.6 * rad.y);
+    // True 3D isotropic multi-octave foliage breakup (zero oblique streaking!)
+    vec3 p3 = pos * 3.8 + vec3(seed * 13.7, -seed * 9.3, seed * 17.1);
+    float clump = 0.50 * vnoise3(p3) + 0.34 * vnoise3(p3 * 2.45 + vec3(3.4, -6.1, 2.7)) +
+                  (fineMode ? 0.16 * vnoise3(p3 * 5.4 + vec3(-7.2, 2.9, -4.3)) : 0.08);
+    float fill = 1.0 - r2 - 0.34 * (1.0 - lobe) * length(rad.xz) - 0.16 * (1.0 - tier);
+    if (fill > 0.25 + (clump - 0.48) * 1.42) {
       found = true;
       leafVal = clump;
       break;
@@ -455,14 +528,17 @@ bool hitBeechSpray(vec3 o, vec3 v, vec3 center, vec3 radii, vec3 leafCol, float 
   if (!found) return false;
 
   vec3 g = normalize(rad / radii);
-  vec2 nf = pos.xz * 9.5 + pos.y * vec2(5.4, -6.8) + seed * 9.0;
-  vec3 jN = vec3(vnoise(nf) - 0.5, vnoise(nf + 7.1) - 0.5, vnoise(nf - 5.3) - 0.5);
-  nBest = normalize(g + vec3(0.0, 0.26, 0.0) + 1.65 * jN);
-  float outer = sat(0.42 * length(rad) + 0.58 * (rad.y * 0.5 + 0.5));
-  float leafSpeck = vnoise(pos.xz * 18.0 + pos.y * 15.0 + seed * 7.0);
-  cBest = mix(leafCol * 0.34, leafCol * vec3(1.28, 1.22, 0.84), outer) *
-          (0.54 + 0.72 * sat(leafVal) + 0.24 * leafSpeck);
-  occl = sat(0.20 + 0.80 * outer);
+  vec3 np = pos * 8.5 + vec3(seed * 9.1, -seed * 6.3, seed * 11.7);
+  float n0 = vnoise3(np);
+  vec3 jN = vec3(vnoise3(np + vec3(0.35, 0.0, 0.0)) - n0,
+                 vnoise3(np + vec3(0.0, 0.35, 0.0)) - n0,
+                 vnoise3(np + vec3(0.0, 0.0, 0.35)) - n0);
+  nBest = normalize(g + vec3(0.0, 0.26, 0.0) + 2.25 * jN);
+  float outer = sat(0.40 * length(rad) + 0.60 * (rad.y * 0.5 + 0.5));
+  float leafSpeck = vnoise3(pos * 18.0 + vec3(seed * 7.0));
+  cBest = mix(leafCol * 0.30, leafCol * vec3(1.30, 1.24, 0.80), outer) *
+          (0.52 + 0.74 * sat(leafVal) + 0.26 * leafSpeck);
+  occl = sat(0.18 + 0.82 * outer);
   matId = 2;
   tBest = at;
   outTag = hitTag;
@@ -470,13 +546,13 @@ bool hitBeechSpray(vec3 o, vec3 v, vec3 center, vec3 radii, vec3 leafCol, float 
 }
 
 // ---------------------------------------------------------------------------
-// Explicit Veteran Beech Perimeter + Dense Background Cove Stand
+// Organic Veteran Beech Architecture + Rich Multi-Tiered Background Stand
 // ---------------------------------------------------------------------------
 bool traceVeterans(vec3 o, vec3 v, float tMax, float loopRad, bool shadowOnly,
                    inout float tBest, inout vec3 nBest, inout vec3 cBest, inout int matId,
                    inout float occl, inout int outTag) {
   bool hit = false;
-  vec3 beechBark = vec3(0.22, 0.215, 0.205);
+  vec3 beechBark = vec3(0.21, 0.205, 0.195);
 
   for (int i = 0; i < NUM_VETS; i++) {
     vec4 vet = getVeteran(i);
@@ -486,9 +562,10 @@ bool traceVeterans(vec3 o, vec3 v, float tMax, float loopRad, bool shadowOnly,
     float gY = height(baseXZ);
     float s1 = hash(vec2(float(i) * 3.7, 11.3));
     float s2 = hash(vec2(float(i) * 7.1, 29.4));
+    float s3 = hash(vec2(float(i) * 13.3, 5.7));
 
-    vec3 bC = vec3(baseXZ.x, gY + H * 0.56, baseXZ.y);
-    float bR = max(cRad * 1.15, H * 0.64);
+    vec3 bC = vec3(baseXZ.x, gY + H * 0.54, baseXZ.y);
+    float bR = max(cRad * 1.25, H * 0.66);
     vec3 oc = o - bC;
     float proj = dot(oc, v);
     float disc = proj * proj - (dot(oc, oc) - bR * bR);
@@ -496,78 +573,122 @@ bool traceVeterans(vec3 o, vec3 v, float tMax, float loopRad, bool shadowOnly,
     float sqD = sqrt(disc);
     if (-proj - sqD > tBest || -proj + sqD < 0.015) continue;
 
-    // Organic curved bole leaning slightly toward the sunlit cove hollow
-    vec2 lean = normalize(vec2(1.4, 11.8) - baseXZ) * 0.82;
-    vec3 root = vec3(baseXZ.x, gY - 0.55, baseXZ.y);
-    vec3 midBole = vec3(baseXZ.x + lean.x * 0.25, gY + H * 0.26, baseXZ.y + lean.y * 0.25);
-    vec3 fork = vec3(baseXZ.x + lean.x * 0.58, gY + H * 0.50, baseXZ.y + lean.y * 0.58);
-    float rBase = 0.54 + 0.14 * s1;
-    // Fluted lower root-buttress bole + upper smooth pillar
-    if (hitLimb(o, v, root, midBole, rBase * 1.38, rBase * 0.88, beechBark, true,
+    // Distinct per-tree sweep toward the sunlit hollow + subtle S-curve organic lean
+    vec2 toGap = normalize(vec2(1.4, 11.8) - baseXZ);
+    vec2 latDir = vec2(-toGap.y, toGap.x);
+    vec2 lean = toGap * (0.65 + 0.55 * s2) + latDir * (0.65 * (s3 - 0.5));
+
+    float forkFrac = 0.40 + 0.13 * s1; // varies 0.40..0.53*H so no uniform pole height!
+    vec3 root    = vec3(baseXZ.x, gY - 0.55, baseXZ.y);
+    vec3 midBole = vec3(baseXZ.x + lean.x * 0.28, gY + H * (forkFrac * 0.55), baseXZ.y + lean.y * 0.28);
+    vec3 topBole = vec3(baseXZ.x + lean.x * 0.72, gY + H * (forkFrac + 0.16), baseXZ.y + lean.y * 0.72);
+    float rBase = 0.50 + 0.18 * s1;
+
+    // Fluted lower bole + tapered upper trunk leader
+    if (hitLimb(o, v, root, midBole, rBase * 1.38, rBase * 0.86, beechBark, true,
                 tBest, nBest, cBest, matId, occl, 10, outTag))
       hit = true;
-    if (hitLimb(o, v, midBole, fork, rBase * 0.88, rBase * 0.64, beechBark, false,
+    if (hitLimb(o, v, midBole, topBole, rBase * 0.86, rBase * 0.42, beechBark, false,
                 tBest, nBest, cBest, matId, occl, 10, outTag))
       hit = true;
 
-    // 4 curved ascending primary limbs + spreading secondary boughs
-    for (int b = 0; b < 4; b++) {
-      float ba = s1 * TAU + float(b) * 1.57 + 0.28 * sin(float(b) * 2.7 + s2 * 5.0);
+    // 4 sculpted 3D root buttress spurs gripping the steep concave slope
+    if (!shadowOnly) {
+      for (int r = 0; r < 4; r++) {
+        float ra = s3 * TAU + float(r) * 1.57 + 0.35 * sin(float(r) * 2.9 + s1 * 6.0);
+        vec2 rDir = vec2(cos(ra), sin(ra));
+        vec2 rTipXZ = baseXZ + rDir * (1.25 + 0.55 * hash(vec2(float(i), float(r) + 2.0)));
+        vec3 rHead = vec3(baseXZ.x + rDir.x * rBase * 0.45, gY + 1.05 + 0.35 * s2, baseXZ.y + rDir.y * rBase * 0.45);
+        vec3 rFoot = vec3(rTipXZ.x, height(rTipXZ) - 0.15, rTipXZ.y);
+        if (hitLimb(o, v, rFoot, rHead, rBase * 0.18, rBase * 0.42, beechBark, true,
+                    tBest, nBest, cBest, matId, occl, 10, outTag))
+          hit = true;
+      }
+    }
+
+    // 5 staggered, asymmetric ascending & wide-spreading beech boughs (NO symmetrical Y-slingshots!)
+    for (int b = 0; b < 5; b++) {
+      float bf = float(b);
+      float bh = forkFrac - 0.04 + bf * 0.048 + 0.02 * sin(bf * 3.1 + s2 * 7.0);
+      vec3 origin = mix(midBole, topBole, sat((bh - forkFrac * 0.55) / (forkFrac * 0.45 + 0.16)));
+      float ba = s1 * TAU + bf * 1.28 + 0.35 * sin(bf * 2.7 + s3 * 5.0);
       vec2 bDir = vec2(cos(ba), sin(ba));
-      vec3 bElbow = fork + vec3(bDir.x * cRad * 0.34, H * (0.16 + 0.05 * float(b & 1)), bDir.y * cRad * 0.34);
-      vec3 bTip   = bElbow + vec3(bDir.x * cRad * 0.42, H * 0.16, bDir.y * cRad * 0.42);
-      if (hitLimb(o, v, fork, bElbow, rBase * 0.38, rBase * 0.22, beechBark, false,
+      vec2 bSide = vec2(-bDir.y, bDir.x);
+      float reach = cRad * (0.58 + 0.24 * hash(vec2(float(i) * 5.1, bf)));
+      float rise1 = H * (0.09 + 0.08 * hash(vec2(bf, float(i) + 9.0)));
+      float rise2 = H * (0.07 + 0.09 * hash(vec2(float(i), bf + 3.0)));
+      vec3 elbow = origin + vec3(bDir.x * reach * 0.52 + bSide.x * 0.45 * (s2 - 0.5), rise1,
+                                 bDir.y * reach * 0.52 + bSide.y * 0.45 * (s2 - 0.5));
+      vec3 tip   = elbow  + vec3(bDir.x * reach * 0.55 - bSide.x * 0.35 * (s3 - 0.5), rise2,
+                                 bDir.y * reach * 0.55 - bSide.y * 0.35 * (s3 - 0.5));
+      float rB = rBase * (0.34 - 0.03 * bf);
+      if (hitLimb(o, v, origin, elbow, rB, rB * 0.56, beechBark, false,
                   tBest, nBest, cBest, matId, occl, 10, outTag))
         hit = true;
-      if (hitLimb(o, v, bElbow, bTip, rBase * 0.21, rBase * 0.08, beechBark, false,
+      if (hitLimb(o, v, elbow, tip, rB * 0.54, rB * 0.18, beechBark, false,
                   tBest, nBest, cBest, matId, occl, 10, outTag))
         hit = true;
     }
 
+    // Wide, layered cathedral beech canopies (5 irregular horizontal-sweeping foliage pads per veteran)
     if (uOpen < 0.5 || shadowOnly) {
-      vec3 vetLeaf = mix(vec3(0.068, 0.155, 0.030), vec3(0.118, 0.205, 0.040), s2);
+      vec3 vetLeaf = mix(vec3(0.062, 0.148, 0.028), vec3(0.115, 0.205, 0.038), s2);
       vec2 sway = vec2(0.11, 0.06) * sin(loopRad + float(i) * 1.3);
-      for (int c = 0; c < 4; c++) {
-        float ca = s2 * TAU + float(c) * 1.62;
-        vec2 cOff = (c == 0) ? vec2(0.0) : vec2(cos(ca), sin(ca)) * cRad * 0.48;
-        float cy = gY + H * (c == 0 ? 0.86 : (c == 1 ? 0.69 : (c == 2 ? 0.74 : 0.79)));
-        vec3 cPos = vec3(baseXZ.x + lean.x + cOff.x + sway.x, cy, baseXZ.y + lean.y + cOff.y + sway.y);
-        vec3 cEll = (c == 0) ? vec3(cRad * 0.78, H * 0.20, cRad * 0.74)
-                             : vec3(cRad * 0.56, H * 0.15, cRad * 0.54);
-        if (hitBeechSpray(o, v, cPos, cEll, vetLeaf, s1 + float(c) * 0.41, !shadowOnly && uReference,
+      for (int c = 0; c < 5; c++) {
+        float cf = float(c);
+        float ca = s2 * TAU + cf * 1.56 + 0.25 * s3;
+        vec2 cOff = (c == 0) ? vec2(0.0) : vec2(cos(ca), sin(ca)) * cRad * (0.48 + 0.14 * float(c & 1));
+        float cy = gY + H * (c == 0 ? 0.85 : (c == 1 ? 0.62 : (c == 2 ? 0.70 : (c == 3 ? 0.76 : 0.66))));
+        vec3 cPos = vec3(baseXZ.x + lean.x * 0.8 + cOff.x + sway.x, cy,
+                         baseXZ.y + lean.y * 0.8 + cOff.y + sway.y);
+        // Wider flatter horizontal beech canopy sprays instead of round balls!
+        vec3 cEll = (c == 0) ? vec3(cRad * 0.82, H * 0.17, cRad * 0.76)
+                             : vec3(cRad * 0.62, H * 0.135, cRad * 0.58);
+        if (hitBeechSpray(o, v, cPos, cEll, vetLeaf, s1 + cf * 0.41, !shadowOnly && uReference,
                           tBest, nBest, cBest, matId, occl, 11, outTag))
           hit = true;
       }
     }
   }
 
-  // Dense background upper-slope beech stand (8.2 m grid so concave cove walls are richly forested!)
+  // Dense multi-tiered background beech woodland clothing the concave cove walls (7.2 m grid)
   if (!shadowOnly) {
-    float bgCell = 8.2;
+    float bgCell = 7.2;
     vec2 dir = v.xz;
     if (length(dir) > 1e-4) {
       vec2 cell = floor(o.xz / bgCell);
       vec2 stepDir = sign(dir);
       vec2 tDelta = bgCell / max(abs(dir), vec2(1e-5));
       vec2 tNext = ((cell + max(stepDir, vec2(0.0))) * bgCell - o.xz) / (dir + vec2(1e-7));
-      for (int s = 0; s < 22; s++) {
+      for (int s = 0; s < 24; s++) {
         float tC = min(tNext.x, tNext.y);
         if (tC > tBest || tC > 135.0) break;
-        vec2 pXZ = (cell + 0.20 + 0.60 * hash2(cell + vec2(19.3, -7.1))) * bgCell;
-        vec2 gRel = (pXZ - vec2(1.4, 11.8)) / vec2(13.2, 16.5);
-        if (length(gRel) > 1.04 && pXZ.y > -8.0 && pXZ.y < 105.0 && abs(pXZ.x) < 75.0) {
+        vec2 pXZ = (cell + 0.18 + 0.64 * hash2(cell + vec2(19.3, -7.1))) * bgCell;
+        vec2 gRel = (pXZ - vec2(1.4, 11.8)) / vec2(12.6, 15.8);
+        if (length(gRel) > 1.03 && pXZ.y > -8.0 && pXZ.y < 105.0 && abs(pXZ.x) < 75.0) {
           float gY = height(pXZ);
-          float hT = 13.5 + 5.5 * hash(cell + vec2(4.2, 8.9));
-          float rC = 4.2 + 1.8 * hash(cell + vec2(12.1, 2.7));
-          vec3 bC = vec3(pXZ.x, gY + hT * 0.62, pXZ.y);
+          float sh1 = hash(cell + vec2(4.2, 8.9));
+          float sh2 = hash(cell + vec2(12.1, 2.7));
+          float hT = 11.5 + 7.5 * sh1;
+          float rC = 4.2 + 2.2 * sh2;
+          vec3 bC = vec3(pXZ.x, gY + hT * 0.56, pXZ.y);
           vec3 oc = o - bC;
           float proj = dot(oc, v);
-          if (proj * proj - (dot(oc, oc) - rC * rC * 1.45) > 0.0) {
-            hitLimb(o, v, vec3(pXZ.x, gY - 0.3, pXZ.y), vec3(pXZ.x, gY + hT * 0.56, pXZ.y),
-                    0.42, 0.22, beechBark, false, tBest, nBest, cBest, matId, occl, 10, outTag);
-            vec3 bgLeaf = mix(vec3(0.062, 0.140, 0.028), vec3(0.125, 0.195, 0.042), hash(cell + 3.1));
-            if (hitBeechSpray(o, v, vec3(pXZ.x, gY + hT * 0.76, pXZ.y), vec3(rC, hT * 0.25, rC * 0.92),
+          if (proj * proj - (dot(oc, oc) - rC * rC * 1.55) > 0.0) {
+            vec2 bLean = (hash2(cell + 7.3) - 0.5) * 1.1;
+            hitLimb(o, v, vec3(pXZ.x, gY - 0.35, pXZ.y),
+                    vec3(pXZ.x + bLean.x, gY + hT * 0.54, pXZ.y + bLean.y),
+                    0.38 + 0.12 * sh1, 0.18, beechBark, false, tBest, nBest, cBest, matId, occl, 10, outTag);
+            vec3 bgLeaf = mix(vec3(0.055, 0.132, 0.026), vec3(0.118, 0.188, 0.038), hash(cell + 3.1));
+            // Upper crown + lower shade understory skirt so back slopes look richly forested
+            if (hitBeechSpray(o, v, vec3(pXZ.x + bLean.x, gY + hT * 0.72, pXZ.y + bLean.y),
+                              vec3(rC, hT * 0.24, rC * 0.92),
                               bgLeaf, hash(cell), false, tBest, nBest, cBest, matId, occl, 11, outTag))
+              hit = true;
+            if (sh2 > 0.45 && hitBeechSpray(o, v, vec3(pXZ.x - bLean.x * 0.5, gY + hT * 0.34, pXZ.y),
+                                            vec3(rC * 0.58, hT * 0.16, rC * 0.56),
+                                            bgLeaf * 0.85, hash(cell + 9.2), false,
+                                            tBest, nBest, cBest, matId, occl, 11, outTag))
               hit = true;
           }
         }
@@ -586,22 +707,20 @@ const float SAP_CELL = 1.65;
 
 bool saplingAtCell(vec2 id, out vec2 posXZ, out float openVal, out float ageClass) {
   posXZ = (id + 0.16 + 0.68 * hash2(id + vec2(23.1, -14.7))) * SAP_CELL;
-  // Keep hero & close-up camera corridor cleanly clear in front of the upturned root plate & nurse log
   if (length(posXZ - vec2(-1.1, -8.2)) < 3.6) return false;
-  if (length(posXZ - vec2(-0.35, -2.55)) < 3.0) return false;
+  if (length(posXZ - vec2(-1.45, -3.55)) < 2.9) return false;
   if (length(posXZ - PIT_POS) < 2.65) return false;
-  // Clear a windthrow crown-fall lane directly in front of the nurse log so the log & root plate are hero focal points!
+
   vec2 la2 = logStart().xz, lb2 = logEnd().xz;
   vec2 pa = posXZ - la2, ba = lb2 - la2;
   float hLog = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
   vec2 closestLog = la2 + ba * hLog;
-  if (length(posXZ - closestLog) < 1.55) return false;
-  // Keep front-south side of nurse log open (z < closestLog.y) within 3.2 m so hero & macro see the whole mossy log
-  if (posXZ.y < closestLog.y && length(posXZ - closestLog) < 3.6) return false;
+  if (length(posXZ - closestLog) < 1.65) return false;
+  if (posXZ.y < closestLog.y + 0.25 && length(posXZ - closestLog) < 3.85) return false;
 
   for (int i = 0; i < NUM_VETS; i++) {
     vec4 vet = getVeteran(i);
-    if (length(posXZ - vet.xy) < 1.85) return false;
+    if (length(posXZ - vet.xy) < 2.0) return false;
   }
   if (posXZ.y < -10.0 || posXZ.y > 46.0 || abs(posXZ.x) > 26.0) return false;
 
@@ -610,21 +729,22 @@ bool saplingAtCell(vec2 id, out vec2 posXZ, out float openVal, out float ageClas
   if (hash(id + vec2(9.4, 51.2)) > pRecruit) return false;
 
   float trait = hash(id + vec2(37.6, 8.3));
-  ageClass = sat(pow(openVal, 1.25) * 1.08 - 0.08 + 0.24 * (trait - 0.5));
+  ageClass = sat(pow(openVal, 1.25) * 1.08 - 0.08 + 0.28 * (trait - 0.5));
   return true;
 }
 
 bool intersectSapling(vec3 o, vec3 v, vec3 basePos, float ageClass, float seed, float loopRad,
                       bool shadowOnly, inout float tBest, inout vec3 nBest, inout vec3 cBest,
                       inout int matId, inout float occl, inout int outTag, inout float outAge) {
-  float H = mix(0.45, 5.55, ageClass * ageClass * 0.55 + ageClass * 0.45);
-  float R = mix(0.32, 1.50, sqrt(ageClass));
+  float H = mix(0.42, 5.75, ageClass * ageClass * 0.55 + ageClass * 0.45) * (0.85 + 0.30 * fract(seed * 7.3));
+  float R = mix(0.30, 1.48, sqrt(ageClass));
 
   float ph = loopRad + basePos.x * 0.35 + basePos.z * 0.28 + seed * TAU;
   vec2 sway = vec2(0.045, 0.028) * H * (sin(ph) + 0.30 * sin(2.0 * ph + 1.2));
+  vec2 lean = vec2(cos(seed * 19.3), sin(seed * 19.3)) * (0.08 * H);
 
-  vec3 bC = basePos + vec3(sway.x * 0.5, H * 0.55, sway.y * 0.5);
-  float bR = max(R * 1.15, H * 0.58) + 0.12;
+  vec3 bC = basePos + vec3(lean.x * 0.5 + sway.x * 0.5, H * 0.55, lean.y * 0.5 + sway.y * 0.5);
+  float bR = max(R * 1.18, H * 0.60) + 0.14;
   vec3 oc = o - bC;
   float proj = dot(oc, v);
   float disc = proj * proj - (dot(oc, oc) - bR * bR);
@@ -635,30 +755,41 @@ bool intersectSapling(vec3 o, vec3 v, vec3 basePos, float ageClass, float seed, 
   bool hit = false;
   vec3 sapBark = vec3(0.20, 0.185, 0.155);
   if (!shadowOnly) {
-    vec3 tip = basePos + vec3(sway.x * 0.85, H * 0.82, sway.y * 0.85);
+    vec3 tip = basePos + vec3(lean.x + sway.x * 0.85, H * 0.82, lean.y + sway.y * 0.85);
     float r0 = mix(0.014, 0.068, ageClass);
-    if (hitLimb(o, v, basePos - vec3(0.0, 0.04, 0.0), tip, r0, r0 * 0.24, sapBark, false,
+    if (hitLimb(o, v, basePos - vec3(0.0, 0.04, 0.0), tip, r0, r0 * 0.22, sapBark, false,
                 tBest, nBest, cBest, matId, occl, 20, outTag)) {
       hit = true;
       outAge = ageClass;
     }
+    // Delicate forked side branch on taller released saplings
+    if (ageClass > 0.35) {
+      vec3 mid = mix(basePos, tip, 0.54);
+      vec2 brDir = vec2(cos(seed * 27.1), sin(seed * 27.1));
+      vec3 brTip = mid + vec3(brDir.x * R * 0.62, H * 0.22, brDir.y * R * 0.62);
+      if (hitLimb(o, v, mid, brTip, r0 * 0.48, r0 * 0.14, sapBark, false,
+                  tBest, nBest, cBest, matId, occl, 20, outTag)) {
+        hit = true;
+        outAge = ageClass;
+      }
+    }
   }
 
-  vec3 shadeLeaf = vec3(0.055, 0.135, 0.028);
-  vec3 gapLeaf   = vec3(0.23, 0.35, 0.052);
-  vec3 leafCol = mix(shadeLeaf, gapLeaf, sat(ageClass * 1.15));
+  vec3 shadeLeaf = vec3(0.052, 0.132, 0.026);
+  vec3 gapLeaf   = vec3(0.22, 0.34, 0.048);
+  vec3 leafCol = mix(shadeLeaf, gapLeaf, sat(ageClass * 1.15)) * (0.86 + 0.28 * fract(seed * 13.1));
 
-  int tiers = (!shadowOnly && ageClass > 0.38) ? 3 : 1;
+  int tiers = (!shadowOnly && ageClass > 0.34) ? 3 : 1;
   for (int k = 0; k < 3; k++) {
     if (k >= tiers) break;
     float kf = float(k);
-    float ka = seed * TAU + kf * 2.2;
-    vec2 kOff = (tiers == 1 || k == 2) ? vec2(0.0) : vec2(cos(ka), sin(ka)) * R * 0.26;
-    vec3 cPos = basePos + vec3(kOff.x + sway.x * (0.72 + 0.14 * kf),
-                               H * (tiers == 1 ? 0.68 : (k == 0 ? 0.52 : (k == 1 ? 0.72 : 0.88))),
-                               kOff.y + sway.y * (0.72 + 0.14 * kf));
-    float aspectY = mix(0.22, 0.34, ageClass);
-    float sc = (k == 0 ? 0.84 : (k == 1 ? 0.72 : 0.56));
+    float ka = seed * TAU + kf * 2.25;
+    vec2 kOff = (tiers == 1 || k == 2) ? vec2(0.0) : vec2(cos(ka), sin(ka)) * R * 0.30;
+    vec3 cPos = basePos + vec3(lean.x * (0.6 + 0.2 * kf) + kOff.x + sway.x * (0.72 + 0.14 * kf),
+                               H * (tiers == 1 ? 0.68 : (k == 0 ? 0.50 : (k == 1 ? 0.72 : 0.90))),
+                               lean.y * (0.6 + 0.2 * kf) + kOff.y + sway.y * (0.72 + 0.14 * kf));
+    float aspectY = mix(0.20, 0.32, ageClass);
+    float sc = (k == 0 ? 0.82 : (k == 1 ? 0.70 : 0.52));
     vec3 cRad = vec3(R * sc, H * aspectY * sc, R * sc * 0.94);
     if (hitBeechSpray(o, v, cPos, cRad, leafCol, seed + kf * 0.53, !shadowOnly && uReference,
                       tBest, nBest, cBest, matId, occl, 21, outTag)) {
@@ -674,16 +805,17 @@ bool traceSaplings(vec3 o, vec3 v, float tMax, float loopRad, bool shadowOnly,
                    inout float occl, inout int outTag, inout float outAge) {
   bool hit = false;
 
-  // 1. Explicit Nurse-Log Crest Seedlings (sprouting right along the mossy nurse log spine!)
+  // 1. Organically spaced & varied Nurse-Log Crest Seedlings (broken rhythm, natural heights!)
   vec3 la = logStart(), lb = logEnd();
+  vec3 logAxis = normalize(lb - la);
+  vec3 logSide = normalize(cross(vec3(0.0, 1.0, 0.0), logAxis));
   for (int n = 0; n < 5; n++) {
-    float u = 0.22 + float(n) * 0.15;
+    float u = (n == 0) ? 0.19 : (n == 1 ? 0.31 : (n == 2 ? 0.49 : (n == 3 ? 0.68 : 0.84)));
+    float age = (n == 0) ? 0.28 : (n == 1 ? 0.14 : (n == 2 ? 0.36 : (n == 3 ? 0.20 : 0.12)));
     float rLog = mix(0.46, 0.26, u);
-    vec3 logAxis = normalize(lb - la);
-    vec3 logSide = normalize(cross(vec3(0.0, 1.0, 0.0), logAxis));
-    vec3 pos = mix(la, lb, u) + logSide * (0.14 * sin(u * PI)) + vec3(0.0, rLog - 0.02, 0.0);
-    float age = 0.12 + 0.20 * hash(vec2(float(n) * 3.1, 7.7));
-    if (intersectSapling(o, v, pos, age, 0.17 * float(n) + 0.4, loopRad, shadowOnly,
+    float sideShift = 0.09 * sin(float(n) * 2.9 + 0.8);
+    vec3 pos = mix(la, lb, u) + logSide * (0.14 * sin(u * PI) + sideShift) + vec3(0.0, rLog - 0.03, 0.0);
+    if (intersectSapling(o, v, pos, age, 0.23 * float(n) + 0.37, loopRad, shadowOnly,
                          tBest, nBest, cBest, matId, occl, outTag, outAge))
       hit = true;
   }
@@ -762,11 +894,11 @@ void main() {
   if (!customCam) eye.y = max(eye.y, height(eye.xz) + 0.65);
 
   vec2 uv = (2.0 * gl_FragCoord.xy - uResolution) / uResolution.y;
-  float fovScale = (viewMode == 1) ? 0.50 : 0.56;
+  float fovScale = (viewMode == 1) ? 0.52 : 0.56;
   vec3 v = normalize(f + fovScale * (uv.x * right + uv.y * up));
 
   vec3 sun = normalize(SUN_DEF);
-  vec3 sunCol = vec3(2.45, 2.00, 1.38);
+  vec3 sunCol = vec3(2.48, 2.02, 1.38);
   vec3 skyAmb = vec3(0.26, 0.36, 0.42);
   vec3 bounceCol = vec3(0.24, 0.14, 0.06);
 
@@ -790,7 +922,7 @@ void main() {
   bool hit = false;
   float ceiling = 110.0;
   if (eye.y > ceiling) t = v.y < 0.0 ? (eye.y - ceiling) / -v.y : FAR + 1.0;
-  int maxSteps = uReference ? 440 : 270;
+  int maxSteps = uReference ? 440 : 280;
   float slopeBound = uReference ? SLOPE * 1.4 : SLOPE;
   for (int i = 0; i < 440; i++) {
     if (i >= maxSteps || t > FAR) break;
@@ -808,7 +940,7 @@ void main() {
   float tHit = hit ? t : FAR;
   vec3 hitPos = eye + tHit * v;
   vec3 hitN = vec3(0.0, 1.0, 0.0);
-  int surfaceType = 0;
+  int surfaceType = 0; // 1 = floor, 2 = root plate, 3 = nurse log / polypores
 
   if (hit) {
     int refSteps = uReference ? 8 : 6;
@@ -830,7 +962,7 @@ void main() {
     tHit = wT;
     hitPos = eye + tHit * v;
     hitN = wN;
-    surfaceType = (wPart == 2) ? 3 : 2;
+    surfaceType = (wPart == 1) ? 2 : 3;
   }
 
   if (surfaceType > 0) {
@@ -841,7 +973,7 @@ void main() {
 
     if (surfaceType == 1) {
       float bumpFade = 1.0 - band(0.06, 0.45, footprint);
-      vec2 bq = q * 4.5;
+      vec2 bq = q * 4.8;
       hitN = normalize(hitN + bumpFade * 0.24 * vec3(vnoise(bq + vec2(0.14, 0.0)) - vnoise(bq - vec2(0.14, 0.0)),
                                                      0.0,
                                                      vnoise(bq + vec2(0.0, 0.14)) - vnoise(bq - vec2(0.0, 0.14))));
@@ -868,8 +1000,9 @@ void main() {
     vis *= mix(0.16, 1.0, band(0.14, 0.72, canopyTrans));
 
     float nd = max(dot(hitN, sun), 0.0);
+    float ao = (surfaceType == 1) ? floorContactAO(q) : 1.0;
     vec3 ambCol = mix(skyAmb * 0.72, skyAmb * vec3(1.12, 1.18, 0.96), open);
-    vec3 illum = ambCol * (0.48 + 0.52 * hitN.y) + bounceCol * (0.50 - 0.50 * hitN.y) + sunCol * nd * vis;
+    vec3 illum = ambCol * (0.48 + 0.52 * hitN.y) * ao + bounceCol * (0.50 - 0.50 * hitN.y) + sunCol * nd * vis;
     color = albedo * illum;
 
     float haze = 1.0 - exp(-tHit / HAZE);

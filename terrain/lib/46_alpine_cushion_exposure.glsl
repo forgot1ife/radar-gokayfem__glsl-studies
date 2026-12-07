@@ -2,7 +2,7 @@
 // Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-terrain-lib-46-alpine-cushion-exposure
 // Hash functions adapted from David Hoskins, Hash without Sine (MIT).
 // ACES fitted transform by Stephen Hill, published in Baking Lab (MIT).
-// Polynomial smooth minimum adapted from Inigo Quilez (MIT).
+// Polynomial smooth minimum and cellular Voronoi distance adapted from Inigo Quilez (MIT).
 // Alpine fellfield periglacial geomorphology, topographic + boulder-lee wind shelter,
 // snow-persistence niche filter, crevice cushion placement, clonal flowering rings,
 // and windward dieback scour are original derivations.
@@ -11,10 +11,10 @@ precision highp float;
 precision highp int;
 
 // High-alpine fellfield (~3000 m): frost-shattered granite/gneiss blockfields (felsenmeer),
-// wind-scoured gravel pavement, persistent lee-hollow snowbanks, and distant glaciated peaks.
-// Local slope, topographic + boulder-lee wind shelter, and snow persistence govern deterministic
-// world-space placement of ellipsoid cushion plants (Silene acaulis / Saxifraga) inside
-// boulder crevices, complete with clonal flowering rings and bare windward scour crescents.
+// cellular scree gravel pavement, persistent lee-hollow snowbanks, moraine ridges, and distant
+// glaciated horn peaks. Local slope, topographic + boulder-lee wind shelter, and snow persistence
+// govern deterministic world-space placement of ellipsoid cushion plants (Silene acaulis /
+// Saxifraga) inside boulder crevices, complete with clonal flowering rings and windward scour.
 // World coordinates in metres; +Y up. See terrain/README.md.
 //
 // Controls (all optional; uResolution alone renders the hero frame):
@@ -73,6 +73,11 @@ vec2 hash2(vec2 p) {
   a += dot(a, a.yzx + 33.33);
   return fract((a.xx + a.yz) * a.zy);
 }
+float hash3(vec3 p) {
+  p = fract(p * 0.1031);
+  p += dot(p, p.zyx + 31.32);
+  return fract((p.x + p.y) * p.z);
+}
 
 float vnoise(vec2 p) {
   vec2 i = floor(p);
@@ -80,6 +85,47 @@ float vnoise(vec2 p) {
   f = f * f * (3.0 - 2.0 * f);
   return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
              mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+
+float vnoise3(vec3 p) {
+  vec3 i = floor(p);
+  vec3 f = p - i;
+  f = f * f * (3.0 - 2.0 * f);
+  float n00 = mix(hash3(i + vec3(0, 0, 0)), hash3(i + vec3(1, 0, 0)), f.x);
+  float n10 = mix(hash3(i + vec3(0, 1, 0)), hash3(i + vec3(1, 1, 0)), f.x);
+  float n01 = mix(hash3(i + vec3(0, 0, 1)), hash3(i + vec3(1, 0, 1)), f.x);
+  float n11 = mix(hash3(i + vec3(0, 1, 1)), hash3(i + vec3(1, 1, 1)), f.x);
+  return mix(mix(n00, n10, f.y), mix(n01, n11, f.y), f.z);
+}
+
+// Compact 2D Voronoi returning (F1 cell dist, edge dist, cell hash) for scree clasts & map lichen (Quilez, MIT)
+vec3 voronoi2(vec2 x) {
+  vec2 n = floor(x), f = x - n;
+  vec2 mg = vec2(0.0), mr = vec2(0.0);
+  float md = 8.0, cid = 0.0;
+  for (int j = -1; j <= 1; j++) {
+    for (int i = -1; i <= 1; i++) {
+      vec2 g = vec2(float(i), float(j));
+      vec2 o = 0.14 + 0.72 * hash2(n + g);
+      vec2 r = g + o - f;
+      float d = dot(r, r);
+      if (d < md) { md = d; mr = r; mg = g; cid = hash(n + g + vec2(7.3, 19.1)); }
+    }
+  }
+  float me = 8.0;
+  for (int j = -1; j <= 1; j++) {
+    for (int i = -1; i <= 1; i++) {
+      vec2 g = mg + vec2(float(i), float(j));
+      vec2 o = 0.14 + 0.72 * hash2(n + g);
+      vec2 r = g + o - f;
+      vec2 dr = r - mr;
+      float dr2 = dot(dr, dr);
+      if (dr2 > 1e-5) {
+        me = min(me, 0.5 * (dot(r, r) - md) * inversesqrt(dr2));
+      }
+    }
+  }
+  return vec3(sqrt(md), me, cid);
 }
 
 const mat2 R2 = mat2(0.8, 0.6, -0.6, 0.8);
@@ -102,56 +148,58 @@ float ridge(vec2 p) {
 // ---------------------------------------------------------------------------
 // Alpine Fellfield Geomorphology, Snow Persistence & Wind Direction (metres)
 // ---------------------------------------------------------------------------
-const float FAR   = 1100.0;
-const float SLOPE = 2.55;
-const float HAZE  = 780.0;
+const float FAR   = 1120.0;
+const float SLOPE = 2.75;
+const float HAZE  = 740.0;
 
 // Prevailing alpine wind blowing from west-northwest toward east-southeast
-// (so boulder lee crevices face obliquely right-and-forward toward hero & close cameras!)
 const vec2 WIND_DIR = vec2(0.89443, -0.44721);
 
 const vec3 EYE     = vec3(-2.4, 2.05, -12.4);
 const vec3 LOOK    = vec3(1.2, 2.35, 28.0);
-// Close-up cleanly frames hero boulder crevices & sculpted cushion hummocks with clonal rings & scour!
-const vec3 CLOSE   = vec3(1.95, 1.12, -8.25);
-const vec3 CLOOK   = vec3(0.35, 0.25, -4.25);
+// Intimate macro close-up on hero gneiss boulders, lee crevice, clonal rings, wind scour & scree clasts
+const vec3 CLOSE   = vec3(1.52, 0.96, -7.25);
+const vec3 CLOOK   = vec3(-0.08, 0.24, -4.25);
 const vec3 REVERSE = vec3(8.5, 3.6, 26.5);
 const vec3 RLOOK   = vec3(-1.2, 1.3, -6.0);
 const vec3 SUN_DEF = vec3(-0.68, 0.40, -0.61);
 
-// Frost-shattered fellfield ridge + lee glacial saddle + distant jagged alpine massif on horizon
+// Frost-shattered fellfield ridge + lee glacial saddle + moraine spurs + distant jagged horn peaks
 float rockHeight(vec2 p) {
-  // Foreground rocky fellfield ridge sloping down into a sheltered glacial saddle at z ~ 16..42
   float fgShoulder = 2.1 * (1.0 - band(-14.0, 14.0, p.y)) - 0.055 * clamp(p.y, -20.0, 30.0);
-  // Exposed wind-blasted crest rising on the left (west, x < -5)
   float westCrest = 2.9 * band(-2.0, -20.0, p.x) * (1.0 - band(18.0, 56.0, p.y));
-  // Sheltered concave lee snow-hollow curving across mid-right
   vec2 hRel = (p - vec2(7.8, 19.5)) / vec2(12.0, 13.0);
   float leeHollow = -2.35 * exp(-dot(hRel, hRel) * 0.92);
-  // Secondary sheltered snow trough in mid-left
   vec2 h2 = (p - vec2(-8.8, 30.5)) / vec2(10.0, 10.5);
   float leeHollow2 = -1.65 * exp(-dot(h2, h2) * 0.90);
 
-  // Rolling periglacial undulations & patterned stone ribs
-  float undul = 1.65 * fbm4(p * 0.042 + vec2(2.3, -4.1)) + 0.36 * ridge(p * 0.14 + vec2(-1.8, 3.2));
-  float gravel = 0.10 * fbm3(p * 0.56);
+  // Mid-far periglacial moraine spurs & glacial valley rim (z in 52..170 m) bridging foreground to peaks!
+  float moraineBand = band(48.0, 95.0, p.y) * (1.0 - band(145.0, 210.0, p.y));
+  float moraineSpurs = moraineBand * (6.2 * ridge(p * 0.022 + vec2(2.1, -3.4)) -
+                                      4.8 * exp(-sq((p.x - 10.0) / 55.0)));
+  // Glacial trough depression between fellfield rim and distant massif
+  float cirqueDrop = -9.5 * band(95.0, 165.0, p.y) * (1.0 - band(215.0, 300.0, p.y));
 
-  // Distant glaciated alpine massif placed far out (z in 190..620 m) so jagged snow-streaked
-  // peaks pierce the horizon cleanly beneath 40%+ deep high-altitude cobalt sky!
-  float farMask = band(165.0, 340.0, p.y);
-  // Central glacial col notch framed by jagged pyramidal alpine horn peaks with sharp aretes
-  float colNotch = 0.48 + 0.52 * band(28.0, 145.0, abs(p.x - 18.0));
-  float areteL = 0.62 * pow(sat(ridge(p * 0.0052 + vec2(1.9, -1.3))), 1.75) +
-                 0.38 * pow(sat(ridge(p * 0.0145 + vec2(-3.2, 4.1))), 1.65);
-  float areteR = 0.62 * pow(sat(ridge(p * 0.0048 - vec2(2.4, 1.1))), 1.75) +
-                 0.38 * pow(sat(ridge(p * 0.0138 + vec2(5.1, -2.7))), 1.65);
-  float hornL = exp(-sq((p.x + 155.0) / 112.0)) * 92.0 * areteL;
-  float hornR = exp(-sq((p.x - 172.0) / 118.0)) * 104.0 * areteR;
-  float midRange = (46.0 * pow(sat(ridge(p * 0.0068 + vec2(3.1, 2.7))), 1.65) +
-                    18.0 * pow(sat(ridge(p * 0.017 + vec2(-1.2, 4.3))), 1.5)) * colNotch;
+  float undul = 1.65 * fbm4(p * 0.042 + vec2(2.3, -4.1)) + 0.36 * ridge(p * 0.14 + vec2(-1.8, 3.2));
+  float gravel = 0.08 * fbm3(p * 0.56);
+
+  // Distant glaciated alpine massif with sharp jagged granite aretes & pyramidal horn peaks
+  float farMask = band(175.0, 345.0, p.y);
+  float colNotch = 0.44 + 0.56 * band(28.0, 145.0, abs(p.x - 18.0));
+  float areteL = 0.55 * pow(sat(ridge(p * 0.0054 + vec2(1.9, -1.3))), 2.0) +
+                 0.30 * pow(sat(ridge(p * 0.0155 + vec2(-3.2, 4.1))), 1.8) +
+                 0.15 * pow(sat(ridge(p * 0.034 - vec2(1.1, 2.3))), 1.6);
+  float areteR = 0.55 * pow(sat(ridge(p * 0.0050 - vec2(2.4, 1.1))), 2.0) +
+                 0.30 * pow(sat(ridge(p * 0.0148 + vec2(5.1, -2.7))), 1.8) +
+                 0.15 * pow(sat(ridge(p * 0.032 + vec2(3.4, -1.8))), 1.6);
+  float hornL = exp(-sq((p.x + 155.0) / 110.0)) * 102.0 * areteL;
+  float hornR = exp(-sq((p.x - 172.0) / 116.0)) * 114.0 * areteR;
+  float midRange = (46.0 * pow(sat(ridge(p * 0.0068 + vec2(3.1, 2.7))), 1.8) +
+                    20.0 * pow(sat(ridge(p * 0.018 + vec2(-1.2, 4.3))), 1.65)) * colNotch;
   float distantPeaks = farMask * (midRange + hornL + hornR);
 
-  return fgShoulder + westCrest + leeHollow + leeHollow2 + undul + gravel + distantPeaks;
+  return fgShoulder + westCrest + leeHollow + leeHollow2 + moraineSpurs + cirqueDrop +
+         undul + gravel + distantPeaks;
 }
 
 float snowPersistIndex(vec2 p) {
@@ -161,22 +209,27 @@ float snowPersistIndex(vec2 p) {
   float h2v = exp(-dot(h2, h2) * 0.88);
   vec2 h3 = (p - vec2(14.0, 4.5)) / vec2(7.0, 10.5);
   float h3v = 0.80 * exp(-dot(h3, h3) * 0.92);
+  // Subtle mid-far moraine lee snow strips bridging midground to peaks
+  vec2 h4 = (p - vec2(-22.0, 82.0)) / vec2(18.0, 14.0);
+  float h4v = 0.72 * exp(-dot(h4, h4) * 0.85);
+  vec2 h5 = (p - vec2(28.0, 96.0)) / vec2(22.0, 15.0);
+  float h5v = 0.74 * exp(-dot(h5, h5) * 0.85);
 
   float hHere = rockHeight(p);
   float hUp = rockHeight(p - WIND_DIR * 9.0);
   float topoLee = band(-0.1, 2.5, hUp - hHere);
 
   float driftNoise = fbm3(p * 0.085 + vec2(5.1, -2.9));
-  float raw = max(max(h1, h2v * 0.90), h3v) * (0.78 + 0.34 * driftNoise) + 0.22 * topoLee * driftNoise;
+  float raw = max(max(max(h1, h2v * 0.90), h3v), max(h4v, h5v)) * (0.78 + 0.34 * driftNoise) +
+              0.22 * topoLee * driftNoise;
   float windScour = band(-3.5, -14.0, p.x) * (1.0 - band(16.0, 38.0, p.y));
-  // Keep distant mountain snow confined to couloirs & high elevations without overwhelming fellfield diagnostic
   float alpineSnow = band(180.0, 290.0, p.y) * band(18.0, 56.0, hHere) * (0.45 + 0.55 * driftNoise);
   float meltShift = (uOpen > 0.5) ? 0.17 : 0.0;
   return sat(max(raw - windScour * 0.68, alpineSnow * 0.62) - meltShift);
 }
 
 float snowDepth(vec2 p) {
-  if (p.y > 140.0) return 0.0; // distant peaks use visual snow-ledge shading, no thick vertical extrusion
+  if (p.y > 140.0) return 0.0;
   float sp = snowPersistIndex(p);
   float mask = band(0.56, 0.88, sp);
   if (mask <= 0.001) return 0.0;
@@ -201,9 +254,9 @@ vec3 terrainNormal(vec2 q, float eps) {
 // ---------------------------------------------------------------------------
 const int NUM_HERO_BLOCKS = 7;
 void getHeroBoulder(int i, out vec2 posXZ, out vec3 rad, out float yaw, out float seed) {
-  if (i == 0) { posXZ = vec2(-0.55, -4.45); rad = vec3(0.88, 0.54, 0.72); yaw = 0.45; seed = 0.37; return; }
+  if (i == 0) { posXZ = vec2(-0.55, -4.45); rad = vec3(0.90, 0.55, 0.72); yaw = 0.45; seed = 0.37; return; }
   if (i == 1) { posXZ = vec2(-2.35, -6.75); rad = vec3(0.76, 0.46, 0.62); yaw = 1.25; seed = 0.71; return; }
-  if (i == 2) { posXZ = vec2( 1.85, -3.55); rad = vec3(0.82, 0.50, 0.66); yaw = 2.20; seed = 0.53; return; }
+  if (i == 2) { posXZ = vec2( 1.85, -3.55); rad = vec3(0.84, 0.50, 0.66); yaw = 2.20; seed = 0.53; return; }
   if (i == 3) { posXZ = vec2(-2.85, -2.15); rad = vec3(0.84, 0.52, 0.68); yaw = 0.88; seed = 0.84; return; }
   if (i == 4) { posXZ = vec2( 0.45, -0.65); rad = vec3(0.74, 0.46, 0.60); yaw = 1.72; seed = 0.24; return; }
   if (i == 5) { posXZ = vec2( 3.65, -5.85); rad = vec3(0.72, 0.44, 0.58); yaw = 2.80; seed = 0.62; return; }
@@ -217,12 +270,10 @@ const float BLOCK_CELL = 3.40;
 
 bool gridBoulderInCell(vec2 id, out vec2 posXZ, out vec3 rad, out float yaw, out float seed) {
   seed = hash(id + vec2(17.3, -29.1));
-  // Strict margin [0.30, 0.70] keeps every boulder (>= 1.02 m from cell walls) completely inside its cell!
   posXZ = (id + 0.30 + 0.40 * hash2(id + vec2(-11.4, 23.8))) * BLOCK_CELL;
-  // Exclude hero foreground cluster & camera eyes
   if (length(posXZ - vec2(0.0, -4.6)) < 5.0) return false;
   if (length(posXZ - vec2(-2.4, -12.4)) < 2.6) return false;
-  if (length(posXZ - vec2(1.95, -8.25)) < 1.8) return false;
+  if (length(posXZ - vec2(1.52, -7.25)) < 1.8) return false;
   if (posXZ.y < -15.0 || posXZ.y > 56.0 || abs(posXZ.x) > 38.0) return false;
   if (snowDepth(posXZ) > 0.16) return false;
 
@@ -231,7 +282,6 @@ bool gridBoulderInCell(vec2 id, out vec2 posXZ, out vec3 rad, out float yaw, out
 
   float s2 = hash(id + vec2(41.2, 7.9));
   float s3 = hash(id + vec2(9.8, 63.4));
-  // Cap max horizontal radius <= 0.80 m so boulder + crevice fits cleanly inside 3.4 m cell
   float sc = mix(0.42, 0.78, s2);
   rad = vec3(sc * (0.90 + 0.18 * s3), sc * (0.48 + 0.24 * seed), sc * (0.76 + 0.22 * (1.0 - s3)));
   yaw = s3 * TAU;
@@ -272,7 +322,6 @@ float leeShelter(vec2 p) {
   topoShel = sat(topoShel - 0.44 * crestPenalty);
 
   float boulderShel = 0.0;
-  // Hero foreground boulders lee wakes
   if (length(p - vec2(0.0, -4.6)) < 8.0) {
     for (int i = 0; i < NUM_HERO_BLOCKS; i++) {
       vec2 bp; vec3 br; float by, bs;
@@ -280,7 +329,6 @@ float leeShelter(vec2 p) {
       boulderShel = max(boulderShel, evalBoulderWake(p, bp, br));
     }
   }
-  // Procedural 3x3 blockfield lee wakes
   vec2 c0 = floor(p / BLOCK_CELL);
   for (int dy = -1; dy <= 1; dy++) {
     for (int dx = -1; dx <= 1; dx++) {
@@ -302,14 +350,30 @@ float cushionNiche(vec2 p) {
   return sat(sl * shelterDrive * mix(snowWin, 1.0 - band(0.48, 0.62, sp), 0.48 * sh));
 }
 
+// Ground-contact ambient occlusion anchoring hero blockfields & crevice cushions into scree
+float fellfieldContactAO(vec2 q) {
+  float ao = 1.0;
+  if (length(q - vec2(0.0, -4.6)) < 10.0) {
+    vec2 windSide = vec2(-WIND_DIR.y, WIND_DIR.x);
+    for (int i = 0; i < NUM_HERO_BLOCKS; i++) {
+      vec2 bp; vec3 br; float by, bs;
+      getHeroBoulder(i, bp, br, by, bs);
+      float rH = max(br.x, br.z);
+      ao = min(ao, band(rH * 0.75, rH * 1.45, length(q - bp)));
+      vec2 cPos = bp + WIND_DIR * (rH * 0.92 + 0.16) + windSide * (0.22 * rH);
+      ao = min(ao, band(0.28, 0.88, length(q - cPos)));
+    }
+  }
+  return mix(0.42, 1.0, ao);
+}
+
 // ---------------------------------------------------------------------------
-// Angular Frost-Shattered Granite/Gneiss Boulder SDF
+// Angular Frost-Shattered Granite/Gneiss Boulder SDF + Cellular Map Lichen
 // ---------------------------------------------------------------------------
 float sdAngularBoulder(vec3 p, vec3 rad, float seed) {
   vec3 q = p / rad;
   float k = pow(pow(abs(q.x), 2.8) + pow(abs(q.y), 2.8) + pow(abs(q.z), 2.8), 1.0 / 2.8);
   float d = (k - 0.92) * min(rad.x, min(rad.y, rad.z));
-  // Subtle frost-cleaved angular granite facets (never slicing the whole boulder hollow!)
   vec3 n1 = normalize(vec3(0.68, 0.64, 0.35 * sin(seed * 9.0)));
   vec3 n2 = normalize(vec3(-0.58, 0.68, -0.44 * cos(seed * 7.0)));
   vec3 n3 = normalize(vec3(0.22 * cos(seed * 13.0), 0.82, -0.52));
@@ -318,7 +382,9 @@ float sdAngularBoulder(vec3 p, vec3 rad, float seed) {
   float p3 = dot(q, n3) - (0.80 + 0.10 * sin(seed * 17.0));
   float planeCut = max(p1, max(p2, p3)) * min(rad.x, min(rad.y, rad.z)) * 0.72;
   d = max(d, planeCut);
-  float rough = 0.020 * (fbm3(p.xz * 4.8 + vec2(p.y * 4.0, seed * 19.0)) - 0.5);
+  // Crisp gneiss cleavage ridges & crystalline frost pitting
+  float strata = 0.012 * sin(dot(p, vec3(11.0, 22.0, -7.0)) + 2.5 * vnoise3(p * 4.5));
+  float rough = 0.020 * (vnoise3(p * 6.5 + vec3(seed * 19.0)) - 0.5) + strata;
   return d + rough;
 }
 
@@ -355,23 +421,37 @@ bool intersectBoulder(vec3 o, vec3 v, vec2 posXZ, vec3 rad, float yaw, float see
                               k.yxy * sdAngularBoulder(lp + k.yxy * e, rad, seed) +
                               k.xxx * sdAngularBoulder(lp + k.xxx * e, rad, seed));
         mat2 invRot = mat2(cs, sn, -sn, cs);
-        nBest = normalize(vec3((invRot * nLoc.xz).x, nLoc.y, (invRot * nLoc.xz).y));
+        vec3 baseN = normalize(vec3((invRot * nLoc.xz).x, nLoc.y, (invRot * nLoc.xz).y));
 
         vec3 wp = o + v * t;
-        float grain = fbm4(wp.xz * 4.2 + vec2(wp.y * 4.5, seed * 7.0));
-        float speck = vnoise(wp.xz * 26.0 + wp.y * 22.0);
-        // Crystalline pale alpine gneiss/granite with dark mica veins & warm iron weathering
-        vec3 granite = mix(vec3(0.14, 0.15, 0.165), vec3(0.35, 0.345, 0.34), grain);
-        granite = mix(granite, vec3(0.28, 0.21, 0.15), band(0.58, 0.85, fbm3(wp.xz * 2.5 + seed * 3.0)) * 0.35);
-        granite *= 0.84 + 0.32 * speck;
-        // Chartreuse Rhizocarpon alpine map lichen + dark umber crustose patches
-        float lichMask = band(0.34, 0.72, nBest.y) *
-                         band(0.52, 0.74, fbm3(wp.xz * 4.4 + vec2(wp.y * 3.2, seed * 13.0)));
-        vec3 mapLichen = mix(vec3(0.24, 0.31, 0.068), vec3(0.40, 0.46, 0.092), speck);
-        vec3 darkLichen = vec3(0.072, 0.066, 0.058);
-        float dLich = band(0.60, 0.78, fbm3(wp.xz * 5.8 - vec2(wp.y * 4.0, seed * 5.0))) * band(0.2, 0.6, nBest.y);
-        cBest = mix(granite, darkLichen, dLich * 0.55);
-        cBest = mix(cBest, mapLichen, lichMask * 0.76);
+        // High-frequency crystalline granite micro-normal
+        vec3 gn = vec3(vnoise3(wp * 22.0 + vec3(0.2, 0, 0)) - vnoise3(wp * 22.0 - vec3(0.2, 0, 0)),
+                       vnoise3(wp * 22.0 + vec3(0, 0.2, 0)) - vnoise3(wp * 22.0 - vec3(0, 0.2, 0)),
+                       vnoise3(wp * 22.0 + vec3(0, 0, 0.2)) - vnoise3(wp * 22.0 - vec3(0, 0, 0.2)));
+        nBest = normalize(baseN + 0.26 * gn);
+
+        float grain = 0.58 * vnoise3(wp * 4.8 + vec3(seed * 7.0)) + 0.42 * vnoise3(wp * 13.5);
+        float feldspar = vnoise3(wp * 34.0);
+        // Crystalline gneiss/granite with dark biotite bands & warm rust weathering
+        float bandG = 0.5 + 0.5 * sin(dot(wp, vec3(7.0, 14.0, -5.0)) + 3.0 * grain);
+        vec3 granite = mix(vec3(0.13, 0.14, 0.155), vec3(0.36, 0.355, 0.35), 0.55 * grain + 0.45 * bandG);
+        granite = mix(granite, vec3(0.28, 0.20, 0.14), band(0.60, 0.86, vnoise3(wp * 3.2 + seed * 3.0)) * 0.34);
+        granite *= 0.80 + 0.38 * feldspar;
+
+        // Crisp cellular Rhizocarpon geographicum alpine map lichen with dark prothallus rims!
+        vec2 luv = wp.xz * 7.8 + vec2(wp.y * 5.2, -wp.y * 4.4) + seed * 13.0;
+        vec3 lv = voronoi2(luv);
+        float patchEnv = band(0.30, 0.68, baseN.y) *
+                         band(0.46, 0.70, vnoise3(wp * 2.8 + vec3(seed * 11.0)));
+        float thallus = (1.0 - band(0.34, 0.44, lv.x)) * step(0.34, lv.z) * patchEnv;
+        float prothallus = (1.0 - band(0.02, 0.08, lv.y)) * thallus;
+        vec3 mapLichen = mix(vec3(0.25, 0.32, 0.060), vec3(0.42, 0.47, 0.085), feldspar);
+        mapLichen = mix(mapLichen, vec3(0.045, 0.045, 0.040), prothallus * 0.82);
+
+        // Dark umber crustose lichen colonies on upper edges
+        float dLich = band(0.62, 0.78, vnoise3(wp * 5.2 - vec3(seed * 5.0))) * band(0.2, 0.65, baseN.y);
+        cBest = mix(granite, vec3(0.068, 0.062, 0.055), dLich * 0.55);
+        cBest = mix(cBest, mapLichen, thallus * 0.88);
       }
       objType = 1;
       return true;
@@ -389,8 +469,8 @@ bool intersectCushion(vec3 o, vec3 v, vec2 posXZ, vec3 rad, float seed, float ex
                       inout int objType, inout int cushZone) {
   float gY = height(posXZ);
   vec3 gN = terrainNormal(posXZ, 0.16);
-  vec3 center = vec3(posXZ.x, gY + rad.y * 0.28, posXZ.y);
-  float boundR = max(rad.x, max(rad.y, rad.z)) * 1.20;
+  vec3 center = vec3(posXZ.x, gY + rad.y * 0.26, posXZ.y);
+  float boundR = max(rad.x, max(rad.y, rad.z)) * 1.22;
   vec3 oc = o - center;
   float proj = dot(oc, v);
   float disc = proj * proj - (dot(oc, oc) - boundR * boundR);
@@ -405,18 +485,18 @@ bool intersectCushion(vec3 o, vec3 v, vec2 posXZ, vec3 rad, float seed, float ex
   vec3 cFwd = cross(cUp, cRight);
 
   float t = t0;
-  int steps = shadowOnly ? 14 : (uReference ? 34 : 24);
-  for (int i = 0; i < 34; i++) {
+  int steps = shadowOnly ? 14 : (uReference ? 36 : 26);
+  for (int i = 0; i < 36; i++) {
     if (i >= steps || t > t1) break;
     vec3 wp = o + v * t;
     vec3 rel = wp - center;
     vec3 lp = vec3(dot(rel, cRight), dot(rel, cUp), dot(rel, cFwd));
     vec3 q = lp / rad;
     float az = atan(q.z, q.x);
-    // Packed velvety cushion dome (3D rosette relief so vertical margins stay crisp, zero stretching!)
-    vec2 r3 = lp.xz * 26.0 + vec2(lp.y * 16.0, -lp.y * 14.0) + seed * 31.0;
-    float lobe = 0.085 * sin(az * 5.0 + seed * 11.0) + 0.050 * cos(az * 8.0 - seed * 7.0);
-    float ros = 0.016 * (vnoise(r3) - 0.5) + 0.010 * (vnoise(r3 * 2.1 - seed * 17.0) - 0.5);
+    // Multi-lobed clonal growth margins + isotropic 3D packed-rosette micro-relief
+    float lobe = 0.095 * sin(az * 5.0 + seed * 11.0) + 0.055 * cos(az * 8.0 - seed * 7.0);
+    float ros = 0.016 * (vnoise3(lp * 28.0 + vec3(seed * 31.0)) - 0.5) +
+                0.010 * (vnoise3(lp * 58.0 - vec3(seed * 17.0)) - 0.5);
     float dEll = (length(q) - (1.0 + lobe)) * min(rad.x, min(rad.y, rad.z)) * 0.80 + ros;
     float d = max(dEll, -(lp.y + rad.y * 0.44));
     if (d < 0.003) {
@@ -424,49 +504,59 @@ bool intersectCushion(vec3 o, vec3 v, vec2 posXZ, vec3 rad, float seed, float ex
       if (!shadowOnly) {
         vec3 nLoc = normalize(q / rad);
         vec3 nWorld = normalize(cRight * nLoc.x + cUp * nLoc.y + cFwd * nLoc.z);
-        vec2 ruv = wp.xz * 32.0 + vec2(wp.y * 22.0, -wp.y * 19.0) + seed * 19.0;
-        vec3 rBump = vec3(vnoise(ruv + vec2(0.18, 0.0)) - vnoise(ruv - vec2(0.18, 0.0)),
-                          vnoise(ruv + vec2(0.10, 0.14)) - vnoise(ruv - vec2(0.10, 0.14)),
-                          vnoise(ruv + vec2(0.0, 0.18)) - vnoise(ruv - vec2(0.0, 0.18)));
-        nBest = normalize(nWorld + 0.48 * rBump);
+        // True 3D packed micro-rosette bump normal (zero vertical stretching!)
+        vec3 r3 = wp * 38.0 + vec3(seed * 19.0);
+        float r0 = vnoise3(r3);
+        vec3 rBump = vec3(vnoise3(r3 + vec3(0.32, 0.0, 0.0)) - r0,
+                          vnoise3(r3 + vec3(0.0, 0.32, 0.0)) - r0,
+                          vnoise3(r3 + vec3(0.0, 0.0, 0.32)) - r0);
+        nBest = normalize(nWorld + 1.15 * rBump);
 
         float rNorm = length(q.xz);
         vec2 horizDir = normalize(rel.xz + vec2(1e-5));
-        float intoWind = dot(horizDir, -WIND_DIR); // +1 facing fierce wind, -1 sheltered lee
+        float intoWind = dot(horizDir, -WIND_DIR);
 
-        // 1. Bare Wind-Scour Dieback Crescent on windward edge (bleached silver-gray woody thatch)
-        float scourNoise = fbm3(wp.xz * 8.5 + vec2(wp.y * 6.0, seed * 13.0));
-        float scourThresh = mix(0.56, 0.06, exposure);
-        float scourMask = band(scourThresh, scourThresh + 0.26, intoWind + 0.30 * (scourNoise - 0.5)) *
-                          band(0.24, 0.58, rNorm);
+        // 1. Bare Wind-Scour Dieback Crescent on windward edge (fibrous silver-tan dead stems)
+        float scourNoise = vnoise3(wp * 9.5 + vec3(seed * 13.0));
+        float scourThresh = mix(0.56, 0.05, exposure);
+        float scourMask = band(scourThresh, scourThresh + 0.26, intoWind + 0.32 * (scourNoise - 0.5)) *
+                          band(0.22, 0.56, rNorm);
 
-        // 2. Clonal Flowering Ring (annular meristem ring on upper dome rNorm ~ 0.38..0.82)
-        float ringEnv = band(0.34, 0.48, rNorm) * (1.0 - band(0.74, 0.90, rNorm)) * band(0.18, 0.52, nLoc.y);
-        float leeWarmth = 0.66 + 0.34 * band(-0.35, 0.45, -intoWind);
-        vec2 fUV = (wp.xz + vec2(wp.y * 0.45, -wp.y * 0.38)) * 24.0 + seed * 17.0;
+        // 2. Clonal Flowering Ring (annular meristem ring around rNorm ~ 0.36..0.82 on upper dome)
+        float ringCenter = 0.58 + 0.08 * (seed - 0.5);
+        float ringEnv = band(ringCenter - 0.22, ringCenter - 0.08, rNorm) *
+                        (1.0 - band(ringCenter + 0.14, ringCenter + 0.30, rNorm)) *
+                        band(0.18, 0.52, nLoc.y);
+        float leeWarmth = 0.64 + 0.36 * band(-0.35, 0.45, -intoWind);
+        vec2 fUV = (wp.xz + vec2(wp.y * 0.45, -wp.y * 0.38)) * 26.0 + seed * 17.0;
         vec2 fCell = floor(fUV);
         vec2 fLocal = fract(fUV) - (0.24 + 0.52 * hash2(fCell));
-        float petalDot = 1.0 - band(0.18, 0.38, length(fLocal));
+        float petalDot = 1.0 - band(0.16, 0.36, length(fLocal));
         float flowerChance = step(0.18, hash(fCell + vec2(3.1, 11.7)));
-        float budBase = ringEnv * leeWarmth * (0.28 + 0.72 * petalDot * flowerChance) * (1.0 - scourMask);
+        float budBase = ringEnv * leeWarmth * (0.26 + 0.74 * petalDot * flowerChance) * (1.0 - scourMask);
 
-        bool isSilene = seed < 0.78;
-        float fineRos = vnoise(wp.xz * 48.0 + vec2(wp.y * 36.0, seed * 9.0));
-        vec3 mossDark  = vec3(0.028, 0.095, 0.022);
-        vec3 mossFresh = isSilene ? vec3(0.082, 0.235, 0.036) : vec3(0.115, 0.220, 0.046);
-        vec3 vegCol = mix(mossDark, mossFresh, 0.34 + 0.66 * fineRos) * (0.78 + 0.34 * sat(nWorld.y));
+        // Natural botanical alpine moss-campion olive-emerald foliage (not neon green!)
+        bool isSilene = seed < 0.74;
+        float fineRos = vnoise3(wp * 54.0 + vec3(seed * 9.0));
+        // Subtle aged olive-bronze senescence in the very center of older clonal cushions
+        float oldCore = (1.0 - band(0.0, 0.34, rNorm)) * band(0.45, 0.85, seed);
+        vec3 mossDark  = vec3(0.028, 0.068, 0.020);
+        vec3 mossFresh = isSilene ? vec3(0.072, 0.165, 0.036) : vec3(0.095, 0.155, 0.042);
+        vec3 coreBronze = vec3(0.095, 0.095, 0.038);
+        vec3 vegCol = mix(mossDark, mossFresh, 0.32 + 0.68 * fineRos) * (0.76 + 0.36 * sat(nWorld.y));
+        vegCol = mix(vegCol, coreBronze, oldCore * 0.52);
 
-        vec3 silenePink = mix(vec3(0.72, 0.07, 0.34), vec3(0.98, 0.28, 0.58), hash(fCell + 5.7));
-        vec3 saxIvory   = mix(vec3(0.78, 0.76, 0.58), vec3(0.96, 0.92, 0.74), hash(fCell + 5.7));
+        vec3 silenePink = mix(vec3(0.68, 0.075, 0.32), vec3(0.96, 0.28, 0.56), hash(fCell + 5.7));
+        vec3 saxIvory   = mix(vec3(0.76, 0.74, 0.56), vec3(0.95, 0.91, 0.74), hash(fCell + 5.7));
         vec3 bloomCol = isSilene ? silenePink : saxIvory;
 
-        vec3 deadScour = mix(vec3(0.24, 0.22, 0.195), vec3(0.42, 0.39, 0.34), fineRos);
+        vec3 deadScour = mix(vec3(0.22, 0.20, 0.175), vec3(0.40, 0.37, 0.32), fineRos);
 
         cBest = mix(vegCol, bloomCol, sat(budBase * 1.15));
         cBest = mix(cBest, deadScour, scourMask * 0.94);
 
         if (scourMask > 0.45) cushZone = 3;
-        else if (budBase > 0.28) cushZone = 2;
+        else if (budBase > 0.26) cushZone = 2;
         else cushZone = 1;
       }
       objType = 2;
@@ -491,25 +581,26 @@ bool traceFellfieldObjects(vec3 o, vec3 v, float tMax, bool shadowOnly,
   bool hit = false;
   vec2 windSide = vec2(-WIND_DIR.y, WIND_DIR.x);
 
-  // 1. Explicit Hero Foreground Blockfield Boulders & Crevice Cushions (ALWAYS tested, zero clipping!)
+  // 1. Explicit Hero Foreground Blockfield Boulders & Distinct Crevice Cushions (Zero Grid Clipping!)
   for (int i = 0; i < NUM_HERO_BLOCKS; i++) {
     vec2 bp; vec3 br; float by, bs;
     getHeroBoulder(i, bp, br, by, bs);
     if (intersectBoulder(o, v, bp, br, by, bs, shadowOnly, tBest, nBest, cBest, objType))
       hit = true;
 
-    // 2 sculpted ellipsoid cushion hummocks tucked snugly into each hero boulder's lee crevice!
     float rH = max(br.x, br.z);
+    // Vary cushion count (1 or 2) and species/size asymmetry per boulder to avoid spatial repetition
+    int nCush = (i == 1 || i == 4) ? 1 : 2;
     for (int k = 0; k < 2; k++) {
+      if (k >= nCush) break;
       float kf = float(k);
-      float cSeed = fract(bs * 1.73 + kf * 0.39);
-      float leeOff  = rH * (k == 0 ? 0.92 : 0.74) + 0.16;
-      float sideOff = (k == 0 ? 0.22 : -0.48) * rH;
+      float cSeed = fract(bs * 1.91 + kf * 0.47 + float(i) * 0.13);
+      float leeOff  = rH * (k == 0 ? (0.88 + 0.10 * bs) : (0.68 + 0.12 * cSeed)) + 0.15;
+      float sideOff = (k == 0 ? (0.16 + 0.24 * (bs - 0.5)) : (-0.42 - 0.16 * bs)) * rH;
       vec2 cPos = bp + WIND_DIR * leeOff + windSide * sideOff;
-      float vigor = (k == 0 ? 1.18 : 0.86) * (0.85 + 0.25 * bs);
-      vec3 cRad = vec3(0.46, 0.23, 0.38) * vigor;
-      // Show clear windward bare scour on the slightly more wind-exposed upper/side cushion
-      float expHere = (k == 1 || i == 1 || i == 3) ? 0.68 : 0.36;
+      float vigor = (k == 0 ? (0.98 + 0.28 * bs) : (0.62 + 0.26 * cSeed));
+      vec3 cRad = vec3(0.46, 0.22, 0.36) * vigor * vec3(0.90 + 0.24 * cSeed, 0.88 + 0.26 * bs, 0.88 + 0.24 * (1.0 - cSeed));
+      float expHere = (k == 1 || i == 1 || i == 3) ? 0.70 : 0.38;
       if (intersectCushion(o, v, cPos, cRad, cSeed, expHere, shadowOnly,
                            tBest, nBest, cBest, objType, cushZone))
         hit = true;
@@ -541,7 +632,6 @@ bool traceFellfieldObjects(vec3 o, vec3 v, float tMax, bool shadowOnly,
         float sideOff = (k == 0 ? 0.28 : -0.42) * rHoriz;
         float leeOff  = rHoriz * (k == 0 ? 0.90 : 0.72) + 0.14;
         vec2 cPos = bp + WIND_DIR * leeOff + windSide * sideOff;
-        // Clamp cPos softly within cell margin so cushions never slice on cell walls
         vec2 cellMin = (cell + vec2(0.14)) * BLOCK_CELL;
         vec2 cellMax = (cell + vec2(0.86)) * BLOCK_CELL;
         cPos = clamp(cPos, cellMin, cellMax);
@@ -583,9 +673,8 @@ bool traceFellfieldObjects(vec3 o, vec3 v, float tMax, bool shadowOnly,
 vec3 sky(vec3 v, vec3 sun, float loopRad) {
   float y = max(0.001, v.y);
   float s = max(dot(v, sun), 0.0);
-  // Crisp thin 3000 m deep alpine cobalt zenith grading cleanly into pale glacial horizon
-  vec3 zenith  = vec3(0.028, 0.125, 0.39);
-  vec3 horizon = vec3(0.68, 0.77, 0.87);
+  vec3 zenith  = vec3(0.026, 0.122, 0.39);
+  vec3 horizon = vec3(0.66, 0.76, 0.87);
   vec3 col = mix(horizon, zenith, pow(sat(y), 0.44));
   col += vec3(0.50, 0.36, 0.18) * pow(s, 5.5) * (1.0 - 0.55 * sat(y));
 
@@ -604,45 +693,65 @@ vec3 sky(vec3 v, vec3 sun, float loopRad) {
 }
 
 // ---------------------------------------------------------------------------
-// Alpine Fellfield Surface Materials (Crisp Scree, Wet Snowbed, Persistent Snow)
+// Alpine Fellfield Surface Materials (Cellular Frost-Shattered Scree & Snow)
 // ---------------------------------------------------------------------------
-vec3 fellfieldMaterial(vec3 p, vec3 N, float px, out int surfClass) {
+vec3 fellfieldMaterial(vec3 p, vec3 N, float px, out int surfClass, out float clastBump) {
   vec2 q = p.xz;
   float sd = snowDepth(q);
   float sp = snowPersistIndex(q);
-  float fine = fbm4(q * 1.65);
-  float grit = fbm3(q * 7.5);
-  float detailFade = 1.0 - band(0.025, 0.18, px);
+  float fine = fbm4(q * 1.55);
+  float detailFade = 1.0 - band(0.016, 0.13, px);
+  clastBump = 0.0;
 
-  // 1. Crisp angular frost-shattered gneiss gravel & iron-stained scree pavement
-  vec3 dryScree = mix(vec3(0.18, 0.175, 0.175), vec3(0.34, 0.325, 0.305), fine);
-  vec3 rustGneiss = vec3(0.29, 0.22, 0.165);
+  // 1. Frost-shattered gneiss gravel pavement with sharp cellular stone clasts (zero blurry dots!)
+  vec3 dryScree = mix(vec3(0.17, 0.168, 0.172), vec3(0.32, 0.31, 0.295), fine);
+  vec3 rustGneiss = vec3(0.28, 0.21, 0.155);
   vec3 gravel = mix(dryScree, rustGneiss, band(0.44, 0.78, fbm3(q * 0.24 + vec2(-2.3, 5.1))) * 0.42);
-  float pebble = band(0.56, 0.80, vnoise(q * 19.0)) * detailFade;
-  gravel = mix(gravel, vec3(0.48, 0.47, 0.45), pebble * 0.38);
-  gravel *= 0.86 + 0.28 * grit * detailFade;
+
+  if (detailFade > 0.02 && sd < 0.06) {
+    // Domain-warped loose frost-shattered scree gravel & irregular stone chips (zero tiled cobblestone seams!)
+    vec2 wq = q + 0.14 * vec2(fbm3(q * 2.8) - 0.5, fbm3(q * 2.8 + vec2(5.2, -3.7)) - 0.5);
+    vec3 vc1 = voronoi2(wq * 11.5);
+    vec3 vc2 = voronoi2(R2 * wq * 27.0 + vec2(4.3, -7.1));
+    float stone1 = (1.0 - band(0.14, 0.34, vc1.x)) * step(0.42, vc1.z);
+    float stone2 = (1.0 - band(0.16, 0.36, vc2.x)) * step(0.32, vc2.z);
+    float fineGrit = vnoise(q * 48.0);
+    vec3 chipCol1 = mix(vec3(0.13, 0.135, 0.145), vec3(0.45, 0.44, 0.42), hash(floor(wq * 11.5) + 9.1));
+    vec3 chipCol2 = mix(vec3(0.16, 0.155, 0.150), vec3(0.42, 0.38, 0.33), vc2.z);
+    gravel = mix(gravel, chipCol1, stone1 * 0.52 * detailFade);
+    gravel = mix(gravel, chipCol2, stone2 * 0.40 * detailFade);
+    gravel *= 0.88 + 0.24 * fineGrit * detailFade;
+    clastBump = (stone1 * 0.65 + stone2 * 0.45 + (fineGrit - 0.5) * 0.35) * detailFade;
+
+    // Subtle wind-scour sand-grit streaks aligned with WIND_DIR
+    vec2 wUV = vec2(dot(q, WIND_DIR), dot(q, vec2(-WIND_DIR.y, WIND_DIR.x)));
+    float scourLine = vnoise(vec2(wUV.x * 1.2, wUV.y * 5.8 + 0.6 * fbm3(q * 0.6)));
+    gravel *= 0.93 + 0.14 * scourLine * detailFade;
+  }
 
   // Sheltered crevice alpine sedge-moss patina
   float sh = leeShelter(q);
   float turfMask = band(0.48, 0.82, sh) * (1.0 - band(0.44, 0.60, sp)) * band(0.40, 0.72, fbm3(q * 0.48));
-  vec3 alpineTurf = mix(vec3(0.10, 0.13, 0.048), vec3(0.19, 0.18, 0.078), fine);
-  gravel = mix(gravel, alpineTurf, turfMask * 0.48);
+  vec3 alpineTurf = mix(vec3(0.095, 0.125, 0.045), vec3(0.18, 0.175, 0.072), fine);
+  gravel = mix(gravel, alpineTurf, turfMask * 0.46);
 
   // 2. Dark wet snowbed meltwater gravel rim bordering persistent snowbanks
   float meltRim = band(0.44, 0.57, sp) * (1.0 - band(0.56, 0.66, sp)) * (1.0 - band(100.0, 180.0, q.y));
-  gravel *= mix(1.0, 0.50, meltRim);
+  gravel *= mix(1.0, 0.48, meltRim);
 
-  // 3. Distant jagged alpine massif: dark slate-granite cliff ribs + crisp snow couloirs
-  float mtnMask = band(150.0, 240.0, q.y);
-  vec3 cliffRock = mix(vec3(0.085, 0.10, 0.135), vec3(0.22, 0.235, 0.27), ridge(q * 0.032 + vec2(0.0, p.y * 0.03)));
-  gravel = mix(gravel, cliffRock, mtnMask * 0.90);
+  // 3. Distant jagged dark metamorphic alpine massif with crisp snow couloirs
+  float mtnMask = band(155.0, 240.0, q.y);
+  vec3 cliffRock = mix(vec3(0.068, 0.085, 0.125), vec3(0.19, 0.21, 0.255), ridge(q * 0.032 + vec2(0.0, p.y * 0.03)));
+  gravel = mix(gravel, cliffRock, mtnMask * 0.92);
 
-  // 4. Persistent snowbanks + crisp snow couloirs clinging to ledges between dark jagged granite ribs
+  // 4. Persistent lee snowbanks + crisp snow ledges & broad glacial cirque apron (low-freq noise, zero speckle!)
   float snowMask = band(0.015, 0.10, sd);
-  float peakSnow = mtnMask * band(0.74, 0.92, N.y) * band(0.26, 0.64, fbm3(q * 0.016 + vec2(1.4, -2.1)));
-  snowMask = sat(max(snowMask, peakSnow * 0.95));
+  float macroSnowN = fbm3(q * 0.016 + vec2(1.4, -2.1));
+  float peakSnow = mtnMask * band(0.76, 0.93, N.y) * band(0.28, 0.64, macroSnowN);
+  float cirqueSnow = band(158.0, 225.0, q.y) * (1.0 - band(20.0, 46.0, p.y)) * band(0.32, 0.62, macroSnowN);
+  snowMask = sat(max(snowMask, max(peakSnow * 0.95, cirqueSnow * 0.88)));
 
-  vec3 snowCol = mix(vec3(0.68, 0.77, 0.88), vec3(0.85, 0.87, 0.90), 0.55 + 0.45 * fine);
+  vec3 snowCol = mix(vec3(0.68, 0.77, 0.89), vec3(0.85, 0.87, 0.90), 0.55 + 0.45 * fine);
   vec3 col = mix(gravel, snowCol, snowMask);
 
   if (snowMask > 0.5) surfClass = 2;
@@ -686,7 +795,7 @@ void main() {
 
   vec3 sun = normalize(SUN_DEF);
   vec3 sunCol = vec3(2.15, 1.98, 1.72);
-  vec3 skyAmb = vec3(0.25, 0.37, 0.58);
+  vec3 skyAmb = vec3(0.24, 0.36, 0.58);
   vec3 bounceCol = vec3(0.20, 0.21, 0.23);
 
   if (uLightMode == 2) {
@@ -707,20 +816,20 @@ void main() {
 
   float t = 0.0, lo = 0.0;
   bool hit = false;
-  float ceiling = 145.0;
+  float ceiling = 148.0;
   if (eye.y > ceiling) t = v.y < 0.0 ? (eye.y - ceiling) / -v.y : FAR + 1.0;
-  int maxSteps = uReference ? 460 : 280;
+  int maxSteps = uReference ? 480 : 300;
   float slopeBound = uReference ? SLOPE * 1.45 : SLOPE;
-  for (int i = 0; i < 460; i++) {
+  for (int i = 0; i < 480; i++) {
     if (i >= maxSteps || t > FAR) break;
     vec3 p = eye + t * v;
     if (p.y > ceiling + 0.1 && v.y >= 0.0) { t = FAR + 1.0; break; }
     float gap = p.y - height(p.xz);
     if (gap <= 0.0) { hit = true; break; }
     lo = t;
-    float minS = (uReference ? 0.010 : 0.022) + t * (uReference ? 0.0012 : 0.0024);
+    float minS = (uReference ? 0.010 : 0.022) + t * (uReference ? 0.0012 : 0.0022);
     float safeS = gap / (0.18 + max(0.0, -v.y) + slopeBound * length(v.xz));
-    t += max(minS, min(safeS, FAR * 0.016));
+    t += max(minS, min(safeS, FAR * 0.015));
   }
 
   vec3 color = sky(v, sun, loopRad);
@@ -741,11 +850,12 @@ void main() {
     vec3 N = terrainNormal(q, max(0.016, footprint * 0.72));
 
     int surfClass = 0;
-    vec3 albedo = fellfieldMaterial(p, N, footprint, surfClass);
+    float clastBump = 0.0;
+    vec3 albedo = fellfieldMaterial(p, N, footprint, surfClass, clastBump);
 
-    float bumpFade = 1.0 - band(0.06, 0.50, footprint);
-    vec2 bq = (surfClass == 2) ? (q * vec2(1.4, 3.2)) : (q * 6.2);
-    float bAmp = (surfClass == 2) ? 0.09 : 0.25;
+    float bumpFade = 1.0 - band(0.05, 0.42, footprint);
+    vec2 bq = (surfClass == 2) ? (q * vec2(1.4, 3.2)) : (q * 11.5);
+    float bAmp = (surfClass == 2) ? 0.09 : 0.28;
     N = normalize(N + bumpFade * bAmp * vec3(vnoise(bq + vec2(0.12, 0.0)) - vnoise(bq - vec2(0.12, 0.0)),
                                              0.0,
                                              vnoise(bq + vec2(0.0, 0.12)) - vnoise(bq - vec2(0.0, 0.12))));
@@ -768,11 +878,12 @@ void main() {
     }
 
     float nd = max(dot(N, sun), 0.0);
-    vec3 ambScale = (surfClass == 2) ? vec3(0.86, 1.04, 1.28) : vec3(1.0);
+    float ao = fellfieldContactAO(q);
+    vec3 ambScale = (surfClass == 2) ? vec3(0.84, 1.04, 1.30) : vec3(1.0);
     float diffGain = (surfClass == 2) ? 0.72 : 1.0;
-    vec3 illum = skyAmb * ambScale * (0.46 + 0.54 * N.y) +
+    vec3 illum = skyAmb * ambScale * (0.46 + 0.54 * N.y) * ao +
                  bounceCol * (0.50 - 0.50 * N.y) +
-                 sunCol * nd * vis * diffGain;
+                 sunCol * nd * vis * diffGain * (0.94 + 0.16 * clastBump);
     color = albedo * illum;
 
     if (uDebug == 0 && t < 85.0) {
@@ -783,7 +894,7 @@ void main() {
     }
 
     float haze = 1.0 - exp(-t / HAZE);
-    vec3 fogCol = mix(vec3(0.54, 0.65, 0.80), sky(vec3(v.x, 0.05, v.z), sun, loopRad) * 0.86, 0.62);
+    vec3 fogCol = mix(vec3(0.50, 0.63, 0.80), sky(vec3(v.x, 0.05, v.z), sun, loopRad) * 0.86, 0.62);
     color = mix(color, fogCol, haze);
 
     if (uDebug == 1) {
@@ -830,7 +941,7 @@ void main() {
                 objC * vec3(1.22, 1.18, 1.10) * (rim + back * (0.35 + 0.65 * shVis));
 
     float haze = 1.0 - exp(-objT / HAZE);
-    vec3 fogCol = mix(vec3(0.54, 0.65, 0.80), sky(vec3(v.x, 0.05, v.z), sun, loopRad) * 0.86, 0.62);
+    vec3 fogCol = mix(vec3(0.50, 0.63, 0.80), sky(vec3(v.x, 0.05, v.z), sun, loopRad) * 0.86, 0.62);
     color = mix(oCol, fogCol, haze);
 
     if (uDebug == 1) {
