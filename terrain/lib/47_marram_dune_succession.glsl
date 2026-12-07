@@ -854,10 +854,29 @@ void main() {
       float foam = band(0.48, 0.78, fb3(q * 1.6 + vec2(0.0, 0.3 * sin(TAU * phase))))
                  * (exp(-depth * 4.5) * 0.95 + surfWave * band(-12.0, -1.2, s) * 0.65) * waveFade;
 
+      // Refraction exposes the same wet sand and shell flecks through the swash.
+      // A thin film picks up reflection continuously as its thickness increases.
+      vec3 transmitted = waterBody * (skyAmb + sunCol * 0.52);
+      float film = band(0.0, 0.16 + min(0.10, footprint * 0.2), depth);
+      if (depth < 1.65) {
+        vec3 refracted = refract(v, wN, 1.0 / 1.333);
+        float opticalPath = depth / max(0.28, -refracted.y);
+        vec2 bedXZ = q + refracted.xz * opticalPath;
+        vec3 bed = vec3(bedXZ.x, height(bedXZ), bedXZ.y);
+        float bx = height(bedXZ + vec2(e, 0.0)) - height(bedXZ - vec2(e, 0.0));
+        float bz = height(bedXZ + vec2(0.0, e)) - height(bedXZ - vec2(0.0, e));
+        vec3 bedN = normalize(vec3(-bx, 2.0 * e, -bz));
+        vec3 sediment;
+        float bedRough, bedFoam, bedAO;
+        terrainMaterial(bed, bedN, footprint, hSea, sediment, bedRough, bedFoam, bedAO);
+        vec3 bedLit = sediment * (skyAmb * bedAO + sunCol * max(dot(bedN, sun), 0.0));
+        vec3 pass = exp(-opticalPath * vec3(2.4, 1.5, 1.1)) * (1.0 - band(1.05, 1.65, depth));
+        transmitted = mix(transmitted, bedLit, pass);
+      }
       vec3 hV = normalize(sun - v);
       float spec = pow(max(dot(wN, hV), 0.0), 140.0) * 1.45 * waveFade;
-      groundCol = mix(waterBody * (skyAmb + sunCol * 0.52), refl, fres) + sunCol * spec * (1.0 - 0.6 * foam);
-      groundCol = mix(groundCol, vec3(0.82, 0.86, 0.88) * (skyAmb + sunCol * 0.62), sat(foam * 0.85));
+      groundCol = mix(transmitted, refl, fres * film) + sunCol * spec * film * (1.0 - 0.6 * foam);
+      groundCol = mix(groundCol, vec3(0.82, 0.86, 0.88) * (skyAmb + sunCol * 0.62), sat(foam * film * 0.73));
     } else {
       float hx = height(q + vec2(e, 0.0)) - height(q - vec2(e, 0.0));
       float hz = height(q + vec2(0.0, e)) - height(q - vec2(0.0, e));
