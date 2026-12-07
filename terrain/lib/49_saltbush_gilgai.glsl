@@ -34,14 +34,17 @@ const float TAU = 6.28318530718;
 
 const float FAR   = 740.0;
 const float HAZE  = 660.0;
-const float CELL  = 1.95; // world-space saltbush cell size (m); crown radius < 0.32*CELL prevents clipping
+const float CELL  = 2.05; // obliquely rotated saltbush cell size (m); crown radius < 0.31*CELL prevents clipping
 const float GILGAI_CELL = 9.2; // characteristic mound-to-pan gilgai spacing (m)
 
+const mat2 ROT_DDA     = mat2(0.8910, 0.4540, -0.4540, 0.8910);
+const mat2 ROT_DDA_INV = mat2(0.8910, -0.4540, 0.4540, 0.8910);
+
 // Built-in camera presets (Y offsets added to local terrain elevation)
-const vec3 EYE     = vec3(-2.4, 2.20, 25.4);
-const vec3 LOOK    = vec3(3.2, 1.30, -24.0);
-const vec3 CLOSE   = vec3(-0.6, 1.00, 16.4);
-const vec3 CLOOK   = vec3(1.5, 0.22, 8.0);
+const vec3 EYE     = vec3(-1.9, 2.28, 24.0);
+const vec3 LOOK    = vec3(3.2, 1.32, -24.0);
+const vec3 CLOSE   = vec3(-0.6, 1.02, 16.4);
+const vec3 CLOOK   = vec3(1.5, 0.24, 8.0);
 const vec3 REVERSE = vec3(9.5, 3.6, -20.0);
 const vec3 RLOOK   = vec3(-1.5, 0.8, 20.0);
 
@@ -232,12 +235,15 @@ vec2 clayCrackField(vec2 p, float panWeight) {
 float macroHeight(vec2 p) {
   float plainUndul = 1.45 * fb3(p * 0.010 + vec2(1.7, -3.2)) + 0.48 * fb2(p * 0.030 + vec2(-4.5, 2.8));
 
-  float distRange = band(160.0, 390.0, length(p - vec2(0.0, 20.0))) * band(20.0, -145.0, p.y);
-  float rawMesa = fb3(p * 0.0046 + vec2(3.8, -6.2)) + 0.30 * ridge2(p * 0.0082 + vec2(-2.1, 4.4));
-  // Crisp flat-topped stratified mesa caprock + fluted talus aprons
-  float plateau = 26.0 * band(0.32, 0.58, rawMesa) + 14.0 * band(0.60, 0.74, rawMesa);
-  float flutes  = 4.5 * ridge2(p * vec2(0.032, 0.016)) * band(0.24, 0.56, rawMesa) * (1.0 - band(0.60, 0.72, rawMesa));
-  return plainUndul + distRange * (plateau + flutes);
+  float distRange = band(155.0, 385.0, length(p - vec2(0.0, 20.0))) * band(20.0, -140.0, p.y);
+  float rawMesa = fb3(p * 0.0046 + vec2(3.8, -6.2)) + 0.32 * ridge2(p * 0.0085 + vec2(-2.1, 4.4));
+  // Crisp stepped flat-topped caprock mesas + eroded fluted breakaway talus escarpments
+  float bench1 = 22.0 * band(0.30, 0.50, rawMesa);
+  float bench2 = 16.0 * band(0.56, 0.68, rawMesa);
+  float capRim = 5.0 * band(0.70, 0.76, rawMesa);
+  float flutes = 6.5 * ridge2(p * vec2(0.036, 0.018) + vec2(0.8 * fb2(p * 0.012), 0.0))
+               * band(0.24, 0.54, rawMesa) * (1.0 - band(0.58, 0.70, rawMesa));
+  return plainUndul + distRange * (bench1 + bench2 + capRim + flutes);
 }
 
 float height(vec2 p) {
@@ -246,7 +252,8 @@ float height(vec2 p) {
   float crackH = 0.0;
   if (panW > 0.02 && length(p - vec2(0.0, 12.0)) < 55.0) {
     vec2 ck = clayCrackField(p, panW);
-    crackH = -0.044 * ck.x + 0.012 * ck.y;
+    // Smoothly beveled desiccation clefts (prevents macro heightfield stair-stepping while preserving depth)
+    crackH = -0.026 * ck.x + 0.008 * ck.y;
   }
   return macroHeight(p) + g.y + crackH;
 }
@@ -272,11 +279,11 @@ struct Saltbush {
 Saltbush getSaltbush(vec2 cellId) {
   Saltbush S;
   vec3 h = hash32(cellId + vec2(31.7, -19.2));
-  vec2 jitter = 0.34 + 0.32 * h.xy; // strictly inside [0.34, 0.66] -> clip-free margin >= 0.66 m
-  S.rootXZ = (cellId + jitter) * CELL;
+  vec2 jitter = 0.32 + 0.36 * h.xy; // strictly inside [0.32, 0.68] -> clip-free margin >= 0.65 m
+  S.rootXZ = ROT_DDA_INV * ((cellId + jitter) * CELL);
   S.seed = h.z;
   S.instId = hash12(cellId * 1.91 + vec2(73.4, -41.9));
-  S.lean = (hash22(cellId + vec2(-11.2, 53.7)) - 0.5) * 0.38;
+  S.lean = (hash22(cellId + vec2(-11.2, 53.7)) - 0.5) * 0.40;
 
   if (alluvialPlainMask(S.rootXZ) < 0.25) {
     S.vigor = 0.0; S.radius = 0.0; S.height = 0.0; S.bandId = 0; S.pheno = 0;
@@ -292,7 +299,9 @@ Saltbush getSaltbush(vec2 cellId) {
                 : (bVal < 0.66) ? mix(0.42, 0.68, (bVal - 0.32) / 0.34)
                                 : 0.78;
 
+  // Keep foreground bare pan clear + prevent any shrub from clipping directly into the hero lens bottom edge
   if (length(S.rootXZ - vec2(0.0, 13.2)) < 2.4) occProb = 0.0;
+  if (length(S.rootXZ - vec2(-2.2, 21.8)) < 2.6) occProb = 0.0;
 
   float occHash = hash12(cellId * 1.43 + vec2(12.8, 67.1));
   if (occHash > occProb) {
@@ -300,17 +309,17 @@ Saltbush getSaltbush(vec2 cellId) {
     return S;
   }
 
-  S.vigor = sat(0.40 + 0.60 * hash12(cellId + vec2(-47.1, 8.6)));
+  S.vigor = sat(0.36 + 0.64 * hash12(cellId + vec2(-47.1, 8.6)));
   float phHash = hash12(cellId * 2.31 + vec2(19.5, 44.2));
 
   if (S.bandId == 2) {
-    S.pheno = (phHash < 0.50) ? 0 : (phHash < 0.76) ? 1 : (phHash < 0.89) ? 2 : 3;
-    S.radius = clamp(0.40 + 0.22 * S.vigor, 0.34, 0.61);
-    S.height = (S.pheno == 1) ? (0.48 + 0.32 * S.vigor) : (0.68 + 0.54 * S.vigor);
+    S.pheno = (phHash < 0.48) ? 0 : (phHash < 0.74) ? 1 : (phHash < 0.88) ? 2 : 3;
+    S.radius = clamp(0.40 + 0.23 * S.vigor, 0.34, 0.63);
+    S.height = (S.pheno == 1) ? (0.44 + 0.30 * S.vigor) : (0.64 + 0.54 * S.vigor);
   } else if (S.bandId == 1) {
     S.pheno = (phHash < 0.34) ? 1 : (phHash < 0.68) ? 2 : (phHash < 0.88) ? 0 : 3;
     S.radius = clamp(0.28 + 0.24 * S.vigor, 0.24, 0.54);
-    S.height = (S.pheno == 1) ? (0.28 + 0.26 * S.vigor) : (0.36 + 0.36 * S.vigor);
+    S.height = (S.pheno == 1) ? (0.26 + 0.24 * S.vigor) : (0.34 + 0.36 * S.vigor);
   } else {
     S.pheno = 2;
     S.radius = 0.18 + 0.10 * S.vigor;
@@ -539,49 +548,47 @@ bool intersectSaltbush(vec3 ro, vec3 rd, vec3 rootPos, Saltbush S, float wind, f
     }
   }
 
-  // 2. Knobby irregular multi-cluster scurfy chenopod foliage pads (crisp lacy woody silhouettes!)
+  // 2. Knobby irregular multi-cluster scurfy chenopod foliage pads (crisp lacy woody dryland silhouettes!)
   float span = min(tFar, hitT) - tNear;
   if (span <= 0.004) return stemFound;
 
-  int nSteps = refMode ? 16 : 11;
+  int nSteps = refMode ? 18 : 13;
   float ds = span / float(nSteps);
   float trans = 1.0;
   float wSum = 0.0, tAcc = 0.0, oAcc = 0.0;
   vec3 nAcc = vec3(0.0), cAcc = vec3(0.0);
 
-  // Number of irregular branch-tip foliage clusters (fewer on senescent deadwood, lush multi-pad on Atriplex)
-  int nPads = (S.pheno == 3) ? 3 : (S.pheno == 1) ? 5 : 6;
-  float padBaseLift = (S.pheno == 1) ? 0.06 : (S.pheno == 2) ? 0.12 : 0.24;
+  // 4-8 smaller irregular twig-tip leaf clusters spread unevenly across crooked limbs
+  int nPads = (S.pheno == 3) ? 4 : (S.pheno == 1) ? 7 : 8;
+  float padBaseLift = (S.pheno == 1) ? 0.04 : (S.pheno == 2) ? 0.10 : 0.22;
 
-  for (int k = 0; k < 16; k++) {
+  for (int k = 0; k < 18; k++) {
     if (k >= nSteps) break;
-    float tk = tNear + (float(k) + 0.40) * ds;
+    float tk = tNear + (float(k) + 0.38) * ds;
     vec3 p = ro + rd * tk;
     vec3 rel = p - rootPos;
     float hNorm = rel.y / max(S.height, 0.08);
-    if (hNorm < padBaseLift * 0.4 || hNorm > 1.10) continue;
+    if (hNorm < padBaseLift * 0.35 || hNorm > 1.12) continue;
 
-    // Seamless 3s dry breeze sways upper foliage pads noticeably
     vec2 sway = vec2(0.84, -0.54) * (wind * 0.24 * S.height * sq(sat(hNorm)));
     vec3 qLoc = vec3(rel.x - S.lean.x * rel.y * 0.45 - sway.x,
                      rel.y,
                      rel.z - S.lean.y * rel.y * 0.45 - sway.y);
 
-    // Evaluate max occupancy across the irregular offset branch-tip foliage pads
     float maxPad = -1.0;
     vec3 bestPadN = vec3(0.0, 1.0, 0.0);
     float padOuter = 0.5;
-    for (int m = 0; m < 6; m++) {
+    for (int m = 0; m < 8; m++) {
       if (m >= nPads) break;
       float M = float(m);
-      float aPad = S.instId * TAU * 3.0 + M * 2.39996 + 0.45 * hash12(vec2(S.seed * 17.0, M));
-      float rFrac = (m == 0 && S.pheno != 3) ? 0.16 : (0.34 + 0.34 * hash12(vec2(M, S.instId * 41.0)));
-      float yFrac = mix(padBaseLift + 0.22, 0.84, hash12(vec2(S.seed * 31.0 + M * 3.7, S.instId * 13.0)));
+      float aPad = S.instId * TAU * 3.0 + M * 2.39996 + 0.52 * hash12(vec2(S.seed * 17.0, M));
+      float rFrac = (m == 0 && S.pheno != 3) ? 0.14 : (0.34 + 0.42 * hash12(vec2(M, S.instId * 41.0)));
+      float yFrac = mix(padBaseLift + 0.18, 0.86, hash12(vec2(S.seed * 31.0 + M * 3.7, S.instId * 13.0)));
       vec3 padC = vec3(cos(aPad) * S.radius * rFrac, S.height * yFrac, sin(aPad) * S.radius * rFrac);
-      vec3 padR = vec3(S.radius * (0.36 + 0.16 * hash12(vec2(M * 5.1, S.seed * 23.0))),
-                       S.height * (0.26 + 0.12 * hash12(vec2(S.instId * 19.0, M * 2.9))),
-                       S.radius * (0.36 + 0.16 * hash12(vec2(M * 5.1, S.seed * 23.0))));
-      // Low Pearl Bluebush cushions flatten wider
+      // Asymmetric flattened wind-pruned dryland leaf sprays (never uniform round balls!)
+      float rx = S.radius * (0.28 + 0.16 * hash12(vec2(M * 5.1, S.seed * 23.0)));
+      float ry = S.height * (0.20 + 0.10 * hash12(vec2(S.instId * 19.0, M * 2.9)));
+      vec3 padR = vec3(rx, ry, rx * (0.85 + 0.30 * hash12(vec2(M * 3.3, S.seed * 41.0))));
       if (S.pheno == 1) padR.xz *= 1.18;
 
       vec3 dP = (qLoc - padC) / padR;
@@ -592,31 +599,27 @@ bool intersectSaltbush(vec3 ro, vec3 rd, vec3 rootPos, Saltbush S, float wind, f
         padOuter = sat(0.45 * length(qLoc.xz) / max(S.radius, 0.1) + 0.55 * hNorm);
       }
     }
-    if (maxPad < -0.35) continue;
+    if (maxPad < -0.30) continue;
 
-    // Crisp high-frequency scurfy chenopod leaf-sprig breakup (sharp jagged woody edges & sky gaps!)
-    float lf1 = vnoise(qLoc.xz * 22.0 + vec2(S.instId * 19.0, qLoc.y * 20.0));
-    float lf2 = vnoise(qLoc.xy * 44.0 + vec2(qLoc.z * 38.0, S.seed * 31.0));
-    float lf3 = vnoise(vec2(atan(qLoc.z, qLoc.x + 1e-4) * 9.0 + S.seed * 17.0, hNorm * 14.0));
-    float leafField = 0.44 * lf1 + 0.36 * lf2 + 0.20 * lf3;
-    // Crisp high-contrast foliage threshold near camera -> lacy leafy twig silhouette, never blurry puffs!
-    float thresh = mix(0.52, 0.38, lodW);
-    float shell = maxPad + 0.96 * (leafField - thresh);
+    // Ultra-crisp multi-frequency scurfy chenopod leaf-sprig texture & lacy sky-gap cutout
+    float lf1 = vnoise(qLoc.xz * 26.0 + vec2(S.instId * 19.0, qLoc.y * 24.0));
+    float lf2 = vnoise(qLoc.xy * 54.0 + vec2(qLoc.z * 48.0, S.seed * 31.0));
+    float lf3 = vnoise(vec2(atan(qLoc.z, qLoc.x + 1e-4) * 11.0 + S.seed * 17.0, hNorm * 16.0));
+    float leafField = 0.40 * lf1 + 0.38 * lf2 + 0.22 * lf3;
+    float thresh = mix(0.55, 0.38, lodW);
+    float shell = maxPad + 1.12 * (leafField - thresh);
 
-    if (shell > 0.04) {
-      float sigma = mix(22.0, 6.2, lodW) * shell / max(S.radius, 0.24);
+    if (shell > 0.05) {
+      float sigma = mix(28.0, 6.8, lodW) * shell / max(S.radius, 0.24);
       float dAlpha = 1.0 - exp(-sigma * ds);
       float w = trans * dAlpha;
 
-      vec3 microN = vec3(vnoise(p.xz * 38.0) - 0.5, 0.42 * (lf2 - 0.5), vnoise(p.xz * 38.0 + 8.3) - 0.5);
-      vec3 nL = normalize(normalize(bestPadN + vec3(0.0, 0.35, 0.0)) + 1.35 * microN);
+      vec3 microN = vec3(vnoise(p.xz * 44.0) - 0.5, 0.45 * (lf2 - 0.5), vnoise(p.xz * 44.0 + 8.3) - 0.5);
+      vec3 nL = normalize(normalize(bestPadN + vec3(0.0, 0.35, 0.0)) + 1.48 * microN);
 
-      vec3 cL = saltbushColor(S.pheno, S.seed, padOuter, openAmt) * (0.56 + 0.82 * leafField);
+      vec3 cL = saltbushColor(S.pheno, S.seed, padOuter, openAmt) * (0.52 + 0.90 * leafField);
 
-      tAcc += w * tk;
-      nAcc += w * nL;
-      cAcc += w * cL;
-      oAcc += w * sat(0.20 + 0.80 * padOuter);
+      tAcc += w * tk; nAcc += w * nL; cAcc += w * cL; oAcc += w * sat(0.18 + 0.82 * padOuter);
       wSum += w;
       trans *= (1.0 - dAlpha);
       if (trans < 0.04) break;
@@ -665,15 +668,16 @@ BushHit traceSaltbush(vec3 ro, vec3 rd, float maxT, float phase, float openAmt, 
   if (ro.y > 14.0 && rd.y >= 0.0) return B;
   if (tLim <= 0.05) return B;
 
-  vec2 pStart = ro.xz + rd.xz * 0.05;
-  vec2 cell = floor(pStart / CELL);
-  vec2 stepDir = sign(rd.xz);
-  vec2 invRd = 1.0 / (abs(rd.xz) + vec2(1e-6));
+  vec2 roR = ROT_DDA * (ro.xz + rd.xz * 0.05);
+  vec2 rdR = ROT_DDA * rd.xz;
+  vec2 cell = floor(roR / CELL);
+  vec2 stepDir = sign(rdR);
+  vec2 invRd = 1.0 / (abs(rdR) + vec2(1e-6));
   vec2 tDelta = CELL * invRd;
-  vec2 nextBnd = (cell + step(0.0, rd.xz)) * CELL;
-  vec2 tMax = (nextBnd - pStart) / (rd.xz + vec2(sign(rd.xz.x + 1e-7) * 1e-6, sign(rd.xz.y + 1e-7) * 1e-6));
-  if (abs(rd.xz.x) < 1e-5) tMax.x = 1e6;
-  if (abs(rd.xz.y) < 1e-5) tMax.y = 1e6;
+  vec2 nextBnd = (cell + step(0.0, rdR)) * CELL;
+  vec2 tMax = (nextBnd - roR) / (rdR + vec2(sign(rdR.x + 1e-7) * 1e-6, sign(rdR.y + 1e-7) * 1e-6));
+  if (abs(rdR.x) < 1e-5) tMax.x = 1e6;
+  if (abs(rdR.y) < 1e-5) tMax.y = 1e6;
 
   float tCell = 0.05;
   int maxCells = refMode ? 76 : 60;
@@ -721,13 +725,20 @@ BushHit traceSaltbush(vec3 ro, vec3 rd, float maxT, float phase, float openAmt, 
   return B;
 }
 
-float saltbushShadow(vec3 p, vec3 sun) {
+// Local shrub cast shadow + basal root-litter contact AO onto clay pans, shelves & mounds
+vec2 saltbushShadowAndContact(vec3 p, vec3 sun) {
   float sh = 1.0;
-  vec2 baseCell = floor(p.xz / CELL);
+  float contact = 1.0;
+  vec2 baseCell = floor((ROT_DDA * p.xz) / CELL);
   for (int j = -1; j <= 1; j++) {
     for (int i = -1; i <= 1; i++) {
       Saltbush S = getSaltbush(baseCell + vec2(float(i), float(j)));
       if (S.vigor <= 0.001) continue;
+      vec2 rel = p.xz - S.rootXZ;
+      float r2 = dot(rel, rel);
+      // Soft basal leaf-litter & canopy drip-line contact ambient occlusion
+      contact = min(contact, 1.0 - 0.44 * exp(-r2 / (0.62 * S.radius * S.radius + 0.02)));
+
       float rootY = height(S.rootXZ);
       vec3 domC = vec3(S.rootXZ.x + S.lean.x * S.height * 0.25, rootY + 0.50 * S.height,
                        S.rootXZ.y + S.lean.y * S.height * 0.25);
@@ -739,7 +750,7 @@ float saltbushShadow(vec3 p, vec3 sun) {
       }
     }
   }
-  return sat(sh);
+  return vec2(sat(sh), sat(contact));
 }
 
 vec3 instanceColor(float id) {
@@ -809,9 +820,9 @@ void main() {
     t = v.y < 0.0 ? (eye.y - ceiling) / -v.y : FAR + 1.0;
   }
 
-  int maxSteps = uReference ? 700 : 500;
-  float stepMul = uReference ? 0.48 : 0.85;
-  for (int i = 0; i < 700; i++) {
+  int maxSteps = uReference ? 740 : 560;
+  float stepMul = uReference ? 0.48 : 0.86;
+  for (int i = 0; i < 740; i++) {
     if (i >= maxSteps || t > FAR) break;
     vec3 p = eye + t * v;
     if (p.y > ceiling + 0.05 && v.y >= 0.0) { t = FAR + 1.0; break; }
@@ -819,9 +830,9 @@ void main() {
     if (gap <= 0.0) { hit = true; break; }
     lo = t;
     float hitEps = max(0.004, t * 0.0010);
-    float minStep = max(0.42 * hitEps, t * 0.0038 * band(55.0, 140.0, t) * band(0.08, 0.35, gap));
-    float bound = gap / (0.22 + max(0.0, -v.y) + (uReference ? 2.2 : 1.55) * length(v.xz));
-    t += max(minStep, min(bound * stepMul, max(0.32, t * 0.042)));
+    float minStep = max(0.42 * hitEps, t * 0.0052 * band(50.0, 130.0, t) * band(0.06, 0.28, gap));
+    float bound = gap / (0.20 + max(0.0, -v.y) + (uReference ? 2.1 : 1.45) * length(v.xz));
+    t += max(minStep, min(bound * stepMul, max(0.34, t * 0.048)));
   }
 
   vec3 color = sky(v, sun, neutral ? 1.0 : 0.0, phase);
@@ -858,12 +869,15 @@ void main() {
       reach += clamp(g * 0.55, 0.04 + 0.02 * reach, 0.45 + 0.16 * reach);
     }
     vis = sat(vis);
-    if (vis > 0.02 && t < 88.0) {
-      vis *= saltbushShadow(p, sun);
+    float contactAO = 1.0;
+    if (t < 88.0) {
+      vec2 sc = saltbushShadowAndContact(p, sun);
+      vis *= sc.x;
+      contactAO = sc.y;
     }
 
     float nd = max(dot(normal, sun), 0.0);
-    float crackAO = 1.0 - 0.68 * crackVis;
+    float crackAO = (1.0 - 0.68 * crackVis) * contactAO;
     vec3 illum = (skyAmb * (0.46 + 0.54 * normal.y) + bounceCol * (0.50 - 0.50 * normal.y)) * crackAO
                + sunCol * nd * vis * (1.0 - 0.48 * crackVis);
     vec3 groundCol = albedo * illum;

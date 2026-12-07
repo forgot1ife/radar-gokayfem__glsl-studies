@@ -9,11 +9,13 @@ precision highp float;
 precision highp int;
 
 // Rolling gritstone moorland with rotational heather (Calluna vulgaris) burn-age mosaic:
-// non-axis-aligned domain-warped Voronoi burn patches with clump-level stochastic edge mixing,
-// angular horizontally bedded Millstone Grit crags, interlocking 3D canopy crown relief for all four
-// ecological stages (charred pioneer regrowth -> tight building cushions -> billowing mature purple
-// woody domes -> collapsed senescent mats with recessed pale-lichen gaps), plus explicit near-field
-// ray-intersected burnt stick-stubs, upright floral heather sprigs, and golden Molinia grass tufts.
+// non-axis-aligned domain-warped Voronoi burn patches using a C-infinity 9-cell soft-Voronoi
+// partition of unity (eliminating triple-junction cliffs while producing ragged fire-edge clump
+// mixing), angular horizontally bedded Millstone Grit crags, four distinct age-driven canopy
+// profiles (charred pioneer regrowth -> compact building cushions -> billowing mature purple-russet
+// woody domes -> collapsed senescent mats with pale-lichen & golden Molinia gaps), and an obliquely
+// rotated near-field DDA pass intersecting explicit 3D floral heather sprigs, charred stick-stubs,
+// and swaying gap grass (extended in uReference).
 // World coordinates in metres; +Y up. See terrain/README.md.
 
 uniform vec2 uResolution;
@@ -23,7 +25,7 @@ uniform int uLightMode;   // 0 = Hero, 1 = Neutral Grayscale (R==G==B), 2 = Graz
 uniform int uCamMode;     // 0 = Hero framing, 1 = Close-up macro on fire-edge mixing & crown profiles
 uniform int uView, uLight, uDebug;
 uniform float uSlide;     // lateral camera translation in metres
-uniform bool uReference;  // finer terrain march + extended explicit near-field sprig/stick detail
+uniform bool uReference;  // finer terrain march + extended explicit near-field 3D sprig/crown detail
 uniform vec3 uEye, uTarget;
 out vec4 fragColor;
 
@@ -32,14 +34,19 @@ const float TAU = 6.28318530718;
 
 const float FAR   = 680.0;
 const float HAZE  = 520.0;
-const float CELL  = 1.45; // world-space explicit sprig/stick/grass-tuft DDA cell (m)
+const float CELL  = 1.40; // obliquely rotated near-field 3D crown/sprig DDA cell (m)
 const float PATCH_SCALE = 23.0; // mean organic burn-patch span (m)
 
+const mat2 R2 = mat2(0.8, 0.6, -0.6, 0.8);
+const mat2 ROT_MOSAIC = mat2(0.8387, 0.5446, -0.5446, 0.8387); // ~33 deg oblique non-axis-aligned frame
+const mat2 ROT_DDA     = mat2(0.8910, 0.4540, -0.4540, 0.8910);
+const mat2 ROT_DDA_INV = mat2(0.8910, -0.4540, 0.4540, 0.8910);
+
 // Built-in camera presets (Y offsets added to local terrain elevation)
-const vec3 EYE     = vec3(-7.2, 3.6, 29.0);
-const vec3 LOOK    = vec3(5.5, 4.0, -34.0);
-const vec3 CLOSE   = vec3(-1.4, 1.55, 16.5);
-const vec3 CLOOK   = vec3(2.4, 0.30, 6.2);
+const vec3 EYE     = vec3(-7.0, 3.65, 29.0);
+const vec3 LOOK    = vec3(5.5, 4.00, -34.0);
+const vec3 CLOSE   = vec3(-1.4, 1.50, 16.4);
+const vec3 CLOOK   = vec3(2.6, 0.35, 6.2);
 const vec3 REVERSE = vec3(13.5, 6.4, -26.0);
 const vec3 RLOOK   = vec3(-4.5, 2.0, 22.0);
 
@@ -77,9 +84,6 @@ float vnoise(vec2 p) {
   return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
 }
 
-const mat2 R2 = mat2(0.8, 0.6, -0.6, 0.8);
-const mat2 ROT_MOSAIC = mat2(0.8387, 0.5446, -0.5446, 0.8387); // ~33 deg oblique non-axis-aligned frame
-
 float fb2(vec2 p) {
   return 0.67 * vnoise(p) + 0.33 * vnoise(R2 * p * 2.07 + vec2(11.3, -5.1));
 }
@@ -89,7 +93,6 @@ float fb3(vec2 p) {
 }
 float ridge2(vec2 p) { return 1.0 - abs(2.0 * fb2(p) - 1.0); }
 
-// Fast single-pass Voronoi cushion helper: returns vec3(minDist, edgeProxy, cellHash)
 vec3 cushionVoronoi(vec2 p) {
   vec2 n = floor(p);
   vec2 f = p - n;
@@ -102,28 +105,21 @@ vec3 cushionVoronoi(vec2 p) {
       vec2 o = 0.16 + 0.68 * hash22(cid + vec2(13.1, -7.7));
       vec2 r = g + o - f;
       float d = dot(r, r);
-      if (d < md1) {
-        md2 = md1;
-        md1 = d;
-        bestId = cid;
-      } else if (d < md2) {
-        md2 = d;
-      }
+      if (d < md1) { md2 = md1; md1 = d; bestId = cid; }
+      else if (d < md2) { md2 = d; }
     }
   }
   return vec3(sqrt(md1), sqrt(md2) - sqrt(md1), hash12(bestId + vec2(41.7, 19.3)));
 }
 
-// Shallow winding peat drainage beck meandering across the mid-ground moor hollow
 float beckDist(vec2 p) {
   float axisZ = -20.0 + 7.2 * sin(p.x * 0.044 + 0.6) + 3.0 * cos(p.x * 0.11 - 0.4);
   return abs(p.y - axisZ);
 }
 
-// Angular, horizontally bedded & vertically fractured Millstone Grit crags and moorland slabs
+// Angular, horizontally bedded & vertically fractured Millstone Grit crags with natural heather-tucked aprons
 float gritstoneElevation(vec2 p, out float rockMask, out float jointCrack) {
-  // Foreground-left bedded crag tor + mid-ground ridge escarpments
-  vec2 q1 = (p - vec2(-8.4, 15.2)) * vec2(0.82, 1.05);
+  vec2 q1 = (p - vec2(-8.2, 15.2)) * vec2(0.84, 1.05);
   float env1 = sat(1.0 - length(q1 + 0.85 * (fb2(p * 0.35) - 0.5)) / 4.2);
 
   vec2 q2 = (p - vec2(24.0, -56.0)) * vec2(0.45, 0.90);
@@ -134,20 +130,18 @@ float gritstoneElevation(vec2 p, out float rockMask, out float jointCrack) {
 
   float rawEnv = max(env1 * 1.65, max(env2 * 3.1, env3 * 3.6));
 
-  // Angular fractured sandstone blocks using Voronoi joint fissures + flat-topped horizontal bedding steps
   vec3 jv = cushionVoronoi(ROT_MOSAIC * p * 0.48 + 0.25 * vec2(fb2(p * 0.7), fb2(p * 0.7 + 5.2)));
-  jointCrack = 1.0 - band(0.015, 0.085, jv.y);
+  jointCrack = 1.0 - band(0.015, 0.080, jv.y);
 
-  // Quantize rock elevation into stepped horizontal millstone-grit strata slabs + rugged weathered crag relief
-  float blockH = rawEnv * (0.76 + 0.34 * jv.z);
-  float stepH = 0.50;
+  float blockH = rawEnv * (0.78 + 0.32 * jv.z);
+  float stepH = 0.48;
   float k = blockH / stepH;
-  float terrace = (floor(k) + smoothstep(0.14, 0.86, fract(k))) * stepH;
-  float cragRough = (0.16 * fb3(p * 1.65) + 0.09 * ridge2(p * 3.8)) * band(0.15, 0.55, rawEnv);
-  // Carve vertical joint clefts between adjacent sandstone blocks
-  float outcropH = max(0.0, terrace + cragRough - 0.24 * jointCrack * band(0.12, 0.60, rawEnv));
+  float terrace = (floor(k) + smoothstep(0.16, 0.84, fract(k))) * stepH;
+  float cragRough = (0.17 * fb3(p * 1.65) + 0.10 * ridge2(p * 3.8)) * band(0.14, 0.52, rawEnv);
+  // Subtle mossy talus apron lifting the perimeter so the crag merges organically without a recessed moat
+  float apron = 0.22 * band(0.04, 0.34, rawEnv) * (1.0 - band(0.42, 0.75, rawEnv));
+  float outcropH = max(0.0, terrace + cragRough + apron - 0.22 * jointCrack * band(0.18, 0.62, rawEnv));
 
-  // Angular scattered gritstone slabs near slopes (sharper faceted blocks, never smooth bumps)
   vec2 bCell = floor(p / 10.5);
   vec2 bOff = fract(p / 10.5) - (0.28 + 0.44 * hash22(bCell + vec2(17.1, 3.9)));
   float bProb = band(0.75, 0.86, hash12(bCell + vec2(41.2, -19.5))) * band(4.0, 10.0, beckDist(p));
@@ -157,32 +151,31 @@ float gritstoneElevation(vec2 p, out float rockMask, out float jointCrack) {
   float boulder = bProb * band(bRad, bRad * 0.38, bBox) * (0.42 + 0.28 * hash12(bCell + 3.0));
 
   float totalH = outcropH + boulder;
-  rockMask = sat(band(0.18, 0.42, outcropH) + band(0.12, 0.28, boulder));
+  rockMask = sat(band(0.26, 0.56, outcropH) + band(0.14, 0.30, boulder));
   return totalH;
 }
 
-// Non-axis-aligned domain-warped Voronoi burn-age mosaic (Inigo Quilez exact 2nd-closest border distance)
-struct BurnPatch {
-  float age1;      // primary patch burn age in [0, 1]
-  float age2;      // nearest neighbor patch burn age in [0, 1]
-  float edgeDist;  // fire-crept signed border distance (m)
-  float mixProb;   // stochastic clump-level edge-mixing probability in [0, 0.5]
-  float id1;       // primary patch unique hash
-  float id2;       // neighbor patch unique hash
-};
-
-// Map Voronoi cell coordinates to balanced 4-stage rotational burn ages
-float cellAge(vec2 cid) {
+// Map Voronoi cell coordinates to deterministic 4-stage burn age in [0, 1]
+int cellStage(vec2 cid) {
   float h = hash12(cid * 1.13 + vec2(27.4, -19.8));
-  float bucket = floor(h * 4.0);
-  float sub = fract(h * 4.0);
-  return sat((bucket + 0.18 + 0.64 * sub) * 0.25);
+  return int(clamp(floor(h * 4.0), 0.0, 3.0));
 }
 
-BurnPatch sampleBurnMosaic(vec2 p) {
-  // Oblique rotation + contour-following stretch + multi-octave domain warp (zero axis-aligned tiling)
+// Exact C-infinity 9-cell soft-Voronoi partition of unity across all 4 burn-age stages.
+// Completely eliminates Voronoi triple-junction height cliffs while creating ragged organic
+// fire-edge clump mixing without axis-aligned tiling!
+struct BurnMosaic {
+  vec4  stageW;    // exact partition-of-unity weights (sum == 1.0) for stages 0, 1, 2, 3
+  int   domStage;  // dominant stage (0=pioneer, 1=building, 2=mature, 3=senescent)
+  float domId;     // dominant Voronoi patch hash in [0, 1]
+  float edgeDist;  // exact 2nd-closest Voronoi border distance (m)
+  bool  mixedEdge; // true inside ragged fire-edge mixing zone
+};
+
+BurnMosaic sampleBurnMosaic(vec2 p) {
   vec2 pShift = p + vec2(6.5, 4.5);
   vec2 qRot = ROT_MOSAIC * pShift * vec2(1.0, 0.64);
+  // Multi-scale domain warp + fine bush-scale fire-creep tongues along patch margins
   vec2 warp = vec2(
     fb3(p * 0.022 + vec2(3.1, -7.4)) - 0.5,
     fb3(p * 0.022 + vec2(-8.7, 5.2)) - 0.5
@@ -190,12 +183,17 @@ BurnPatch sampleBurnMosaic(vec2 p) {
   + vec2(
     fb2(p * 0.088 + vec2(11.2, 2.8)) - 0.5,
     fb2(p * 0.088 + vec2(-4.5, 9.6)) - 0.5
-  ) * 3.8;
+  ) * 4.4
+  + vec2(
+    fb2(p * 0.32 + vec2(-7.1, 14.3)) - 0.5,
+    fb2(p * 0.32 + vec2(13.4, -5.8)) - 0.5
+  ) * 1.6;
 
   vec2 q = (qRot + warp) / PATCH_SCALE;
   vec2 nCell = floor(q);
   vec2 f = q - nCell;
 
+  // Pass 1: find closest site & min squared distance
   vec2 mr = vec2(0.0);
   vec2 bestId = nCell;
   float md = 8.0;
@@ -210,133 +208,104 @@ BurnPatch sampleBurnMosaic(vec2 p) {
     }
   }
 
+  // Pass 2: C-infinity softmax partition across all 9 cells + exact Quilez 2nd-closest border distance
+  vec4 accW = vec4(0.0);
+  float wSum = 0.0;
   float dBorder = 8.0;
-  vec2 secondId = bestId;
+  float minD = sqrt(md);
+
+  // Sharpness k controls organic fire-edge mixing width (~2.4 m smooth feathered transition)
+  const float SOFT_K = 14.5;
   for (int j = -1; j <= 1; j++) {
     for (int i = -1; i <= 1; i++) {
       vec2 g = vec2(float(i), float(j));
       vec2 cid = nCell + g;
-      if (dot(cid - bestId, cid - bestId) < 0.01) continue;
       vec2 o = 0.14 + 0.72 * hash22(cid + vec2(5.3, -11.7));
       vec2 r = g + o - f;
-      vec2 dr = r - mr;
-      float dr2 = dot(dr, dr);
-      if (dr2 > 1e-5) {
-        float dist = 0.5 * (dot(r, r) - md) * inversesqrt(dr2);
-        if (dist < dBorder) { dBorder = dist; secondId = cid; }
+      float d2 = dot(r, r);
+      float w = exp(-SOFT_K * max(0.0, sqrt(d2) - minD));
+
+      int st = cellStage(cid);
+      if (st == 0) accW.x += w;
+      else if (st == 1) accW.y += w;
+      else if (st == 2) accW.z += w;
+      else accW.w += w;
+      wSum += w;
+
+      if (dot(cid - bestId, cid - bestId) > 0.01) {
+        vec2 dr = r - mr;
+        float dr2 = dot(dr, dr);
+        if (dr2 > 1e-5) {
+          dBorder = min(dBorder, 0.5 * (d2 - md) * inversesqrt(dr2));
+        }
       }
     }
   }
 
-  BurnPatch B;
-  B.age1 = cellAge(bestId);
-  B.age2 = cellAge(secondId);
-  B.id1  = hash12(bestId + vec2(31.4, 17.8));
-  B.id2  = hash12(secondId + vec2(31.4, 17.8));
-
-  // Exact un-clamped Voronoi border distance in metres (0 strictly on bisector for C1-symmetric edge mixing)
-  B.edgeDist = dBorder * PATCH_SCALE;
-  B.mixProb  = 0.50 * (1.0 - band(0.0, 4.4, B.edgeDist));
-  return B;
+  BurnMosaic M;
+  M.stageW = accW / max(wSum, 1e-6);
+  M.domStage = cellStage(bestId);
+  M.domId = hash12(bestId + vec2(31.4, 17.8));
+  M.edgeDist = dBorder * PATCH_SCALE;
+  M.mixedEdge = (M.edgeDist < 3.8);
+  return M;
 }
 
-// 0 = Pioneer/Recent Burn, 1 = Building Cushion, 2 = Mature Woody, 3 = Senescent Gappy
-int ageStage(float age) {
-  if (age < 0.27) return 0;
-  if (age < 0.54) return 1;
-  if (age < 0.78) return 2;
-  return 3;
-}
-
-// Evaluate effective clump-mixed stage, crown height, cushion relief, and senescent gap mask at world XZ
 struct CanopySample {
-  float canopyH;    // interlocking 3D heather crown height above peat substrate (m)
-  int   stage;      // dominant clump stage after edge mixing
-  int   stage1;     // primary patch stage
-  int   stage2;     // neighbor patch stage
-  float mixW;       // exact C1-symmetric blend weight toward patch 2
-  float age;        // effective clump age
-  float patchId;    // effective Voronoi patch ID
-  float cushionRim; // 0 = crevice between cushions, 1 = crown top
-  float senGap;     // 0..1 legible collapsed senescent central gap mask
-  float edgeDist;   // fire-edge distance (m)
+  float canopyH;
+  vec4  stageW;
+  int   domStage;
+  float domId;
+  float cushionRim;
+  float senGap;
+  float edgeDist;
   bool  mixedEdge;
 };
 
-// Compute natural organic heather canopy height & senescent gap mask for a single burn-age stage
-// Uses smooth multi-octave botanical billow FBM (zero hard Voronoi cobblestone cliffs!)
-void stageProfile(vec2 p, int st, float billow1, float billow2, float sprigFine, float growMask,
-                  out float h, out float cushionRim, out float senGap) {
-  senGap = 0.0;
-  if (st == 0) {
-    // Stage 0 — Pioneer regrowth: bare charred peat with scattered low irregular young shoot tufts
-    float tuft = band(0.46, 0.78, billow1 * 0.65 + billow2 * 0.35);
-    cushionRim = tuft * (0.55 + 0.45 * sprigFine);
-    h = 0.14 * tuft * (0.65 + 0.35 * billow2);
-  } else if (st == 1) {
-    // Stage 1 — Building cushion heather: dense, compact, softly undulating low velvety cushions
-    float cush = sat(0.35 + 0.65 * billow2 + 0.22 * (billow1 - 0.5));
-    cushionRim = cush;
-    h = 0.18 + 0.20 * cush + 0.03 * sprigFine;
-  } else if (st == 2) {
-    // Stage 2 — Mature woody heather: tall, lush, billowing multi-scale purple/russet floral mounds
-    float mound = sat(0.28 + 0.52 * billow1 + 0.36 * billow2);
-    cushionRim = mound;
-    h = 0.32 + 0.38 * mound + 0.06 * sprigFine;
-  } else {
-    // Stage 3 — Senescent / Degenerate heather: tall gnarled shaggy woody mats sloping smoothly into
-    // irregular concave open senescent gaps exposing pale silvery Cladonia lichen & tawny Molinia grass
-    float gapNoise = fb3(p * 0.44 + vec2(7.3, -4.1)) + 0.20 * (billow2 - 0.5);
-    senGap = band(0.54, 0.78, gapNoise) * growMask;
-    float mound = sat(0.25 + 0.55 * billow1 + 0.34 * billow2);
-    cushionRim = mound * (1.0 - 0.75 * senGap);
-    float shaggyH = 0.32 + 0.30 * mound + 0.05 * sprigFine;
-    h = mix(shaggyH, 0.04, smoothstep(0.10, 0.90, senGap));
-  }
-}
-
+// Smooth interlocking 4-stage heather canopy profile (100% C-infinity smooth across all borders & triple junctions)
 CanopySample sampleCanopy(vec2 p, float rockMask) {
   CanopySample C;
-  BurnPatch B = sampleBurnMosaic(p);
-  C.edgeDist = B.edgeDist;
-  C.mixedEdge = (B.edgeDist < 4.4);
+  BurnMosaic M = sampleBurnMosaic(p);
+  C.stageW    = M.stageW;
+  C.domStage  = M.domStage;
+  C.domId     = M.domId;
+  C.edgeDist  = M.edgeDist;
+  C.mixedEdge = M.mixedEdge;
 
-  // Smooth multi-scale organic botanical billow fields (completely eliminates cobblestone Voronoi cliffs!)
   float billow1   = fb3(p * 0.72 + vec2(3.4, -2.1));
   float billow2   = fb3(p * 2.15 + vec2(-5.2, 6.8));
   float sprigFine = fb2(p * 7.8 + vec2(1.9, -4.7));
 
-  float growMask = (1.0 - band(0.22, 0.54, rockMask)) * band(1.0, 3.2, beckDist(p));
+  float growMask = (1.0 - band(0.30, 0.70, rockMask)) * band(1.0, 3.2, beckDist(p));
 
-  int st1 = ageStage(B.age1);
-  int st2 = ageStage(B.age2);
-  float h1, rim1, gap1;
-  float h2, rim2, gap2;
-  stageProfile(p, st1, billow1, billow2, sprigFine, growMask, h1, rim1, gap1);
-  stageProfile(p, st2, billow1, billow2, sprigFine, growMask, h2, rim2, gap2);
+  // Stage 0: Pioneer regrowth (low charred peat + sparse spiky shoots)
+  float tuft0 = band(0.46, 0.78, billow1 * 0.65 + billow2 * 0.35);
+  float h0 = 0.14 * tuft0 * (0.65 + 0.35 * billow2);
+  float rim0 = tuft0 * (0.55 + 0.45 * sprigFine);
 
-  // Exact C1-symmetric organic edge-mixing tongues across every Voronoi fire border:
-  // Because smoothstep(-w, w, -x) == 1 - smoothstep(-w, w, x), crossing the bisector (id1 <-> id2)
-  // flips pairSign so mixW_B == 1 - mixW_A identically -> ZERO vertical cliffs!
-  float clumpMixNoise = fb3(p * 0.52 + vec2(-11.3, 8.4));
-  float pairSign = (B.id1 < B.id2) ? 1.0 : -1.0;
-  float signedDist = B.edgeDist + 4.4 * pairSign * (clumpMixNoise - 0.5);
-  float mixW = 1.0 - smoothstep(-2.6, 2.6, signedDist);
+  // Stage 1: Building cushion heather (tight compact rounded olive-rose cushions)
+  float rim1 = sat(0.35 + 0.65 * billow2 + 0.22 * (billow1 - 0.5));
+  float h1 = 0.18 + 0.20 * rim1 + 0.03 * sprigFine;
 
-  bool take2 = (mixW > 0.5);
-  C.stage1     = st1;
-  C.stage2     = st2;
-  C.mixW       = mixW;
-  C.age        = mix(B.age1, B.age2, mixW);
-  C.stage      = take2 ? st2 : st1;
-  C.patchId    = take2 ? B.id2 : B.id1;
-  C.canopyH    = mix(h1, h2, mixW) * growMask;
-  C.cushionRim = mix(rim1, rim2, mixW);
-  C.senGap     = mix(gap1, gap2, mixW);
+  // Stage 2: Mature woody heather (tall billowing plush plum-purple crowns)
+  float rim2 = sat(0.28 + 0.52 * billow1 + 0.36 * billow2);
+  float h2 = 0.34 + 0.38 * rim2 + 0.06 * sprigFine;
+
+  // Stage 3: Senescent heather (shaggy woody mats sloping smoothly into open pale-lichen gaps)
+  float gapNoise = fb3(p * 0.44 + vec2(7.3, -4.1)) + 0.20 * (billow2 - 0.5);
+  float rawGap = band(0.54, 0.78, gapNoise) * growMask;
+  float rim3 = sat(0.25 + 0.55 * billow1 + 0.34 * billow2) * (1.0 - 0.75 * rawGap);
+  float shaggyH = 0.32 + 0.32 * sat(0.25 + 0.55 * billow1 + 0.34 * billow2) + 0.05 * sprigFine;
+  float h3 = mix(shaggyH, 0.04, smoothstep(0.10, 0.90, rawGap));
+
+  vec4 hVec = vec4(h0, h1, h2, h3);
+  vec4 rVec = vec4(rim0, rim1, rim2, rim3);
+  C.canopyH    = dot(M.stageW, hVec) * growMask;
+  C.cushionRim = dot(M.stageW, rVec);
+  C.senGap     = M.stageW.w * rawGap;
   return C;
 }
 
-// Substrate elevation (rolling gritstone hills + beck + angular Millstone Grit crags)
 float substrateHeight(vec2 p, out float rockMask, out float jointCrack) {
   float slopeBack = 0.118 * max(0.0, -p.y - 10.0) + 0.00052 * sq(max(0.0, -p.y - 24.0));
   float foreSlope = 0.052 * max(0.0, p.y - 10.0);
@@ -355,7 +324,6 @@ float substrateHeight(vec2 p, out float rockMask, out float jointCrack) {
   return broadHills + slopeBack + foreSlope + horizonHills + beckCut + peatMicro + rockH;
 }
 
-// Total surface height: substrate + interlocking 3D heather crown canopy relief
 float height(vec2 p) {
   float rockMask, jointCrack;
   float subH = substrateHeight(p, rockMask, jointCrack);
@@ -363,7 +331,6 @@ float height(vec2 p) {
   return subH + C.canopyH;
 }
 
-// Seamless 3.0s drifting moorland cloud-dapple shadow & breeze
 float cloudDapple(vec2 p, float phase) {
   vec2 dir = normalize(vec2(0.75, 0.66));
   float w1 = sin(TAU * phase - dot(p, dir) * 0.028 + 1.8 * fb2(p * 0.012));
@@ -379,7 +346,7 @@ vec3 sky(vec3 v, vec3 sun, float neutralMix, float phase) {
   float y = max(0.001, v.y);
   float s = max(dot(v, sun), 0.0);
 
-  vec3 zenith  = vec3(0.078, 0.175, 0.355);
+  vec3 zenith  = vec3(0.074, 0.170, 0.355);
   vec3 horizon = mix(vec3(0.60, 0.67, 0.74), vec3(0.90, 0.75, 0.56), pow(s, 2.2));
   vec3 c = mix(horizon, zenith, pow(sat(y), 0.46));
   c += vec3(0.48, 0.31, 0.14) * pow(s, 5.2) * (1.0 - 0.52 * sat(y));
@@ -402,40 +369,6 @@ vec3 sky(vec3 v, vec3 sun, float neutralMix, float phase) {
   return c;
 }
 
-// Moorland surface color for a single burn-age stage
-vec3 stageAlbedo(int st, vec2 q, float canopyH, float cushionRim, float senGap,
-                 float fine, float micro, float sprig, float openAmt) {
-  if (st == 0) {
-    vec3 charPeat = mix(vec3(0.032, 0.026, 0.023), vec3(0.088, 0.066, 0.048), fine);
-    vec3 ashGrit  = vec3(0.23, 0.21, 0.18);
-    vec3 youngTip = mix(vec3(0.14, 0.25, 0.055), vec3(0.28, 0.38, 0.095), sprig);
-    vec3 c = mix(charPeat, ashGrit, band(0.64, 0.88, fine) * 0.42);
-    return mix(c, youngTip, band(0.03, 0.11, canopyH) * (0.72 + 0.28 * micro));
-  } else if (st == 1) {
-    vec3 deepOlive = mix(vec3(0.055, 0.115, 0.042), vec3(0.16, 0.25, 0.078), cushionRim);
-    vec3 roseBud   = mix(vec3(0.36, 0.13, 0.23), vec3(0.34, 0.16, 0.085), openAmt);
-    vec3 c = mix(deepOlive, roseBud, band(0.42, 0.84, cushionRim * (0.65 + 0.55 * micro)) * 0.54);
-    return c * (0.74 + 0.44 * sprig);
-  } else if (st == 2) {
-    vec3 deepWood = vec3(0.052, 0.036, 0.032);
-    vec3 plum     = mix(vec3(0.24, 0.085, 0.205), vec3(0.44, 0.165, 0.325), 0.45 * fine + 0.55 * sprig);
-    vec3 russet   = mix(vec3(0.28, 0.115, 0.058), vec3(0.45, 0.20, 0.085), fine);
-    vec3 crown    = mix(plum, russet, sat(0.22 + 0.62 * openAmt + 0.18 * (micro - 0.5)));
-    return mix(deepWood, crown, band(0.10, 0.72, cushionRim)) * (0.78 + 0.40 * sprig);
-  } else {
-    vec3 woodyMat = mix(vec3(0.065, 0.044, 0.036), vec3(0.18, 0.105, 0.095), cushionRim * (0.6 + 0.4 * sprig));
-    vec3 oldMauve = mix(vec3(0.24, 0.12, 0.16), vec3(0.28, 0.15, 0.08), openAmt);
-    vec3 outerRim = mix(woodyMat, oldMauve, band(0.48, 0.86, cushionRim) * 0.58);
-    vec3 lichen   = mix(vec3(0.40, 0.43, 0.37), vec3(0.58, 0.60, 0.52), micro);
-    vec3 molinia  = mix(vec3(0.38, 0.29, 0.12), vec3(0.54, 0.43, 0.19), fine);
-    vec3 barePeat = vec3(0.065, 0.048, 0.038);
-    vec3 gapFloor = mix(lichen, molinia, band(0.36, 0.74, fb2(q * 1.15 + vec2(-3.2, 1.8))));
-    gapFloor = mix(barePeat, gapFloor, band(0.22, 0.55, micro));
-    return mix(outerRim, gapFloor, band(0.22, 0.68, senGap));
-  }
-}
-
-// Surface material for interlocking heather canopy, charred pioneer peat, pale-lichen senescent gaps & Millstone Grit
 void terrainMaterial(vec3 p, inout vec3 N, float px, float openAmt,
                      out vec3 albedo, out float rough, out float rockM, out CanopySample C) {
   vec2 q = p.xz;
@@ -445,15 +378,38 @@ void terrainMaterial(vec3 p, inout vec3 N, float px, float openAmt,
 
   float fine  = fb3(q * 2.1 + vec2(3.1, -4.7));
   float micro = fb3(q * 8.4 + vec2(-1.8, 5.4));
-  float sprig = vnoise(q * 22.0 + vec2(1.4, -6.2));
+  float sprig = vnoise(q * 24.0 + vec2(1.4, -6.2));
   float mFade = 1.0 - band(0.03, 0.36, px);
 
-  vec3 col1 = stageAlbedo(C.stage1, q, C.canopyH, C.cushionRim, C.senGap, fine, micro, sprig, openAmt);
-  vec3 moorCol = col1;
-  if (C.mixW > 0.002 && C.stage2 != C.stage1) {
-    vec3 col2 = stageAlbedo(C.stage2, q, C.canopyH, C.cushionRim, C.senGap, fine, micro, sprig, openAmt);
-    moorCol = mix(col1, col2, C.mixW);
-  }
+  // Stage 0 albedo: charred dark fibrous peat, grey mineral ash grit, fresh lime-olive young shoots
+  vec3 charPeat = mix(vec3(0.030, 0.024, 0.021), vec3(0.086, 0.064, 0.046), fine);
+  vec3 youngTip = mix(vec3(0.14, 0.26, 0.055), vec3(0.28, 0.39, 0.095), sprig);
+  vec3 c0 = mix(charPeat, vec3(0.23, 0.21, 0.18), band(0.64, 0.88, fine) * 0.42);
+  c0 = mix(c0, youngTip, band(0.03, 0.11, C.canopyH) * (0.72 + 0.28 * micro));
+
+  // Stage 1 albedo: dense emerald-olive building cushions tipped with rose-magenta buds
+  vec3 deepOlive = mix(vec3(0.055, 0.118, 0.042), vec3(0.16, 0.26, 0.080), C.cushionRim);
+  vec3 roseBud   = mix(vec3(0.38, 0.13, 0.24), vec3(0.35, 0.16, 0.085), openAmt);
+  vec3 c1 = mix(deepOlive, roseBud, band(0.42, 0.84, C.cushionRim * (0.65 + 0.55 * micro)) * 0.54) * (0.72 + 0.48 * sprig);
+
+  // Stage 2 albedo: lush billowing imperial plum-purple & crimson-russet mature woody heather
+  vec3 plum   = mix(vec3(0.24, 0.082, 0.210), vec3(0.45, 0.168, 0.335), 0.45 * fine + 0.55 * sprig);
+  vec3 russet = mix(vec3(0.28, 0.115, 0.058), vec3(0.45, 0.20, 0.085), fine);
+  vec3 crown2 = mix(plum, russet, sat(0.20 + 0.64 * openAmt + 0.18 * (micro - 0.5)));
+  vec3 c2 = mix(vec3(0.050, 0.034, 0.030), crown2, band(0.10, 0.72, C.cushionRim)) * (0.76 + 0.44 * sprig);
+
+  // Stage 3 albedo: gnarled dark mahogany-umber woody rim + pale silvery Cladonia lichen & golden Molinia gaps
+  vec3 woodyMat = mix(vec3(0.062, 0.042, 0.034), vec3(0.18, 0.102, 0.092), C.cushionRim * (0.6 + 0.4 * sprig));
+  vec3 oldMauve = mix(vec3(0.24, 0.115, 0.16), vec3(0.28, 0.15, 0.08), openAmt);
+  vec3 outerRim = mix(woodyMat, oldMauve, band(0.48, 0.86, C.cushionRim) * 0.58);
+  vec3 lichen   = mix(vec3(0.42, 0.45, 0.38), vec3(0.60, 0.62, 0.53), micro);
+  vec3 molinia  = mix(vec3(0.39, 0.30, 0.12), vec3(0.56, 0.44, 0.19), fine);
+  vec3 gapFloor = mix(lichen, molinia, band(0.36, 0.74, fb2(q * 1.15 + vec2(-3.2, 1.8))));
+  gapFloor = mix(vec3(0.062, 0.046, 0.036), gapFloor, band(0.22, 0.55, micro));
+  vec3 c3 = mix(outerRim, gapFloor, band(0.18, 0.64, C.senGap / max(C.stageW.w, 0.15)));
+
+  // Exact partition-of-unity color blend across all 4 stages (seamless at borders & triple junctions!)
+  vec3 moorCol = C.stageW.x * c0 + C.stageW.y * c1 + C.stageW.z * c2 + C.stageW.w * c3;
 
   // Wet peat beck channel with emerald sphagnum moss margins
   float bd = beckDist(q);
@@ -462,9 +418,9 @@ void terrainMaterial(vec3 p, inout vec3 N, float px, float openAmt,
   vec3 wetPeat  = mix(vec3(0.038, 0.030, 0.024), vec3(0.075, 0.055, 0.038), fine);
   moorCol = mix(moorCol, mix(wetPeat, sphagnum, band(0.75, 2.5, bd)), beckMask * 0.88);
 
-  // Coarse fractured Millstone Grit sandstone (dark weathered soot patina, buff iron-stained grit, pale lichen)
+  // Coarse fractured Millstone Grit sandstone (dark weathered soot patina, buff iron grit, pale crustose lichen)
   float strata = ridge2(vec2(q.x * 0.5 + q.y * 0.35, p.y * 4.2 + 0.4 * fb2(q * 0.6)));
-  vec3 gritDark = vec3(0.10, 0.095, 0.092);
+  vec3 gritDark = vec3(0.095, 0.090, 0.088);
   vec3 gritBuff = mix(vec3(0.26, 0.23, 0.19), vec3(0.42, 0.36, 0.28), fine);
   vec3 gritIron = vec3(0.38, 0.25, 0.15);
   vec3 gritLich = vec3(0.45, 0.50, 0.38);
@@ -473,14 +429,13 @@ void terrainMaterial(vec3 p, inout vec3 N, float px, float openAmt,
   rockCol       = mix(rockCol, gritLich, band(0.56, 0.82, micro) * band(0.65, 0.92, N.y) * 0.62);
   rockCol      *= (0.72 + 0.36 * strata) * (1.0 - 0.65 * jointCrack);
 
-  // Crisp feathery sprig micro-normal on heather canopy vs coarse pitted bedding fracture normal on Millstone Grit
   float s1 = vnoise(q * 15.0) - 0.5;
   float s2 = vnoise(q * 15.0 + vec2(5.1, -3.7)) - 0.5;
   float s3 = vnoise(q * 36.0) - 0.5;
   float rPit1 = fb3(q * 4.2 + vec2(2.3, -1.7)) - 0.5;
   float rPit2 = fb3(q * 9.5 + vec2(-4.1, 3.8)) - 0.5;
-  vec3 heathBump = vec3(s1 + 0.55 * s3, 0.0, s2 - 0.55 * s3) * (0.82 * mFade * (1.0 - 0.55 * C.senGap));
-  vec3 rockBump  = vec3(strata - 0.5 + 0.5 * jointCrack + 0.6 * rPit1, 0.0, (micro - 0.5) + 0.6 * rPit2) * (0.72 * mFade);
+  vec3 heathBump = vec3(s1 + 0.55 * s3, 0.0, s2 - 0.55 * s3) * (0.85 * mFade * (1.0 - 0.55 * C.senGap));
+  vec3 rockBump  = vec3(strata - 0.5 + 0.5 * jointCrack + 0.6 * rPit1, 0.0, (micro - 0.5) + 0.6 * rPit2) * (0.74 * mFade);
   N = normalize(N + mix(heathBump, rockBump, rockM));
 
   albedo = mix(moorCol, rockCol, rockM);
@@ -502,7 +457,6 @@ bool rayEllipsoid(vec3 ro, vec3 rd, vec3 center, vec3 rad, out float t0, out flo
   return t1 > 0.0;
 }
 
-// Analytical thin twig / burnt heather stick segment intersection
 bool rayTwig(vec3 ro, vec3 rd, vec3 a, vec3 b, float r0, float r1, float lo, float hi,
              inout float bestT, inout vec3 bestN) {
   vec3 ba = b - a;
@@ -533,10 +487,8 @@ bool rayTwig(vec3 ro, vec3 rd, vec3 a, vec3 b, float r0, float r1, float lo, flo
   return true;
 }
 
-// Explicit near-field 3D botanical detail rooted strictly onto the heather canopy / peat floor:
-//   Stage 0 (Pioneer): blackened/bleached burnt heather stick-stubs + fine lime shoot sprigs
-//   Stage 1/2 (Building/Mature): lacy upright floral heather flower-spike clusters bristling above cushions
-//   Stage 3 (Senescent): gnarled dark woody rim-branches + swaying golden Molinia grass blades in gaps
+// Explicit near-field 3D heather crown plumes, burnt pioneer sticks & golden Molinia gap-grass
+// on an obliquely rotated DDA lattice so foreground silhouettes read as rich woody moorland bushes!
 struct SprigHit {
   bool  hit;
   float t;
@@ -554,111 +506,122 @@ SprigHit traceHeatherSprigs(vec3 ro, vec3 rd, float maxT, float phase, float ope
   S.hit = false; S.t = maxT; S.normal = vec3(0.0, 1.0, 0.0); S.albedo = vec3(0.0);
   S.occl = 1.0; S.stage = 0; S.isGapGrass = false; S.isMixedEdge = false; S.lodW = 0.0;
 
-  float lodNear = refMode ? 36.0 : 18.0;
-  float lodFar  = refMode ? 62.0 : 34.0;
+  float lodNear = refMode ? 40.0 : 20.0;
+  float lodFar  = refMode ? 68.0 : 38.0;
   float tLim = min(maxT, lodFar);
   if (tLim <= 0.05) return S;
 
-  vec2 pStart = ro.xz + rd.xz * 0.05;
-  vec2 cell = floor(pStart / CELL);
-  vec2 stepDir = sign(rd.xz);
-  vec2 invRd = 1.0 / (abs(rd.xz) + vec2(1e-6));
+  vec2 roR = ROT_DDA * (ro.xz + rd.xz * 0.05);
+  vec2 rdR = ROT_DDA * rd.xz;
+
+  vec2 cell = floor(roR / CELL);
+  vec2 stepDir = sign(rdR);
+  vec2 invRd = 1.0 / (abs(rdR) + vec2(1e-6));
   vec2 tDelta = CELL * invRd;
-  vec2 nextBnd = (cell + step(0.0, rd.xz)) * CELL;
-  vec2 tMax = (nextBnd - pStart) / (rd.xz + vec2(sign(rd.xz.x + 1e-7) * 1e-6, sign(rd.xz.y + 1e-7) * 1e-6));
-  if (abs(rd.xz.x) < 1e-5) tMax.x = 1e6;
-  if (abs(rd.xz.y) < 1e-5) tMax.y = 1e6;
+  vec2 nextBnd = (cell + step(0.0, rdR)) * CELL;
+  vec2 tMax = (nextBnd - roR) / (rdR + vec2(sign(rdR.x + 1e-7) * 1e-6, sign(rdR.y + 1e-7) * 1e-6));
+  if (abs(rdR.x) < 1e-5) tMax.x = 1e6;
+  if (abs(rdR.y) < 1e-5) tMax.y = 1e6;
 
   float tCell = 0.05;
-  int maxCells = refMode ? 60 : 40;
+  int maxCells = refMode ? 64 : 44;
 
-  for (int stepIdx = 0; stepIdx < 60; stepIdx++) {
+  for (int stepIdx = 0; stepIdx < 64; stepIdx++) {
     if (stepIdx >= maxCells || tCell >= min(tLim, S.t)) break;
 
     vec3 h = hash32(cell + vec2(23.1, -17.9));
-    vec2 rootXZ = (cell + 0.32 + 0.36 * h.xy) * CELL; // clip-free interior margin
+    vec2 gridPos = (cell + 0.30 + 0.40 * h.xy) * CELL;
+    vec2 rootXZ = ROT_DDA_INV * gridPos;
+
     float rockM, jointC;
     float subH = substrateHeight(rootXZ, rockM, jointC);
-    if (rockM < 0.30 && beckDist(rootXZ) > 1.2) {
+    if (rockM < 0.32 && beckDist(rootXZ) > 1.2) {
       CanopySample C = sampleCanopy(rootXZ, rockM);
       float rootY = subH + C.canopyH;
       vec3 rootPos = vec3(rootXZ.x, rootY, rootXZ.y);
       float wind = moorWind(rootXZ, phase);
 
-      // Compact bounding ellipsoid for the explicit emergent sprigs/sticks/grass tuft
-      float hSpan = (C.stage == 0) ? 0.30 : (C.stage == 3 && C.senGap > 0.38) ? 0.42 : 0.28;
-      float rSpan = 0.42;
+      // Stochastic stage pick weighted by C.stageW so explicit 3D sprigs mix naturally across fire edges!
+      float pick = hash12(cell * 1.91 + vec2(41.2, -13.7));
+      int st = (pick < C.stageW.x) ? 0
+             : (pick < C.stageW.x + C.stageW.y) ? 1
+             : (pick < C.stageW.x + C.stageW.y + C.stageW.z) ? 2 : 3;
+
+      bool inGap = (st == 3 && C.senGap > 0.30);
+      float hSpan = (st == 0) ? 0.30 : inGap ? 0.46 : (st == 2) ? 0.38 : 0.28;
+      float rSpan = 0.44;
       float e0, e1;
-      if (rayEllipsoid(ro, rd, rootPos + vec3(0.0, 0.42 * hSpan, 0.0), vec3(rSpan, 0.65 * hSpan, rSpan), e0, e1)) {
+      if (rayEllipsoid(ro, rd, rootPos + vec3(0.0, 0.40 * hSpan, 0.0), vec3(rSpan, 0.68 * hSpan, rSpan), e0, e1)) {
         float tNear = max(0.05, e0);
         float tFar  = min(min(tLim, S.t), e1);
         if (tFar > tNear) {
           float bestT = tFar;
-          vec3 bestN = vec3(0.0, 1.0, 0.0);
-          vec3 bestC = vec3(0.2);
+          vec3 bestN = vec3(0.0, 1.0, 0.0), bestC = vec3(0.2);
           float bestO = 0.7;
           bool found = false;
           bool gapGrass = false;
 
-          int nElems = (C.stage == 0) ? 5 : (refMode ? 12 : 9);
-          for (int j = 0; j < 12; j++) {
+          int nElems = (st == 0) ? 8 : (refMode ? 18 : 14);
+          for (int j = 0; j < 18; j++) {
             if (j >= nElems) break;
             float J = float(j);
             float k1 = hash12(vec2(h.z * 43.1 + J * 1.7, cell.x));
             float k2 = hash12(vec2(h.z * 79.3 - J * 2.3, cell.y));
-            float phi = h.z * TAU * 5.0 + 2.39996 * J + 0.4 * k1;
+            float phi = h.z * TAU * 5.0 + 2.39996 * J + 0.45 * k1;
             vec2 dir = vec2(cos(phi), sin(phi));
 
-            if (C.stage == 0) {
-              // Charred & bleached woody stick-stubs left standing after muirburn
-              vec3 a = rootPos + vec3(dir.x * (0.04 + 0.24 * k1), -0.05, dir.y * (0.04 + 0.24 * k1));
-              vec3 b = a + vec3(dir.x * (0.06 + 0.14 * k2), 0.14 + 0.18 * k1, dir.y * (0.06 + 0.14 * k2));
-              if (rayTwig(ro, rd, a, b, 0.011, 0.005, tNear, bestT, bestT, bestN)) {
+            if (st == 0) {
+              // Pioneer regrowth: mix of blackened burnt sticks + bright lime-green young shoots
+              bool isShoot = (j >= 4);
+              vec3 a = rootPos + vec3(dir.x * (0.04 + 0.28 * k1), -0.05, dir.y * (0.04 + 0.28 * k1));
+              vec3 b = a + vec3(dir.x * (0.06 + 0.14 * k2) + (isShoot ? wind * 0.06 : 0.0),
+                                isShoot ? (0.10 + 0.12 * k1) : (0.16 + 0.20 * k1),
+                                dir.y * (0.06 + 0.14 * k2));
+              if (rayTwig(ro, rd, a, b, isShoot ? 0.014 : 0.011, 0.005, tNear, bestT, bestT, bestN)) {
                 found = true;
-                bestC = mix(vec3(0.055, 0.048, 0.044), vec3(0.32, 0.29, 0.25), k2 * 0.75);
-                bestO = 0.45 + 0.55 * k1;
+                bestC = isShoot
+                      ? mix(vec3(0.15, 0.28, 0.055), vec3(0.30, 0.40, 0.10), k2)
+                      : mix(vec3(0.050, 0.044, 0.040), vec3(0.32, 0.29, 0.25), k2 * 0.72);
+                bestO = 0.44 + 0.56 * k1;
               }
-            } else if (C.stage == 3 && C.senGap > 0.36) {
-              // Golden swaying Molinia moor-grass blades & prostrate woody rim-twigs inside senescent gaps!
-              vec3 a = rootPos + vec3(dir.x * (0.03 + 0.22 * k1), -0.03, dir.y * (0.03 + 0.22 * k1));
-              vec3 b = a + vec3(dir.x * (0.14 + 0.18 * k2) + wind * 0.14, 0.20 + 0.22 * k1,
-                                dir.y * (0.14 + 0.18 * k2) + wind * 0.08);
-              if (rayTwig(ro, rd, a, b, 0.010, 0.003, tNear, bestT, bestT, bestN)) {
+            } else if (inGap) {
+              // Swaying golden Molinia moor-grass plumes & gnarled rim twigs inside collapsed senescent gaps
+              vec3 a = rootPos + vec3(dir.x * (0.03 + 0.26 * k1), -0.04, dir.y * (0.03 + 0.26 * k1));
+              vec3 b = a + vec3(dir.x * (0.14 + 0.20 * k2) + wind * 0.18, 0.22 + 0.24 * k1,
+                                dir.y * (0.14 + 0.20 * k2) + wind * 0.10);
+              if (rayTwig(ro, rd, a, b, 0.012, 0.003, tNear, bestT, bestT, bestN)) {
                 found = true;
                 gapGrass = true;
-                bestC = mix(vec3(0.42, 0.33, 0.14), vec3(0.62, 0.51, 0.24), k2);
+                bestC = mix(vec3(0.44, 0.34, 0.14), vec3(0.66, 0.54, 0.25), k2);
                 bestO = 0.50 + 0.50 * k1;
               }
             } else {
-              // Upright lacy Calluna flower spikes & woody twig tips bristling above building/mature/senescent cushions
-              vec3 a = rootPos + vec3(dir.x * (0.04 + 0.26 * k1), -0.06, dir.y * (0.04 + 0.26 * k1));
-              vec3 b = a + vec3(dir.x * (0.07 + 0.11 * k2) + wind * 0.09, 0.13 + 0.15 * k1,
-                                dir.y * (0.07 + 0.11 * k2) + wind * 0.06);
-              if (rayTwig(ro, rd, a, b, 0.013, 0.005, tNear, bestT, bestT, bestN)) {
+              // Lush bushy Calluna floral sprig clusters bristling off the interlocking crown domes
+              // Distinct crown height & fullness by stage (compact building vs tall billowing mature vs scraggy senescent)
+              float stH = (st == 2) ? (0.18 + 0.20 * k1) : (st == 1) ? (0.11 + 0.12 * k1) : (0.14 + 0.16 * k1);
+              float stW = (st == 2) ? 0.022 : (st == 1) ? 0.018 : 0.016;
+              vec3 a = rootPos + vec3(dir.x * (0.03 + 0.30 * k1), -0.08, dir.y * (0.03 + 0.30 * k1));
+              vec3 b = a + vec3(dir.x * (0.08 + 0.14 * k2) + wind * 0.10, stH,
+                                dir.y * (0.08 + 0.14 * k2) + wind * 0.06);
+              if (rayTwig(ro, rd, a, b, stW, stW * 0.42, tNear, bestT, bestT, bestN)) {
                 found = true;
-                if (C.stage == 1) {
-                  bestC = mix(vec3(0.14, 0.25, 0.08), vec3(0.38, 0.14, 0.24), k2 * 0.55);
-                } else if (C.stage == 2) {
-                  vec3 pFlower = mix(vec3(0.32, 0.11, 0.25), vec3(0.48, 0.19, 0.36), k2);
+                if (st == 1) {
+                  bestC = mix(vec3(0.11, 0.23, 0.065), vec3(0.40, 0.14, 0.25), k2 * 0.55);
+                } else if (st == 2) {
+                  vec3 pFlower = mix(vec3(0.30, 0.10, 0.25), vec3(0.50, 0.19, 0.38), k2);
                   vec3 rFlower = mix(vec3(0.36, 0.14, 0.07), vec3(0.50, 0.23, 0.10), k2);
                   bestC = mix(pFlower, rFlower, openAmt * 0.72);
                 } else {
-                  bestC = mix(vec3(0.13, 0.085, 0.065), vec3(0.26, 0.13, 0.14), k2 * 0.65);
+                  bestC = mix(vec3(0.12, 0.080, 0.060), vec3(0.26, 0.13, 0.14), k2 * 0.65);
                 }
-                bestO = 0.45 + 0.55 * k1;
+                bestO = 0.44 + 0.56 * k1;
               }
             }
           }
 
           if (found && bestT < S.t) {
-            S.hit = true;
-            S.t = bestT;
-            S.normal = bestN;
-            S.albedo = bestC;
-            S.occl = bestO;
-            S.stage = C.stage;
-            S.isGapGrass = gapGrass;
-            S.isMixedEdge = C.mixedEdge;
+            S.hit = true; S.t = bestT; S.normal = bestN; S.albedo = bestC; S.occl = bestO;
+            S.stage = st; S.isGapGrass = gapGrass; S.isMixedEdge = C.mixedEdge;
             S.lodW = band(lodNear, lodFar, bestT);
           }
         }
@@ -734,6 +697,7 @@ void main() {
                                  : vec3(0.24, 0.32, 0.46);
   vec3 bounceCol = neutral ? vec3(0.18) : vec3(0.22, 0.15, 0.14);
 
+  // Robust terrain raymarch (sufficient budget & adaptive far minimum step so grazing valley rays never leak sky)
   float t = 0.0, lo = 0.0;
   bool hit = false;
   float ceiling = 98.0;
@@ -741,9 +705,9 @@ void main() {
     t = v.y < 0.0 ? (eye.y - ceiling) / -v.y : FAR + 1.0;
   }
 
-  int maxSteps = uReference ? 640 : 380;
-  float stepMul = uReference ? 0.44 : 0.78;
-  for (int i = 0; i < 640; i++) {
+  int maxSteps = uReference ? 740 : 540;
+  float stepMul = uReference ? 0.46 : 0.82;
+  for (int i = 0; i < 740; i++) {
     if (i >= maxSteps || t > FAR) break;
     vec3 p = eye + t * v;
     if (p.y > ceiling + 0.05 && v.y >= 0.0) { t = FAR + 1.0; break; }
@@ -751,9 +715,9 @@ void main() {
     if (gap <= 0.0) { hit = true; break; }
     lo = t;
     float hitEps = max(0.004, t * 0.0009);
-    float minStep = 0.40 * hitEps;
-    float bound = gap / (0.24 + max(0.0, -v.y) + (uReference ? 2.6 : 1.95) * length(v.xz));
-    t += max(minStep, min(bound * stepMul, max(0.24, t * 0.030)));
+    float minStep = max(0.42 * hitEps, t * 0.0026 * band(24.0, 85.0, t) * band(0.06, 0.28, gap));
+    float bound = gap / (0.22 + max(0.0, -v.y) + (uReference ? 2.4 : 1.75) * length(v.xz));
+    t += max(minStep, min(bound * stepMul, max(0.28, t * 0.036)));
   }
 
   vec3 color = sky(v, sun, neutral ? 1.0 : 0.0, phase);
@@ -793,7 +757,6 @@ void main() {
     vis = sat(vis);
     float dapple = neutral ? 1.0 : cloudDapple(q, phase);
 
-    // Extra ambient crevice darkening between interlocking heather cushions & inside senescent rim walls
     float cushionAO = mix(0.58 + 0.42 * C.cushionRim, 1.0, sat(rockM + C.senGap));
     float nd = max(dot(normal, sun), 0.0);
     float wrapNd = mix(sat((dot(normal, sun) + 0.25) / 1.25), nd, rockM);
@@ -802,7 +765,6 @@ void main() {
                + sunCol * wrapNd * vis * dapple * (0.72 + 0.28 * cushionAO);
     vec3 groundCol = albedo * illum;
 
-    // Subtle sunlit heather velvety rim glow + coarse specular on fractured Millstone Grit
     vec3 hV = normalize(sun - v);
     float specPow = mix(48.0, 16.0, rough);
     float specGain = mix(0.34, 0.06, rough);
@@ -818,21 +780,18 @@ void main() {
     color = mix(groundCol, fogCol, haze);
 
     if (uDebug == 1) {
-      // Mechanism-specific diagnostic: Burn-age mosaic stages (with clump-level edge mixing visible!)
-      // + vivid cyan collapsed senescent gaps + crisp white organic fire borders
-      vec3 sCol = (C.stage == 0) ? vec3(0.92, 0.28, 0.12) // pioneer / recent burn
-                : (C.stage == 1) ? vec3(0.22, 0.82, 0.28) // building cushion
-                : (C.stage == 2) ? vec3(0.72, 0.18, 0.86) // mature woody heather
-                                 : vec3(0.92, 0.74, 0.16); // degenerate senescent heather
+      // Mechanism-specific diagnostic: exact soft-Voronoi stage weights + cyan senescent gaps + white organic fire edges
+      vec3 sCol = C.stageW.x * vec3(0.92, 0.28, 0.12)
+                + C.stageW.y * vec3(0.22, 0.82, 0.28)
+                + C.stageW.z * vec3(0.72, 0.18, 0.86)
+                + C.stageW.w * vec3(0.92, 0.74, 0.16);
       sCol = mix(sCol, vec3(0.08, 0.94, 0.96), sat(C.senGap * 1.45) * 0.92);
       sCol = mix(sCol, vec3(0.42, 0.45, 0.50), rockM * 0.92);
       float edgeBand = 1.0 - band(0.0, 0.95, C.edgeDist);
       sCol = mix(sCol, vec3(0.98, 0.98, 0.98), edgeBand * 0.65);
       color = sCol * (0.50 + 0.50 * sat(nd + 0.25)) * (0.75 + 0.25 * cushionAO);
     } else if (uDebug == 2) {
-      // Representation / placement / landform diagnostic: categorical Voronoi patch IDs (proving non-axis-aligned)
-      // + warped Voronoi borders + 2 m elevation contours + gritstone crag mask
-      vec3 pCol = idColor(C.patchId) * 0.78;
+      vec3 pCol = idColor(C.domId) * 0.78;
       float edgeLine = 1.0 - band(0.0, 0.70, C.edgeDist);
       float contour = 1.0 - band(0.0, 0.055, abs(fract(p.y * 0.5) - 0.5));
       pCol = mix(pCol, vec3(0.98, 0.98, 0.98), edgeLine * 0.85);
@@ -844,7 +803,6 @@ void main() {
     color = vec3(0.06, 0.08, 0.11);
   }
 
-  // Intersect explicit near-field 3D burnt sticks, upright heather floral sprigs & golden Molinia gap-grass
   SprigHit S = traceHeatherSprigs(eye, v, terrainT, phase, openAmt, uReference);
   if (S.hit) {
     vec3 pos = eye + v * S.t;
