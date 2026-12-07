@@ -13,6 +13,12 @@ precision highp int;
 
 uniform vec2 uResolution;
 uniform float uTime;
+
+// Keep the authored phase at the 1.2-second hero frame across a three-second loop.
+float loopAngle(float rate) {
+    return 6.28318530718 * fract((uTime - 1.2) / 3.0) + 1.2 * rate;
+}
+
 uniform float uOpen;
 uniform int uLightMode;
 uniform int uCamMode;
@@ -279,7 +285,7 @@ float calcAO(vec3 p, vec3 n) {
 
 // Smooth studio light/inspection motion so anisotropic silky chatoyancy glides visibly across rings
 float inspectAngle() {
-    return (uTime != 0.0) ? 0.65 * sin(uTime * 1.25) : 0.0;
+    return 0.65 * sin(loopAngle(1.25));
 }
 
 void getLightRig(vec3 p, out vec3 keyDir, out vec3 keyCol, out vec3 fillDir, out vec3 fillCol, out vec3 rimDir, out vec3 rimCol) {
@@ -733,7 +739,7 @@ vec3 acesToneMap(vec3 x) {
 vec3 render(vec2 offset) {
     vec3 eye, at;
     float focal;
-    float camSway = (uTime != 0.0) ? 0.18 * sin(uTime * 1.15) : 0.0;
+    float camSway = 0.18 * sin(loopAngle(1.15));
     if (uCamMode == 1) {
         // ~2.5x macro right across the beveled wedge rim: intact velvet domes on left,
         // concentric bull's-eye bands, cusp sutures & silky radial fibres on right!

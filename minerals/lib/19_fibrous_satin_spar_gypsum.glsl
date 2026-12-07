@@ -14,6 +14,12 @@ precision highp int;
 
 uniform vec2 uResolution;
 uniform float uTime;
+
+// Keep the authored phase at the 1.2-second hero frame across a three-second loop.
+float loopAngle(float rate) {
+    return 6.28318530718 * fract((uTime - 1.2) / 3.0) + 1.2 * rate;
+}
+
 uniform float uOpen;
 uniform int uLightMode;
 uniform int uCamMode;
@@ -315,7 +321,7 @@ float calcAO(vec3 p, vec3 n) {
 float chatoyancySweep() {
     // At t=1.2, sin(1.2*1.45 - 1.74) = 0 -> places the razor cat's-eye dead-center on the crown!
     // At t=2.2, sin(2.2*1.45 - 1.74) = +0.99 -> glides the cat's-eye cleanly across the arch!
-    float tSw = (uTime != 0.0) ? 0.92 * sin(uTime * 1.45 - 1.74) : 0.0;
+    float tSw = 0.92 * sin(loopAngle(1.45) - 1.74);
     return tSw + 0.48 * sat(uOpen);
 }
 
@@ -642,7 +648,7 @@ vec3 acesToneMap(vec3 x) {
 vec3 render(vec2 offset) {
     vec3 eye, at;
     float focal;
-    float camSway = (uTime != 0.0) ? 0.14 * sin(uTime * 1.15) : 0.0;
+    float camSway = 0.14 * sin(loopAngle(1.15));
     if (uCamMode == 1) {
         // ~2.5x macro framing BOTH the blazing perpendicular cat's-eye silk ribbon crossing
         // razor-straight parallel gypsum fibres AND the crisp stepped {010} cleavage terrace!
