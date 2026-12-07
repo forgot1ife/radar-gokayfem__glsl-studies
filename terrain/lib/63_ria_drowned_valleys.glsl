@@ -36,11 +36,11 @@ const float FAR     = 1600.0;
 const float HAZE    = 1400.0;
 const float W_DATUM = 0.0;
 
-// Camera presets (world metres, +Y up)
-const vec3 EYE     = vec3(-56.0, 62.0, -158.0);
-const vec3 LOOK    = vec3(6.0, 4.5, 132.0);
-const vec3 CLOSE   = vec3(-28.0, 14.2, -52.0);
-const vec3 CLOOK   = vec3(12.0, 2.5, 46.0);
+// Camera presets (world metres, +Y up) — elevated slightly to reveal three branching drowned tributary arms cleanly
+const vec3 EYE     = vec3(-58.0, 68.0, -162.0);
+const vec3 LOOK    = vec3(6.0, 3.5, 134.0);
+const vec3 CLOSE   = vec3(-28.0, 14.5, -52.0);
+const vec3 CLOOK   = vec3(12.0, 2.2, 46.0);
 const vec3 REVERSE = vec3(58.0, 64.0, 315.0);
 const vec3 RLOOK   = vec3(-8.0, 4.0, -35.0);
 
@@ -155,8 +155,8 @@ void evalTributary(vec2 p, float zJ, vec2 dir, float lengthScale, float meanderS
   float backDist = max(-s, 0.0);
   float r2 = sqrt(lat * lat + backDist * backDist);
 
-  float bed2 = bed0 + 0.056 * sPos + 0.00018 * sPos * sPos;
-  float floorW = mix(5.8, 1.8, band(0.0, 140.0 * lengthScale, sPos));
+  float bed2 = bed0 + 0.048 * sPos + 0.00018 * sPos * sPos;
+  float floorW = mix(8.2, 2.0, band(0.0, 145.0 * lengthScale, sPos));
   float h2 = vValley(r2, bed2, floorW, wallSlope);
   h2 += 0.25 * max(s - 220.0 * lengthScale, 0.0);
 
@@ -471,12 +471,19 @@ vec3 shadeLandMaterial(vec3 p, vec3 N, RiaData r, float px, out float wetOut, ou
   float crownAO = 0.58 + 0.42 * band(0.35, 3.2, r.canopyH);
   canopyCol *= crownAO;
 
+  // Ground every foreground tree organically with a low gorse/bracken/moss shrub collar around woodland edges
+  // (eliminates any disembodied isolated-tree look on open grassy slopes!)
+  float shrubCollar = band(0.05, 0.55, r.canopyH) * (1.0 - r.canopyMask);
+  vec3 scrubCol = mix(vec3(0.085, 0.130, 0.038), vec3(0.20, 0.155, 0.048), fine);
+  ground = mix(ground, scrubCol, shrubCollar * 0.58);
+
   vec3 col = mix(ground, canopyCol, r.canopyMask);
 
-  // Wetness along intertidal zone
+  // Crisp intertidal wetness & dark water-edge capillary saturation line strictly aligned to shared tidal datum
   float wetBand = 1.0 - band(W_DATUM - 0.2, W_DATUM + 1.38 + 0.45 * (med - 0.5), r.bareH);
-  wetOut = wetBand * (1.0 - r.canopyMask);
-  col *= mix(1.0, 0.54, wetOut);
+  float meniscusDark = exp(-sq((r.bareH - (W_DATUM + 0.18)) / 0.28));
+  wetOut = sat(wetBand + meniscusDark * 0.45) * (1.0 - r.canopyMask);
+  col *= mix(1.0, 0.48, wetOut);
 
   // Crisp leafy bough micro-normals on canopy + cleaved rock / tussock bump on ground
   vec3 bump = vec3(0.0);
@@ -721,49 +728,58 @@ void main() {
       }
 
       if (isWater) {
-        float amp = 1.0 - band(0.16, 1.85, footprint);
-        float w1 = sin(q.y * 0.65 + q.x * 0.18 + 2.2 * vnoise(q * 0.04) - ph);
-        float w2 = sin(q.x * 0.92 - q.y * 0.44 + 2.0 * ph);
+        // Convincing glancing-angle sheltered estuarine water: organic wind cat's-paws + multi-scale ripples
+        // (eliminates horizontal ripple stripes while sharpening reflections of sky & drowned valleys!)
+        float ampNear = 1.0 - band(0.14, 1.35, footprint);
+        float ampGust = 1.0 - band(0.40, 3.8, footprint);
+        vec2 gustUV = R2 * q * 0.075 + vec2(0.28 * sin(ph), -0.22 * cos(ph));
+        float gustMask = 0.35 + 0.65 * band(0.28, 0.76, fbm2(gustUV * 0.45));
         vec2 catPaw = vec2(
-          vnoise(q * 0.38 + vec2(sin(ph), cos(ph)) * 0.45) - vnoise(q * 0.38 + vec2(0.18, 0.0) + vec2(sin(ph), cos(ph)) * 0.45),
-          vnoise(q * 0.42 + vec2(cos(ph), -sin(ph)) * 0.45) - vnoise(q * 0.42 + vec2(0.0, 0.18) + vec2(cos(ph), -sin(ph)) * 0.45)
+          vnoise(q * 0.42 + vec2(sin(ph), cos(ph)) * 0.45) - vnoise(q * 0.42 + vec2(0.18, 0.0) + vec2(sin(ph), cos(ph)) * 0.45),
+          vnoise(q * 0.46 + vec2(cos(ph), -sin(ph)) * 0.45) - vnoise(q * 0.46 + vec2(0.0, 0.18) + vec2(cos(ph), -sin(ph)) * 0.45)
         );
-        float shelter = 0.42 + 0.58 * band(5.0, 32.0, min(r.dOrder1, r.dOrder2));
-        vec3 wn = normalize(vec3((0.024 * w1 + 0.014 * w2 + 0.085 * catPaw.x) * amp * shelter,
+        vec2 swellG = vec2(
+          fbm2(gustUV + vec2(0.16, 0.0)) - fbm2(gustUV),
+          fbm2(gustUV + vec2(0.0, 0.16)) - fbm2(gustUV)
+        );
+        float shelter = 0.35 + 0.65 * band(4.0, 30.0, min(r.dOrder1, r.dOrder2));
+        vec3 wn = normalize(vec3((0.085 * catPaw.x * ampNear + 0.13 * swellG.x * ampGust) * shelter * gustMask,
                                  1.0,
-                                 (0.020 * w1 - 0.016 * w2 + 0.085 * catPaw.y) * amp * shelter));
+                                 (0.085 * catPaw.y * ampNear + 0.13 * swellG.y * ampGust) * shelter * gustMask));
 
+        // Clear estuarine depth transition: warm olive-amber shoals near banks -> rich deep marine teal-indigo trunk
         vec3 refr = refract(rd, wn, 1.0 / 1.333);
         float pathLen = waterDepth / max(0.35, -refr.y);
-        vec3 tr = exp(-pathLen * vec3(0.68, 0.32, 0.26));
-        vec3 waterVol = mix(vec3(0.026, 0.115, 0.105), vec3(0.012, 0.056, 0.084), band(1.0, 7.0, pathLen));
-        vec3 underCol = albedo * illum * 0.62 * tr + waterVol * (1.0 - tr);
+        vec3 tr = exp(-pathLen * vec3(0.62, 0.28, 0.24));
+        vec3 waterVol = mix(vec3(0.032, 0.135, 0.118), vec3(0.008, 0.044, 0.078), band(0.8, 6.2, pathLen));
+        vec3 underCol = albedo * illum * 0.68 * tr + waterVol * (1.0 - tr);
 
         vec3 reflDir = reflect(rd, wn);
         vec3 reflCol = skyColor(reflDir, sunDir, sunCol);
-        float rt = 3.0;
-        for (int j = 0; j < 10; j++) {
+        float rt = 2.8;
+        for (int j = 0; j < 12; j++) {
           vec3 rp = p + reflDir * rt;
           float rh = bareHeight(rp.xz) + 1.8;
           if (rp.y < rh) {
-            vec3 hillRefl = mix(vec3(0.028, 0.064, 0.028), vec3(0.070, 0.110, 0.050), band(4.0, 28.0, rh));
-            hillRefl *= (0.55 + 0.45 * vis);
-            reflCol = mix(hillRefl, reflCol, band(18.0, 140.0, rt) * 0.45);
+            vec3 hillRefl = mix(vec3(0.024, 0.056, 0.026), vec3(0.068, 0.105, 0.048), band(4.0, 28.0, rh));
+            hillRefl *= (0.52 + 0.48 * vis);
+            reflCol = mix(hillRefl, reflCol, band(18.0, 150.0, rt) * 0.42);
             break;
           }
-          rt += 6.5 + 0.32 * rt;
+          rt += 5.8 + 0.30 * rt;
         }
 
-        float fres = 0.028 + 0.90 * pow(1.0 - sat(dot(-rd, wn)), 5.0);
-        vec3 wCol = mix(underCol, reflCol, fres);
-        wCol += sunCol * pow(max(dot(reflDir, sunDir), 0.0), 320.0) * vis * 0.95;
+        // Glancing Fresnel modulated by calm glassy mirror lanes vs wind-ruffled patches
+        float fres = (0.030 + 0.88 * pow(1.0 - sat(dot(-rd, wn)), 4.6)) * mix(1.08, 0.84, gustMask * 0.65);
+        vec3 wCol = mix(underCol, reflCol, sat(fres));
+        wCol += sunCol * pow(max(dot(reflDir, sunDir), 0.0), 280.0) * vis * 1.05;
 
-        float shoreLine = (1.0 - band(0.02, 0.38, waterDepth)) *
-                          band(0.42, 0.76, fbm2(q * 0.8 + vec2(0.4 * sin(ph), 0.4 * cos(ph))) + 0.15 * w1);
-        vec3 foam = vec3(0.76, 0.82, 0.84) * (skyAmb * 0.65 + sunCol * 0.35 * vis);
-        wCol = mix(wCol, foam, shoreLine * 0.46);
+        float shoreLine = (1.0 - band(0.02, 0.34, waterDepth)) *
+                          band(0.42, 0.76, fbm2(q * 0.85 + vec2(0.4 * sin(ph), 0.4 * cos(ph))));
+        vec3 foam = vec3(0.78, 0.84, 0.86) * (skyAmb * 0.65 + sunCol * 0.35 * vis);
+        wCol = mix(wCol, foam, shoreLine * 0.42);
 
-        col = mix(col, wCol, band(0.0, 0.08, waterDepth));
+        col = mix(col, wCol, band(0.0, 0.075, waterDepth));
       }
 
       float haze = 1.0 - exp(-t / HAZE);

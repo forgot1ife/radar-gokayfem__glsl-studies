@@ -440,55 +440,65 @@ void evalMaterial(vec3 p, vec3 N, StairData st, float px, float waterY,
   float fadeBig = 1.0 - band(0.032, 0.20, px);
   float fadeMed = 1.0 - band(0.012, 0.09, px);
 
-  // Luminous bleached quartzite-buff shingle crests vs cooler damp grey swale gravel
-  vec3 shingleCrest = mix(vec3(0.46, 0.45, 0.41), vec3(0.60, 0.57, 0.50), med);
-  vec3 shingleSwale = mix(vec3(0.22, 0.23, 0.25), vec3(0.32, 0.31, 0.29), med);
-  vec3 cobbleCol = mix(shingleSwale, shingleCrest, sat(0.18 + 0.74 * st.ridgeCrest + 0.14 * (macro - 0.5)));
+  // Physically differentiated raised-beach chronosequence:
+  // Active shore = clean wet dark/grey shingle -> Bench 1 = bright bleached pale quartzite ->
+  // Bench 2 = warm buff-grey + subtle map lichen -> Bench 3 & 4 = olive-moss & russet tundra swales contrasting bright pale storm crests!
+  float b1Age = band(1.8, 5.2, p.y);
+  float b2Age = band(6.4, 10.2, p.y);
+  float b3Age = band(11.6, 16.5, p.y);
+
+  vec3 shingleCrest = mix(vec3(0.42, 0.43, 0.43), vec3(0.64, 0.61, 0.54), b1Age * (0.55 + 0.45 * med));
+  // Upper older crests gain subtle warm ivory-buff weathering while staying distinctly pale against dark cliff risers
+  shingleCrest = mix(shingleCrest, vec3(0.56, 0.53, 0.44), b2Age * 0.45);
+  vec3 shingleSwale = mix(vec3(0.20, 0.22, 0.24), vec3(0.30, 0.29, 0.26), med);
+  shingleSwale = mix(shingleSwale, vec3(0.23, 0.25, 0.16), b2Age * 0.55);
+  shingleSwale = mix(shingleSwale, vec3(0.16, 0.20, 0.095), b3Age * 0.72);
+  vec3 cobbleCol = mix(shingleSwale, shingleCrest, sat(0.16 + 0.78 * st.ridgeCrest + 0.12 * (macro - 0.5)));
+
+  // Sharp geological differentiation computed BEFORE cobble bump so cobble fish-scales NEVER bleed onto steep cliff risers!
+  float slopeRock = 1.0 - band(0.74, 0.92, N.y);
+  float summitMask = band(BENCH4_Y + 0.6, BENCH4_Y + 4.2, p.y);
+  float cobbleCover = (1.0 - sat(slopeRock * 1.45 + st.cliffMask * 0.92 + st.isSkerry * 1.25)) *
+                      (1.0 - summitMask) * (1.0 - st.isDistant);
+  cobbleCover = sat(cobbleCover + st.ridgeCrest * 0.55 * (1.0 - summitMask) * (1.0 - st.isDistant) * (1.0 - st.cliffMask * 0.95));
 
   vec3 bump = vec3(0.0);
-  if (fadeBig > 0.01 && st.isDistant < 0.5) {
-    vec3 c1 = cobbleCells(q * 1.85);
-    vec3 c2 = cobbleCells(R3 * q * 3.65 + vec2(7.3, -4.1));
-    float sizeMix = sat(0.28 + 0.55 * st.ridgeCrest + 0.25 * st.talusMask);
-    // Natural coastal lithology: blue-grey gneiss, bleached pale quartzite, iron-ochre sandstone, rose granite
-    vec3 col1 = mix(vec3(0.24, 0.26, 0.29), vec3(0.60, 0.56, 0.49), c1.z);
-    col1 = mix(col1, vec3(0.44, 0.34, 0.27), band(0.65, 0.90, hash(floor(q * 1.85) + 41.0)) * 0.58);
-    vec3 col2 = mix(vec3(0.26, 0.28, 0.31), vec3(0.54, 0.51, 0.46), c2.z);
-    float crev1 = 0.72 + 0.28 * band(0.02, 0.17, c1.y);
-    float crev2 = 0.78 + 0.22 * band(0.02, 0.18, c2.y);
+  if (fadeBig > 0.01 && cobbleCover > 0.05 && st.isDistant < 0.5) {
+    vec3 c1 = cobbleCells(q * 2.10);
+    vec3 c2 = cobbleCells(R3 * q * 4.25 + vec2(7.3, -4.1));
+    float sizeMix = sat(0.26 + 0.54 * st.ridgeCrest + 0.20 * st.talusMask);
+    // Natural coastal lithology with softer realistic crevice shading (zero harsh black fish-scale outlines!)
+    vec3 col1 = mix(vec3(0.28, 0.30, 0.33), vec3(0.62, 0.58, 0.51), c1.z);
+    col1 = mix(col1, vec3(0.46, 0.36, 0.29), band(0.66, 0.90, hash(floor(q * 2.10) + 41.0)) * 0.50);
+    vec3 col2 = mix(vec3(0.30, 0.32, 0.35), vec3(0.56, 0.53, 0.47), c2.z);
+    float crev1 = 0.80 + 0.20 * band(0.02, 0.16, c1.y);
+    float crev2 = 0.84 + 0.16 * band(0.02, 0.18, c2.y);
     vec3 multiClast = mix(col2 * crev2, col1 * crev1, sizeMix);
-    cobbleCol = mix(cobbleCol, multiClast, fadeBig * (0.55 + 0.32 * st.ridgeCrest));
+    cobbleCol = mix(cobbleCol, multiClast, fadeBig * cobbleCover * (0.48 + 0.32 * st.ridgeCrest));
 
     float e = 0.045;
     float h0 = mix(sq(1.0 - band(0.14, 0.56, c2.x)), sq(1.0 - band(0.14, 0.56, c1.x)), sizeMix);
-    float hx = mix(sq(1.0 - band(0.14, 0.56, cobbleCells(R3 * (q + vec2(e, 0.0)) * 3.65 + vec2(7.3, -4.1)).x)),
-                   sq(1.0 - band(0.14, 0.56, cobbleCells((q + vec2(e, 0.0)) * 1.85).x)), sizeMix);
-    float hz = mix(sq(1.0 - band(0.14, 0.56, cobbleCells(R3 * (q + vec2(0.0, e)) * 3.65 + vec2(7.3, -4.1)).x)),
-                   sq(1.0 - band(0.14, 0.56, cobbleCells((q + vec2(0.0, e)) * 1.85).x)), sizeMix);
-    bump += vec3(h0 - hx, 0.0, h0 - hz) * (1.75 * fadeBig);
+    float hx = mix(sq(1.0 - band(0.14, 0.56, cobbleCells(R3 * (q + vec2(e, 0.0)) * 4.25 + vec2(7.3, -4.1)).x)),
+                   sq(1.0 - band(0.14, 0.56, cobbleCells((q + vec2(e, 0.0)) * 2.10).x)), sizeMix);
+    float hz = mix(sq(1.0 - band(0.14, 0.56, cobbleCells(R3 * (q + vec2(0.0, e)) * 4.25 + vec2(7.3, -4.1)).x)),
+                   sq(1.0 - band(0.14, 0.56, cobbleCells((q + vec2(0.0, e)) * 2.10).x)), sizeMix);
+    bump += vec3(h0 - hx, 0.0, h0 - hz) * (1.25 * fadeBig * cobbleCover);
   }
-  if (fadeMed > 0.01 && st.isDistant < 0.5) {
-    vec3 cFine = cobbleCells(R2 * q * 6.8 + vec2(-3.4, 9.1));
-    cobbleCol *= mix(1.0, (0.90 + 0.20 * cFine.z) * (0.84 + 0.16 * band(0.02, 0.18, cFine.y)), fadeMed * 0.58);
+  if (fadeMed > 0.01 && cobbleCover > 0.05 && st.isDistant < 0.5) {
+    vec3 cFine = cobbleCells(R2 * q * 7.2 + vec2(-3.4, 9.1));
+    cobbleCol *= mix(1.0, (0.92 + 0.16 * cFine.z) * (0.88 + 0.12 * band(0.02, 0.18, cFine.y)), fadeMed * cobbleCover * 0.55);
   }
 
   // Dark weathered metamorphic quartzite-slate bedrock on steep paleo-cliff risers, skerry & summit tors
+  // Deliberately darker & cooler than the bleached pale shingle benches so every paleo step separates crisply!
   float rockCrack = ridge3(q * 0.32 + vec2(p.y * 0.25, -p.y * 0.14));
   float strata = mix(0.5 + 0.5 * sin(p.y * 1.75 + 3.4 * macro + 0.20 * q.x), 0.5, st.isDistant);
-  vec3 cliffCharcoal = vec3(0.068, 0.078, 0.094);
-  vec3 cliffOchre    = vec3(0.22, 0.195, 0.165);
+  vec3 cliffCharcoal = vec3(0.052, 0.062, 0.078);
+  vec3 cliffOchre    = vec3(0.19, 0.165, 0.138);
   vec3 bedrock = mix(cliffCharcoal, cliffOchre, 0.45 * med + 0.35 * strata + 0.20 * rockCrack);
-  bedrock *= mix(0.70 + 0.44 * rockCrack, 0.90 + 0.18 * macro, st.isDistant);
-  // Subtle iron-oxide rust streaks weeping down fractured paleo-cliff faces
-  float ironStain = st.cliffMask * band(0.52, 0.80, fbm(vec2(q.y * 0.18, p.y * 0.08) + 4.0)) * (1.0 - st.isDistant);
-  bedrock = mix(bedrock, vec3(0.26, 0.165, 0.095), ironStain * 0.48);
-
-  // Sharp geological differentiation: dark fractured rock on risers/talus/skerry vs pale rounded shingle on benches!
-  float slopeRock = 1.0 - band(0.70, 0.91, N.y);
-  float summitMask = band(BENCH4_Y + 0.6, BENCH4_Y + 4.2, p.y);
-  float cobbleCover = (1.0 - sat(slopeRock * 1.35 + st.cliffMask * 0.85 + st.isSkerry * 1.2)) *
-                      (1.0 - summitMask) * (1.0 - st.isDistant);
-  cobbleCover = sat(cobbleCover + st.ridgeCrest * 0.52 * (1.0 - summitMask) * (1.0 - st.isDistant) * (1.0 - st.cliffMask * 0.8));
+  bedrock *= mix(0.68 + 0.44 * rockCrack, 0.90 + 0.18 * macro, st.isDistant);
+  float ironStain = st.cliffMask * band(0.50, 0.80, fbm(vec2(q.y * 0.18, p.y * 0.08) + 4.0)) * (1.0 - st.isDistant);
+  bedrock = mix(bedrock, vec3(0.24, 0.145, 0.080), ironStain * 0.52);
 
   vec3 base = mix(bedrock, cobbleCol, cobbleCover);
   // Angular frost-shattered scree talus apron darkening the rear bench foot beneath each cliff riser
@@ -726,29 +736,40 @@ void main() {
 
       if (depth > 0.002) {
         float ph = animPhase();
-        float amp = 1.0 - band(0.14, 1.45, footprint);
-        vec2 wuv = q * 0.52;
+        // Multi-scale glancing-angle wind-chop & swell normals (zero horizontal grating in mid-sound!)
+        float ampNear = 1.0 - band(0.10, 0.95, footprint);
+        float ampWind = 1.0 - band(0.35, 3.2, footprint);
+        vec2 wuv = q * 0.48;
         vec2 capGrad = vec2(
           vnoise(wuv * 3.1 + vec2(sin(ph), cos(ph)) * 0.45) - vnoise(wuv * 3.1 + vec2(0.18, 0.0) + vec2(sin(ph), cos(ph)) * 0.45),
           vnoise(wuv * 3.4 + vec2(cos(ph), -sin(ph)) * 0.45) - vnoise(wuv * 3.4 + vec2(0.0, 0.18) + vec2(cos(ph), -sin(ph)) * 0.45)
         );
-        float swellTilt = 0.062 * cos(swashPhase);
-        vec3 wn = normalize(vec3((swellTilt + 0.13 * capGrad.x) * amp, 1.0,
-                                 (0.030 * cos(swashPhase * 1.4) + 0.13 * capGrad.y) * amp));
+        // Broader wind-driven sea gusts that stay convincing at glancing angles without parallel lines
+        vec2 windUV = R2 * q * 0.14 + vec2(0.35 * sin(ph), -0.25 * cos(ph));
+        vec2 windGrad = vec2(
+          fbm2(windUV + vec2(0.15, 0.0)) - fbm2(windUV),
+          fbm2(windUV + vec2(0.0, 0.15)) - fbm2(windUV)
+        );
+        float swellTilt = 0.055 * cos(swashPhase) * ampNear;
+        vec3 wn = normalize(vec3(swellTilt + 0.12 * capGrad.x * ampNear + 0.18 * windGrad.x * ampWind,
+                                 1.0,
+                                 0.028 * cos(swashPhase * 1.4) * ampNear + 0.12 * capGrad.y * ampNear + 0.18 * windGrad.y * ampWind));
 
         vec3 refr = refract(rd, wn, 1.0 / 1.333);
         float pathLen = depth / max(0.35, -refr.y);
-        vec3 tr = exp(-pathLen * vec3(0.56, 0.22, 0.17));
-        vec3 waterBody = mix(vec3(0.024, 0.125, 0.135), vec3(0.011, 0.050, 0.088), band(0.9, 7.5, pathLen));
+        vec3 tr = exp(-pathLen * vec3(0.56, 0.21, 0.16));
+        vec3 waterBody = mix(vec3(0.022, 0.130, 0.142), vec3(0.009, 0.042, 0.078), band(0.9, 7.0, pathLen));
         float sss = pow(sat(dot(rd, sunDir)), 3.0) * (0.35 + 0.65 * vis);
         waterBody += vec3(0.03, 0.16, 0.15) * sss * (1.0 - band(1.5, 8.0, depth));
 
         vec3 underCol = albedo * illum * 0.78 * tr + waterBody * (1.0 - tr);
         vec3 reflDir = reflect(rd, wn);
         vec3 reflSky = skyColor(reflDir, sunDir, sunCol);
-        float fres = 0.025 + 0.90 * pow(1.0 - sat(dot(-rd, wn)), 5.0);
-        vec3 waterCol = mix(underCol, reflSky * (0.68 + 0.32 * vis), fres);
-        waterCol += sunCol * pow(max(dot(reflDir, sunDir), 0.0), 280.0) * vis * 0.88;
+        // Realistic Schlick Fresnel modulated by subtle wind-gust roughness at glancing angles
+        float windStreak = 0.78 + 0.22 * fbm2(q * vec2(0.022, 0.065) + vec2(0.2 * sin(ph), 0.0));
+        float fres = (0.025 + 0.84 * pow(1.0 - sat(dot(-rd, wn)), 4.6)) * windStreak;
+        vec3 waterCol = mix(underCol, reflSky * (0.66 + 0.34 * vis), fres);
+        waterCol += sunCol * pow(max(dot(reflDir, sunDir), 0.0), 260.0) * vis * 0.92;
 
         // Delicate translucent reticulated swash lace & curling breaker line
         float foamCells = ridge2(q * 1.45 + vec2(0.5 * sin(ph), 0.5 * cos(ph)));

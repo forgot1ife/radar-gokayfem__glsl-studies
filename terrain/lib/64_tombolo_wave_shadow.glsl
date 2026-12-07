@@ -235,10 +235,11 @@ float depositionalSandHeight(vec2 p, float eW, float eE, float shadowCalm) {
 
   float zNorm = (p.y - 14.0) / 56.0;
   float flareMainland = 46.0 * sq(max(-zNorm, 0.0)) * (1.0 + 0.5 * band(-42.0, -70.0, p.y));
-  float flareIsland   = 28.0 * sq(max( zNorm, 0.0));
+  // Smooth generous cuspate flare wrapping seamlessly around the southern leeward toe of the offshore island!
+  float flareIsland   = 38.0 * sq(max( zNorm, 0.0)) * (1.0 + 0.45 * band(52.0, 78.0, p.y));
   float neckHalfW = 10.5 + flareMainland + flareIsland;
 
-  float zSpan = band(-84.0, -56.0, p.y) * (1.0 - band(68.0, 88.0, p.y));
+  float zSpan = band(-84.0, -56.0, p.y) * (1.0 - band(76.0, 96.0, p.y));
 
   float barProfile = exp(-sq(dx / max(neckHalfW, 1.0)));
   float shoalW = neckHalfW + 25.0 + 8.0 * sin(p.y * 0.055);
@@ -472,10 +473,11 @@ void evalMaterial(vec3 p, vec3 N, TomboloData td, float px, float datum,
 
   albedo = mix(headlandMat, sandMat, td.sandMask);
 
-  // Active wet swash & intertidal bar saturation band
-  float swashLimit = datum + 0.88 + 0.34 * (med - 0.5);
+  // Active wet swash & intertidal bar saturation band: warm rich golden-amber wet sand (never muddy grey!)
+  float swashLimit = datum + 0.92 + 0.34 * (med - 0.5);
   wetMask = (1.0 - band(datum - 0.15, swashLimit, p.y)) * (1.0 - td.grassMask);
-  albedo *= mix(1.0, mix(0.44, 0.56, td.sandMask), wetMask);
+  vec3 wetTint = mix(vec3(0.42, 0.43, 0.45), vec3(0.72, 0.65, 0.54), td.sandMask);
+  albedo *= mix(vec3(1.0), wetTint, wetMask);
 
   // Crisp fractured cliff cleavage & rock micro-normals (adds real tactile granite/gneiss crunch!)
   vec3 bump = vec3(0.0);
@@ -695,15 +697,22 @@ void main() {
 
       if (isWater) {
         float ph = animPhase();
-        // Smooth footprint attenuation prevents any offshore horizon wave grating!
-        float amp = 1.0 - band(0.10, 1.15, footprint);
+        // Convincing glancing-angle ocean water: fade planar offshore swell smoothly with footprint while keeping
+        // wind-driven chop & crisp curved diffracted pocket-bay waves (zero offshore horizontal grating!)
+        float ampWave = (1.0 - band(0.08, 0.62, footprint)) * (0.35 + 0.65 * (1.0 - wf.shoalRatio));
+        float ampChop = 1.0 - band(0.28, 2.8, footprint);
         vec2 cap = vec2(
           vnoise(q * 0.55 + vec2(sin(ph), cos(ph)) * 0.45) - vnoise(q * 0.55 + vec2(0.18, 0.0) + vec2(sin(ph), cos(ph)) * 0.45),
           vnoise(q * 0.58 + vec2(cos(ph), -sin(ph)) * 0.45) - vnoise(q * 0.58 + vec2(0.0, 0.18) + vec2(cos(ph), -sin(ph)) * 0.45)
         );
-        vec3 wn = normalize(vec3((-wf.grad.x * 1.75 + 0.105 * cap.x) * amp,
+        vec2 oceanUV = R2 * q * 0.11 + vec2(0.32 * sin(ph), -0.24 * cos(ph));
+        vec2 chopG = vec2(
+          fbm2(oceanUV + vec2(0.16, 0.0)) - fbm2(oceanUV),
+          fbm2(oceanUV + vec2(0.0, 0.16)) - fbm2(oceanUV)
+        );
+        vec3 wn = normalize(vec3(-wf.grad.x * 1.95 * ampWave + 0.085 * cap.x * ampWave + 0.16 * chopG.x * ampChop,
                                  1.0,
-                                 (-wf.grad.y * 1.75 + 0.105 * cap.y) * amp));
+                                 -wf.grad.y * 1.95 * ampWave + 0.085 * cap.y * ampWave + 0.16 * chopG.y * ampChop));
 
         vec3 refr = refract(rd, wn, 1.0 / 1.333);
         float pathLen = depth / max(0.38, -refr.y);
@@ -711,21 +720,26 @@ void main() {
         float bedH = terrainHeight(bedUV);
         float truePath = max(0.0, wY - bedH) / max(0.38, -refr.y);
 
-        vec3 tr = exp(-truePath * vec3(0.45, 0.13, 0.082));
+        // Rich coastal water-depth contrast: sunlit aquamarine over shallow shoaling bars ->
+        // clear sapphire-teal in mid pocket bays -> deep pelagic cobalt-navy offshore
+        vec3 tr = exp(-truePath * vec3(0.52, 0.145, 0.088));
         float caust = sq(ridge2(bedUV * 0.45 + vec2(0.35 * sin(ph), 0.35 * cos(ph))));
-        vec3 bedCol = mix(vec3(0.15, 0.14, 0.125), vec3(0.76, 0.68, 0.52), td.sandMask) *
+        vec3 bedCol = mix(vec3(0.13, 0.125, 0.115), vec3(0.78, 0.70, 0.52), td.sandMask) *
                       (skyAmb * 0.85 + sunCol * max(0.18, sunDir.y) * vis) *
                       (0.86 + 0.28 * caust * exp(-0.24 * truePath));
-        vec3 volShallow = vec3(0.020, 0.34, 0.37);
-        vec3 volDeep    = vec3(0.008, 0.058, 0.168);
-        vec3 waterVol   = mix(volShallow, volDeep, band(1.4, 9.5, truePath));
+        vec3 volShallow = vec3(0.018, 0.36, 0.38);
+        vec3 volMid     = vec3(0.010, 0.16, 0.28);
+        vec3 volDeep    = vec3(0.005, 0.036, 0.125);
+        vec3 waterVol   = mix(volShallow, volMid, band(1.0, 4.2, truePath));
+        waterVol        = mix(waterVol, volDeep, band(3.8, 9.8, truePath));
         vec3 underCol   = bedCol * tr + waterVol * (1.0 - tr);
 
         vec3 reflDir = reflect(rd, wn);
         vec3 reflSky = skyColor(reflDir, sunDir, sunCol);
-        float fres = 0.024 + 0.91 * pow(1.0 - sat(dot(-rd, wn)), 5.0);
-        vec3 wCol = mix(underCol, reflSky * (0.70 + 0.30 * vis), fres);
-        wCol += sunCol * pow(max(dot(reflDir, sunDir), 0.0), 340.0) * vis * 0.92;
+        float windGust = 0.78 + 0.22 * fbm2(q * vec2(0.025, 0.055) + vec2(0.2 * sin(ph), 0.0));
+        float fres = (0.024 + 0.86 * pow(1.0 - sat(dot(-rd, wn)), 4.6)) * windGust;
+        vec3 wCol = mix(underCol, reflSky * (0.68 + 0.32 * vis), fres);
+        wCol += sunCol * pow(max(dot(reflDir, sunDir), 0.0), 320.0) * vis * 0.98;
 
         // Crisp reticulated surf along opposing diffracted wave crests & twin pocket beach swash
         float foamTex = fbm(q * 0.62 + vec2(0.4 * sin(ph), 0.4 * cos(ph)));
