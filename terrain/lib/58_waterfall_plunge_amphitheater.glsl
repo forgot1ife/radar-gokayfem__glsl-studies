@@ -207,26 +207,31 @@ float mapTerrainEx(vec3 p, out float outUndercut, out float outIsCaprock, out fl
   outUndercut = sat(recess / 9.8);
   float dWall3D = dWall2D - recess;
 
-  // 1) World-space irregular polygonal columnar basalt caprock (replaces uniform radial flutes!)
-  //    Each Voronoi prism has its own face offset, horizontal cross-joint notches, and sharp edge crevices.
+  // 1) World-space 100% Lipschitz-continuous polygonal columnar basalt caprock!
+  //    Uses ONLY continuous Voronoi border distance bc.y (zero discontinuous bc.z cell jumps in the SDF!),
+  //    eliminating every jagged raymarch sliver while carving crisp vertical hexagonal basalt prisms & crevices.
   float isCap = band(CAP_BOT - 0.5, CAP_BOT + 0.6, p.y) * (1.0 - band(CAP_TOP + 0.2, CAP_TOP + 1.8, p.y));
   outIsCaprock = isCap;
   float capDisp = 0.0;
   if (isCap > 0.01 && abs(dWall3D) < 8.0) {
-    vec3 bc = basaltColumns(q / 1.42);
-    float colStep = (bc.z - 0.5) * 0.68;                    // tall continuous polygonal basalt prism step
-    float colCrack = (1.0 - band(0.02, 0.14, bc.y)) * 0.44; // crisp vertical hexagonal column joints
-    float crossJoint = (1.0 - band(0.02, 0.09, abs(fract(p.y * 0.16 + bc.z * 3.7) - 0.5))) * 0.09;
-    capDisp = (colStep - colCrack - crossJoint) * isCap;
+    vec3 bc = basaltColumns(q / 1.48);
+    // Smooth polygonal column face bulge peaking inside each prism & dropping cleanly into deep V-joints at bc.y -> 0
+    float prismFace = 0.55 * band(0.03, 0.26, bc.y);
+    float colCrack = (1.0 - band(0.01, 0.12, bc.y)) * 0.42;
+    // Gentle continuous horizontal fracture ledges warped by smooth fbm (no discontinuous bc.z jumps!)
+    float crossJoint = (1.0 - band(0.02, 0.10, abs(fract(p.y * 0.22 + fbm3(q * 0.12) * 1.4) - 0.5))) * 0.10;
+    capDisp = (prismFace - colCrack - crossJoint) * isCap;
   }
 
-  // 2) Irregular fractured sedimentary shale ledges strictly BELOW CAP_BOT (zero uniform sine stripes!)
+  // 2) Irregular fractured sedimentary shale ledges & wave-scoured basal waterline notch strictly below CAP_BOT
   float belowCap = band(0.2, 2.2, p.y) * (1.0 - band(CAP_BOT - 1.2, CAP_BOT + 0.3, p.y));
   float shaleLedge = 0.0;
   if (belowCap > 0.01 && abs(dWall3D) < 10.0) {
     float irrBed = fbm3(vec2(q.x * 0.08 + q.y * 0.07, p.y * 0.55)) - 0.5;
     float rockBlock = ridge3(vec2(q.x * 0.15 - q.y * 0.12, p.y * 0.28)) - 0.45;
-    shaleLedge = (irrBed * 1.45 + rockBlock * 1.10) * belowCap;
+    // Credible wave-scoured basal notch at the plunge-pool waterline (y ~ 0..1.8 m)
+    float waveNotch = -0.75 * exp(-sq((p.y - 0.55) / 0.85)) * (1.0 - band(16.0, 28.0, rPool));
+    shaleLedge = (irrBed * 1.45 + rockBlock * 1.10 + waveNotch) * belowCap;
   }
   float wallNoise = 1.45 * (fbm3(q * 0.10 + vec2(0.0, p.y * 0.045)) - 0.5);
 
@@ -474,16 +479,22 @@ vec3 rockMaterial(vec3 p, vec3 N, float undercut, float isCap, float isBoulder, 
   float fine = fbm3(q * 0.85 + p.y * 0.45);
   float aboveCap = band(CAP_TOP - 0.4, CAP_TOP + 2.4, p.y);
 
-  // 1) Resistant polygonal columnar basalt caprock: tall dark volcanic basalt prisms with subtle rust-iron patina
-  vec3 bc = basaltColumns(q / 1.42);
-  float colCrack = 1.0 - band(0.02, 0.13, bc.y);
-  float crossCrack = 1.0 - band(0.02, 0.08, abs(fract(p.y * 0.16 + bc.z * 3.7) - 0.5));
-  vec3 basDark = vec3(0.068, 0.074, 0.086);
-  vec3 basMid  = vec3(0.155, 0.152, 0.148);
-  vec3 basRust = vec3(0.265, 0.190, 0.135);
-  vec3 capCol = mix(basDark, basMid, 0.25 + 0.65 * bc.z);
-  capCol = mix(capCol, basRust, band(0.45, 0.82, macro + 0.22 * bc.z) * 0.52);
-  capCol *= 1.0 - sat(colCrack * 0.58 + crossCrack * 0.22);
+  // 1) Resistant polygonal columnar basalt caprock: tall dark volcanic basalt prisms with subtle rust-iron & lichen patina
+  vec3 bc = basaltColumns(q / 1.48);
+  float colCrack = 1.0 - band(0.015, 0.13, bc.y);
+  float crossCrack = 1.0 - band(0.02, 0.09, abs(fract(p.y * 0.22 + fbm3(q * 0.12) * 1.4) - 0.5));
+  // Soften per-column color tint toward dark mortar near Voronoi border so color transitions never alias
+  float colTint = mix(0.35, bc.z, band(0.02, 0.12, bc.y));
+  vec3 basDark = vec3(0.072, 0.078, 0.090);
+  vec3 basMid  = vec3(0.165, 0.162, 0.156);
+  vec3 basRust = vec3(0.275, 0.195, 0.138);
+  vec3 capCol = mix(basDark, basMid, 0.25 + 0.65 * colTint);
+  capCol = mix(capCol, basRust, band(0.45, 0.82, macro + 0.22 * colTint) * 0.50);
+  // Subtle dry pale-olive highland lichen patches on outer caprock columns away from heavy mist
+  float dryZone = band(14.0, 30.0, length(q - vec2(0.0, 36.0)));
+  float lichen = dryZone * band(0.56, 0.80, fbm3(q * 0.55 + p.y * 0.35));
+  capCol = mix(capCol, vec3(0.24, 0.26, 0.19), lichen * 0.34);
+  capCol *= 1.0 - sat(colCrack * 0.58 + crossCrack * 0.20);
 
   // 2) Soft fractured wet laminated shale retreat face STRICTLY below CAP_BOT (irregular rock beds, zero sine corduroy!)
   float irrBed = fbm3(vec2(q.x * 0.08 + q.y * 0.07, p.y * 0.58));
@@ -520,12 +531,19 @@ vec3 rockMaterial(vec3 p, vec3 N, float undercut, float isCap, float isBoulder, 
   vec3 greenCol = mix(alpineHeath, lushMoss, sat(sprayZone + isBoulder));
   col = mix(col, greenCol, sat(mossMask * 0.88));
 
-  // 5) Wet glossy darkening inside dripping spray zone, undercut grotto & riverbanks (keeps shadow floor >= 0.09!)
-  float wetSpray = sat(undercut * 1.15 + (1.0 - band(12.0, 28.0, length(q - vec2(0.0, 36.0)))) * (1.0 - band(19.0, 24.5, p.y)));
-  float wetShore = 1.0 - band(0.0, 1.8, p.y);
+  // 5) Credible water-contact & spray-zone wetness: jet-dark splash collar at pool/boulder waterline (0..1.4 m),
+  //    dripping spray saturation inside the amphitheater grotto, and wet channel lip!
+  float wetSpray = sat(undercut * 1.18 + (1.0 - band(10.0, 26.0, length(q - vec2(0.0, 36.0)))) * (1.0 - band(19.0, 24.5, p.y)));
+  float waterLineY = min(0.0, q.y - 6.0) * 0.045;
+  float hAboveWater = p.y - waterLineY;
+  // Crisp capillary wet splash collar hugging the pool waterline and emergent boulder bases
+  float wetCollar = 1.0 - band(-0.05, 1.35 + 0.35 * fbm3(q * 0.65), hAboveWater);
   float wetUpper = (1.0 - band(4.5, 7.6, abs(q.x))) * band(34.0, 48.0, q.y) * (1.0 - band(22.2, 24.2, p.y));
-  float wet = sat(max(wetSpray, max(wetShore, wetUpper)));
-  col *= mix(1.0, 0.58, wet);
+  float wet = sat(max(wetSpray * 0.85, max(wetCollar, wetUpper)));
+  // Moss cannot survive right inside the scour splash collar (< 0.45 m above water): bare dark wet rock right at waterline!
+  float scourBare = 1.0 - band(0.15, 0.65, hAboveWater);
+  col = mix(col, mix(shaleDark, basDark, isBoulder), scourBare * 0.72 * (1.0 - aboveCap));
+  col *= mix(1.0, 0.52, wet);
 
   float grit = (vnoise(q * 5.2 + p.y * 3.4) - 0.5) * (1.0 - band(0.03, 0.35, footprint));
   return col * (0.92 + 0.20 * grit);
@@ -903,8 +921,13 @@ void main() {
         float boilFoam = exp(-sq(boilR / 7.2));
         float radialStreaks = band(0.46, 0.78, mix(fbm3(u1 * 1.25), fbm3(u0 * 1.25), wb)) *
                               (exp(-sq(boilR / 15.5)) * 0.88 + exp(-sq((p.z - 7.5) / 5.8)) * 0.68);
-        foam = sat(boilFoam * 0.98 + radialStreaks);
-        depth = max(0.2, 4.6 * exp(-sq(boilR / 14.0)) + 0.85);
+        // True 3D water-to-rock shoreline contact foam! Queries exact terrain SDF distance at the water surface
+        // so delicate white lap foam & swirling froth hugs EVERY fallen boulder and amphitheater cliff wall!
+        float dRockShore = max(0.0, mapTerrainFast(p));
+        float lapWave = 0.55 + 0.45 * sin(dRockShore * 6.5 - TAU * phase * 2.0 + vnoise(p.xz * 1.8) * 3.0);
+        float shoreFoam = (1.0 - band(0.04, 0.62, dRockShore)) * (0.48 + 0.52 * lapWave);
+        foam = sat(boilFoam * 0.98 + radialStreaks + shoreFoam * 0.82);
+        depth = max(0.05, min(dRockShore * 2.4, 4.6 * exp(-sq(boilR / 14.0)) + 0.85));
       } else {
         // Turbulent upper hanging-valley river racing over submerged cobbles toward the notched basalt lip!
         vec2 u0 = vec2(p.x * 0.75, p.z * 0.52 + p0 * 5.8);

@@ -283,46 +283,52 @@ float limbHeight(vec2 p, float d, float u, float outer, float yEval, bool doUnde
   float inner01 = sat(0.5 - 0.5 * outer);
 
   // Genuine 3D basal undercut recess carved into the base of concave outer cutbanks
+  // Tapered gently right at the narrowest neck pinch (x~0, z~18) so opposing overhangs stay solid bedrock without punching a tunnel!
   float recess = 0.0;
   if (doUndercut && outer > 0.12) {
     float relY = yEval - wY;
     float alcoveBell = exp(-sq((relY - 4.0) / 4.2)) * band(-2.0, 1.0, relY) * (1.0 - band(9.5, 16.0, relY));
-    recess = 6.8 * sat(outer) * alcoveBell * (0.78 + 0.22 * vnoise(p * 0.16));
+    float neckSolidGuard = 1.0 - 0.62 * exp(-dot(p - vec2(0.0, 18.0), p - vec2(0.0, 18.0)) / (28.0 * 28.0));
+    recess = 6.2 * sat(outer) * alcoveBell * neckSolidGuard * (0.78 + 0.22 * vnoise(p * 0.16));
   }
 
   float dEff = max(0.0, d - riverHalfW + bankNoise * band(8.0, 24.0, d) - recess);
 
-  // Dramatic asymmetry: sheer outer cutbank wall (wallScale=13.2 m) vs broad terraced inner slip-off ramp (76 m)
-  // Walls rise from monotonic river grade wY up to a SINGLE unified regional plateau elevation (80.5 m + bedDip),
-  // eliminating any u-jump seam across the central promontory top or outer rim!
+  // Dramatic asymmetry: sheer outer cutbank wall (wallScale=13.2 m) vs broad terraced inner slip-off ramp + readable lower floodplain!
+  // Walls rise from monotonic river grade wY up to a SINGLE unified regional plateau elevation (80.5 m + bedDip).
   float dip = bedDip(p);
   float platY = 80.5 + dip;
-  float wallScale = mix(76.0, 13.2, outer01);
-  float wallFrac = 1.0 - exp(-pow(dEff / wallScale, mix(1.12, 1.52, outer01)));
-  float rawH = (platY - wY) * wallFrac;
+  float wallScale = mix(82.0, 13.0, outer01);
+  // Inner convex bend develops a distinct low alluvial floodplain / point-bar bench (dEff = 0..24 m)
+  // before rising cleanly onto the terraced bedrock slip-off slope!
+  float floodBenchW = inner01 * 18.0;
+  float dBedrock = max(0.0, dEff - floodBenchW * 0.72);
+  float wallFrac = 1.0 - exp(-pow(dBedrock / wallScale, mix(1.22, 1.52, outer01)));
+  float floodRamp = inner01 * band(0.0, 22.0, dEff) * (1.0 - wallFrac) * 4.2;
+  float rawH = (platY - wY) * wallFrac + floodRamp;
 
-  // Curved gravel scroll-bar ridges along the inner convex point bar
-  float scrollPhase = dEff * 0.48 + 1.5 * fbm3(p * 0.055);
-  float scrollBars = inner01 * (1.0 - band(5.0, 42.0, dEff)) * band(0.4, 4.2, dEff) *
+  // Pronounced curved cobble/sand point-bar scroll ridges across the inner alluvial floodplain
+  float scrollPhase = dEff * 0.46 + 1.5 * fbm3(p * 0.055);
+  float scrollBars = inner01 * (1.0 - band(6.0, 44.0, dEff)) * band(0.4, 4.0, dEff) *
                      (0.58 * sin(scrollPhase) + 0.42);
-  // Mid-level paleochannel strath bench preserved on the inner slip-off core
-  float strath = inner01 * 6.8 * band(12.0, 22.0, rawH) * (1.0 - band(28.0, 44.0, rawH));
-  rawH = rawH - strath * 0.42 + scrollBars * 1.15;
+  // Mid-level paleochannel strath terrace preserved on the inner slip-off core
+  float strath = inner01 * 7.2 * band(14.0, 24.0, rawH) * (1.0 - band(30.0, 46.0, rawH));
+  rawH = rawH - strath * 0.42 + scrollBars * 1.25;
 
   // Natural cliff-face vertical buttress ribs & fluted talus chutes (irregular warped ridge noise)
   float chuteN = ridge(p * 0.062 + vec2(fbm3(p * 0.028) * 2.4, 0.0));
-  float talusRib = (chuteN - 0.48) * band(3.5, 26.0, dEff) * (1.0 - band(54.0, 72.0, rawH));
+  float talusRib = (chuteN - 0.48) * band(3.5, 26.0, dBedrock) * (1.0 - band(54.0, 72.0, rawH));
   // Subtle basal talus scree wedges along outer canyon bends where cliffs shed sandstone blocks
   float talusCone = outer01 * (1.0 - band(2.0, 22.0, dEff)) * band(0.48, 0.84, chuteN) * 3.8 *
                     (1.0 - band(16.0, 28.0, rawH));
 
   // Asymmetric thalweg bed depth (deepest scour under outer cutbank, shallow gravel bar on inner side)
   float channelFrac = sat(d / riverHalfW);
-  float bedDepth = mix(3.6, 1.15, inner01) * (1.0 - sq(channelFrac));
+  float bedDepth = mix(3.8, 1.10, inner01) * (1.0 - sq(channelFrac));
   float bedH = wY - bedDepth * (1.0 - band(riverHalfW * 0.86, riverHalfW * 1.14, d));
 
   // Resistant horizontal sandstone ledges & terraced scarps keyed to absolute regional stratigraphy,
-  // combined monotonically with wallFrac so the cliff steps cleanly up to the single unified platY (zero spikes/seams!)
+  // combined monotonically with wallFrac so the cliff steps cleanly up to the single unified platY
   float baseY = wY + rawH;
   float zStrat = baseY - dip;
   float scarps = 4.0 * band(17.0, 20.5, zStrat)
@@ -330,7 +336,7 @@ float limbHeight(vec2 p, float d, float u, float outer, float yEval, bool doUnde
                + 5.2 * band(50.0, 53.2, zStrat)
                + 7.8 * band(64.0, 68.2, zStrat);
   float scarpFrac = sat(scarps / 24.4);
-  float scarpMix = mix(0.14, 0.30, outer01) * band(2.0, 14.0, dEff);
+  float scarpMix = mix(0.14, 0.30, outer01) * band(2.0, 14.0, dBedrock);
   float steppedY = mix(baseY, wY + (platY - wY) * scarpFrac, scarpMix);
   float cliffH = steppedY + talusRib * 2.8 + talusCone;
 
@@ -353,15 +359,20 @@ float terrainHeightEx(vec2 p, float yEval, bool doUndercut, out MeanderHit m) {
   m = queryMeander(p);
   float h1 = limbHeight(p, m.dist, m.u, m.outer, yEval, doUndercut);
   float h = h1;
-  // Smooth continuous two-limb blending with zero cutoff discontinuity on the central core rim!
-  float w2 = 1.0 - band(105.0, 165.0, m.dist2);
+  // Wide smooth two-limb blending + smooth C-infinity Gaussian saddle dip right over the narrow meander neck
+  // (zero ridge crack on the central promontory and solid bedrock neck core!)
+  float w2 = 1.0 - band(105.0, 175.0, m.dist2);
   if (w2 > 0.001) {
     float h2 = limbHeight(p, m.dist2, m.u2, m.outer2, yEval, doUndercut);
-    float hBlend = smin(h1, h2, 6.5);
+    float hBlend = smin(h1, h2, 7.5);
     h = mix(h1, hBlend, w2);
   }
+  // Smooth C-infinity eroded neck saddle centered on the narrow bedrock pinch (x=0, z=18)
+  vec2 dNeck = p - vec2(0.0, 18.0);
+  float neckSaddle = exp(-dot(dNeck, dNeck) / (26.0 * 26.0)) * band(14.5, 22.0, m.dist);
+  h -= 13.5 * neckSaddle * (0.88 + 0.12 * fbm3(p * 0.06));
+
   float rimMask = band(12.5, 28.0, m.dist);
-  // Multi-scale rocky slickrock domes, fractured caprock benches & rim micro-relief
   float slickrock = 2.4 * (fbm(p * 0.052) - 0.5) + 0.65 * (ridge(p * 0.15) - 0.5)
                   + 0.25 * (fbm3(p * 0.45) - 0.5);
   h += slickrock * rimMask + plateauRelief(p);
@@ -539,29 +550,39 @@ vec3 rockMaterial(vec3 p, vec3 N, MeanderHit m, float footprint) {
   float dampAlcove = (1.0 - band(0.0, 9.0, aboveW)) * sat(m.outer + 0.25) * (0.45 + 0.55 * overhang);
   col = mix(col, col * vec3(0.38, 0.34, 0.32), dampAlcove * 0.74);
 
-  // Inner slip-off cobble point-bar & sunlit sand scroll bars with distinct lithologic cobble contrast!
+  // Rich process-driven material contrast:
+  // 1) Active deposition on inner floodplain & point-bar scrolls (damp silt, sorted cobbles, lush sedge/willow understory)
   float inner01 = sat(0.5 - 0.5 * m.outer);
-  float pointBar = inner01 * (1.0 - band(1.5, 15.5, aboveW)) * band(0.50, 0.86, N.y);
-  float scrollBand = 0.5 + 0.5 * sin(m.dist * 0.48 + 1.5 * fbm3(q * 0.055));
-  vec3 barSand   = vec3(0.66, 0.54, 0.38);
-  vec3 barCobble = vec3(0.34, 0.27, 0.21);
-  vec3 cobbleCol = mix(barCobble, barSand, 0.35 + 0.45 * scrollBand + 0.20 * fbm(q * 0.45));
+  float floodPlain = inner01 * (1.0 - band(2.8, 12.5, aboveW)) * band(0.56, 0.88, N.y);
+  float scrollBand = 0.5 + 0.5 * sin(m.dist * 0.46 + 1.5 * fbm3(q * 0.055));
+  vec3 barSand   = vec3(0.62, 0.50, 0.35);
+  vec3 barCobble = vec3(0.30, 0.24, 0.19);
+  vec3 floodSilt = vec3(0.24, 0.22, 0.14); // damp overbank silt & sparse sedge turf on inner floodplain bench!
+  vec3 cobbleCol = mix(barCobble, barSand, 0.30 + 0.48 * scrollBand + 0.22 * fbm(q * 0.45));
+  float sedgeBand = band(1.4, 5.5, aboveW) * (1.0 - band(6.5, 11.5, aboveW)) * band(0.32, 0.72, fbm(q * 0.12));
+  cobbleCol = mix(cobbleCol, mix(floodSilt, vec3(0.14, 0.21, 0.075), 0.55), sedgeBand * 0.78);
   vec3 cl = cells(q / 0.36);
   float clastFade = 1.0 - band(0.04, 0.48, footprint);
-  vec3 clTint = mix(vec3(0.62, 0.56, 0.52), vec3(1.25, 1.18, 1.05), cl.z);
-  cobbleCol = mix(cobbleCol, cobbleCol * clTint, (1.0 - band(0.12, 0.44, cl.x)) * 0.58 * clastFade);
-  col = mix(col, cobbleCol, pointBar * 0.90);
+  vec3 clTint = mix(vec3(0.58, 0.52, 0.48), vec3(1.28, 1.20, 1.06), cl.z);
+  cobbleCol = mix(cobbleCol, cobbleCol * clTint, (1.0 - band(0.12, 0.44, cl.x)) * 0.62 * clastFade);
+  col = mix(col, cobbleCol, floodPlain * 0.94);
 
-  // Fractured slickrock sandstone slabs, warm talus dust, and sage patches on canyon rim & plateau
-  // Keep steep distant mesa cliffs showing their red sandstone strata!
-  float flatTop = band(0.74, 0.93, N.y) * band(14.0, 28.0, aboveW);
-  vec3 slick = mix(vec3(0.45, 0.24, 0.125), vec3(0.66, 0.45, 0.26), fbm(q * 0.095));
+  // 2) Active erosion on outer cutbank & thinned meander neck fin: raw freshly spalled red-ochre Wingate rock
+  float rawErode = sat(m.outer * 0.7 + m.neckProx * 0.85) * steep;
+  col = mix(col, col * vec3(1.12, 0.94, 0.86), rawErode * 0.45);
+
+  // 3) Relict weathered upland slickrock & distant stratified Colorado-Plateau mesas (warm red-ochre mesa slopes, not washed-out white!)
+  float flatTop = band(0.76, 0.94, N.y) * band(18.0, 32.0, aboveW);
+  vec3 slick = mix(vec3(0.42, 0.23, 0.125), vec3(0.62, 0.42, 0.24), fbm(q * 0.095));
   vec3 flag = cells(q / 3.2);
   float crack = 1.0 - band(0.02, 0.14, flag.y);
-  slick = mix(slick, vec3(0.22, 0.12, 0.072), crack * 0.48 * (1.0 - band(0.10, 0.85, footprint)));
+  slick = mix(slick, vec3(0.20, 0.11, 0.068), crack * 0.48 * (1.0 - band(0.10, 0.85, footprint)));
   float scrubPatch = band(0.50, 0.76, fbm(q * 0.11 + 5.3));
-  slick = mix(slick, vec3(0.145, 0.175, 0.088), scrubPatch * 0.48);
-  col = mix(col, slick, flatTop * 0.78);
+  slick = mix(slick, vec3(0.14, 0.17, 0.085), scrubPatch * 0.48);
+  col = mix(col, slick, flatTop * 0.76);
+  // Warm iron-oxide strata tint on distant horizon mesas so they read as Colorado-Plateau redrock
+  float farMesaSlope = band(270.0, 420.0, length(q - vec2(0.0, 85.0))) * (1.0 - band(0.78, 0.95, N.y));
+  col = mix(col, mix(vec3(0.44, 0.21, 0.11), vec3(0.66, 0.43, 0.25), band(0.25, 0.75, bedWave)), farMesaSlope * 0.62);
 
   // Wet darkened shoreline fringe
   float wetZone = 1.0 - band(-0.15, 1.55, aboveW);
@@ -672,10 +693,10 @@ void main() {
   // horseshoe loop (terraced slip-off core & cobble scroll bars vs sheer outer cutbanks), and stratified mesas!
   vec3 EYE     = vec3(-14.0, 132.0, -54.0);
   vec3 LOOK    = vec3(  4.0,  46.0, 114.0);
-  // Close: River-level canyon vantage looking directly at the narrow neck pinch, overhanging 3D basal
-  // undercut alcove, stratified sandstone ledges, cobble point-bar scrolls, and rooted riparian shrubs!
-  vec3 CLOSE   = vec3(-46.0,  22.0,  34.0);
-  vec3 CLOOK   = vec3( 12.0,  11.0,  12.0);
+  // Close: Elevated canyon-bench view framing the lowered meander neck saddle, overhanging 3D basal
+  // undercut cutbank alcove, flowing river, and terraced inner alluvial floodplain with cobble scrolls & shrubs!
+  vec3 CLOSE   = vec3(-62.0,  32.0,  26.0);
+  vec3 CLOOK   = vec3( 14.0,  13.0,  26.0);
   // Reverse: Far north outer-rim overlook looking back over the horseshoe promontory and narrow neck
   vec3 REVERSE = vec3( 42.0, 142.0, 238.0);
   vec3 RLOOK   = vec3( -4.0,  42.0,  28.0);

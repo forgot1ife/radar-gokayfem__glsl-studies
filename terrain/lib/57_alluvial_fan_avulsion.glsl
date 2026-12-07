@@ -215,16 +215,17 @@ float fanHeightEx(vec2 q, out FanInfo f) {
   // Subtle gully nicks carved into the terrace risers so scarp walls look rugged and natural
   float riserFlute = -0.35 * f.riserMask * (ridge3(q * 0.16) - 0.35);
 
-  // 3) Incised active braided distributary channels, sculpted mid-channel gravel bars & proximal boulder levees
-  float chanDepth = mix(2.9, 0.62, band(35.0, 285.0, f.r));
+  // Incised active braided distributary channels, sculpted mid-channel gravel bars & proximal boulder levees
+  float chanDepth = mix(3.2, 0.72, band(35.0, 285.0, f.r));
   float activeCut = -chanDepth * exp(-sq(f.activeD / mix(5.0, 8.6, band(60.0, 260.0, f.r))));
-  float braidBars = 0.74 * band(1.6, 11.0, f.activeD) * (1.0 - band(14.0, 40.0, f.activeD)) *
+  float braidBars = 0.82 * band(1.6, 11.0, f.activeD) * (1.0 - band(14.0, 40.0, f.activeD)) *
                     (fbm3(vec2(f.r * 0.095, f.theta * 42.0)) - 0.38) * (1.0 - f.age);
-  float levee = 1.45 * exp(-sq((f.activeD - 10.2) / 5.2)) * (1.0 - band(35.0, 170.0, f.r)) * band(6.0, 26.0, f.r);
+  float levee = 1.65 * exp(-sq((f.activeD - 10.2) / 5.2)) * (1.0 - band(35.0, 175.0, f.r)) * band(6.0, 26.0, f.r);
 
-  // Abandoned paleochannels on Gen-1 lobe & relict rills on ancient Q2 terraces
-  float recCut = -1.05 * exp(-sq(f.recentD / 5.8)) * band(60.0, 95.0, f.r) * (1.0 - band(265.0, 350.0, f.r));
-  float oldCut = -0.68 * exp(-sq(f.oldD / 8.0)) * band(45.0, 120.0, f.r) * (1.0 - band(270.0, 355.0, f.r));
+  // Clearly carved, perched, dry-silted abandoned paleochannels on Gen-1 lobe & beheaded relict rills on Gen-2 terraces!
+  float recCut = -1.75 * exp(-sq(f.recentD / 6.4)) * band(60.0, 92.0, f.r) * (1.0 - band(265.0, 355.0, f.r))
+                 + 0.45 * exp(-sq((f.recentD - 8.2) / 3.8)) * band(65.0, 105.0, f.r) * (1.0 - band(245.0, 330.0, f.r));
+  float oldCut = -1.25 * exp(-sq(f.oldD / 7.8)) * band(42.0, 115.0, f.r) * (1.0 - band(270.0, 360.0, f.r));
 
   // 4) Downstream clast-size physical relief: angular boulders near apex & levees -> medial cobble bars
   float clastRelief = 0.0;
@@ -247,7 +248,7 @@ float fanHeightEx(vec2 q, out FanInfo f) {
 
   float hFan = cone + dome + terraceLift + riserFlute + activeCut + braidBars + levee + recCut + oldCut + clastRelief + fanTex;
 
-  // 5) Craggy eroded arid fault-block mountain range & rocky feeder canyon throat (z > 215 m)
+  // 5) Craggy eroded arid fault-block mountain range & rocky boulder-choked feeder canyon throat (z > 215 m)
   float mtnH = 0.0;
   if (q.y > 195.0) {
     float backD = max(0.0, q.y - 216.0);
@@ -256,9 +257,12 @@ float fanHeightEx(vec2 q, out FanInfo f) {
     float gullyCut = ridge3(mw * vec2(0.024, 0.016) + vec2(3.1, -1.7));
     float cragRibs = ridge3(mw * 0.055 + vec2(-1.3, 4.2));
     float canyonAxis = 18.0 * sin(backD * 0.018);
-    float feederCarve = band(10.0, 82.0, abs(q.x - canyonAxis));
+    float dCanyon = abs(q.x - canyonAxis);
+    float feederCarve = band(10.0, 82.0, dCanyon);
+    // Rocky canyon-mouth scree & bedrock ribs inside the feeder throat so it never looks like a smooth gray ramp
+    float throatRock = (1.0 - feederCarve) * (4.5 * ridge3(q * 0.065) + 2.2 * (fbm3(q * 0.14) - 0.5)) * band(0.0, 35.0, backD);
     float rangeRise = (32.0 + 78.0 * spurRidge + 24.0 * gullyCut + 6.5 * cragRibs) * (1.0 - exp(-backD / 140.0));
-    mtnH = f.mtnMask * rangeRise * (0.14 + 0.86 * feederCarve);
+    mtnH = f.mtnMask * rangeRise * (0.14 + 0.86 * feederCarve) + throatRock;
     float farPeaks = band(380.0, 740.0, q.y) * (58.0 + 82.0 * ridge(q * 0.0028 + vec2(-2.3, 4.1)));
     mtnH += farPeaks;
   }
@@ -285,9 +289,13 @@ float shrubGroundContactAO(vec2 q, FanInfo f) {
   float spawnRnd = hash(cid * 1.43 + 5.7);
   float patchiness = fbm3(rootXZ * 0.048 + vec2(4.1, -2.7));
   bool isWashBank = (f.activeD > 3.6 && f.activeD < 16.5 && f.age < 0.25);
+  // Real-world avulsion ecological signature: shrubs colonize directly inside dry abandoned Gen-1 paleochannels,
+  // whereas active hydraulic scour keeps the active Gen-0 thalweg bare!
+  bool isAbandChan = (f.recentD < 7.2 && f.age >= 0.25 && f.age < 0.72 && f.r > 72.0);
   bool isMidTerrace = (f.age >= 0.25 && f.age < 0.72);
   float density = isWashBank ? (0.58 * band(0.32, 0.72, patchiness))
-                             : (isMidTerrace ? (0.28 * band(0.38, 0.76, patchiness)) : 0.035);
+                             : (isAbandChan ? (0.64 * band(0.24, 0.66, patchiness))
+                             : (isMidTerrace ? (0.20 * band(0.42, 0.78, patchiness)) : 0.035));
   if (spawnRnd > density || f.flowMask > 0.35 || f.riserMask > 0.40) return 1.0;
   return 0.66 + 0.34 * band(0.25, 1.45, d);
 }
@@ -317,9 +325,11 @@ bool traceVegCell(vec3 ro, vec3 rd, vec2 cellId, float cellSz, inout VegHit vh) 
 
   float patchiness = fbm3(rootXZ * 0.048 + vec2(4.1, -2.7));
   bool isWashBank = (f.activeD > 3.6 && f.activeD < 16.5 && f.age < 0.25);
+  bool isAbandChan = (f.recentD < 7.2 && f.age >= 0.25 && f.age < 0.72 && f.r > 72.0);
   bool isMidTerrace = (f.age >= 0.25 && f.age < 0.72);
   float density = isWashBank ? (0.58 * band(0.32, 0.72, patchiness))
-                             : (isMidTerrace ? (0.28 * band(0.38, 0.76, patchiness)) : 0.035);
+                             : (isAbandChan ? (0.64 * band(0.24, 0.66, patchiness))
+                             : (isMidTerrace ? (0.20 * band(0.42, 0.78, patchiness)) : 0.035));
   if (spawnRnd > density) return false;
 
   float hX = heightOnly(rootXZ + vec2(1.0, 0.0));
@@ -427,6 +437,18 @@ vec3 fanMaterial(vec3 p, vec3 N, FanInfo f, float footprint, float phase) {
 
   vec3 fanCol = mix(freshCol, recentLobe, band(0.14, 0.50, f.age));
   fanCol = mix(fanCol, ancientPave, band(0.58, 0.90, f.age));
+
+  // Clear process-driven channel differentiation:
+  // - Abandoned Gen-1 paleochannels: oxidized rust-silt infill & stranded warm-tan gravel bars (dry, perched, colonized by scrub)
+  float recChanMask = (1.0 - band(2.0, 8.2, f.recentD)) * band(62.0, 88.0, f.r) *
+                      band(0.20, 0.45, f.age) * (1.0 - band(0.62, 0.85, f.age));
+  vec3 abandSilt = mix(vec3(0.29, 0.175, 0.105), vec3(0.46, 0.30, 0.18), med);
+  fanCol = mix(fanCol, abandSilt, recChanMask * 0.82);
+
+  // - Beheaded ancient Gen-2 relict rills: pale windblown aeolian silt trapped in dark varnished stone troughs
+  float oldChanMask = (1.0 - band(1.8, 7.8, f.oldD)) * band(45.0, 110.0, f.r) * band(0.62, 0.88, f.age);
+  vec3 aeolianSilt = vec3(0.32, 0.245, 0.185);
+  fanCol = mix(fanCol, aeolianSilt, oldChanMask * 0.65);
 
   // Rich radial braided gravel-bar streaks & relict rill veins across ALL lobes (stronger on Gen-0/1, subtle ghosts on Q2!)
   float braidTex = fbm3(vec2(f.r * 0.105, f.theta * 52.0 + fbm3(q * 0.036) * 4.2));
@@ -702,7 +724,8 @@ void main() {
     vec3 hv = normalize(sun - rd);
     color += sunCol * pow(max(dot(N, hv), 0.0), 38.0) * varnishGloss * vis;
 
-    // Seamless 3.0s animated ephemeral sheet-flow / flash-runoff glint in active distributary thalweg
+    // Seamless 3.0s animated glistening active braided channel water-thread & wet gravel sheen
+    // Clearly separates the ACTIVE wet distributary wash from dry perched abandoned paleochannels!
     float wet = fHit.flowMask * (1.0 - fHit.mtnMask);
     if (wet > 0.02) {
       float p0 = fract(phase);
@@ -719,11 +742,13 @@ void main() {
       vec3 wn = normalize(vec3(mix(rx1 - r1, rx0 - r0, wb) * 0.85, 1.0, mix(rz1 - r1, rz0 - r0, wb) * 0.85));
       vec3 refl = reflect(rd, wn);
       vec3 skyRefl = sky(refl, sun, phase);
-      float fres = 0.04 + 0.80 * pow(1.0 - sat(dot(-rd, wn)), 4.5);
-      float spec = pow(max(dot(refl, sun), 0.0), 180.0) * vis * 1.48;
-      float floodMul = mix(0.62, 0.94, step(0.5, uOpen));
-      vec3 runCol = mix(color * 0.65, vec3(0.32, 0.23, 0.15) * (skyAmb + sunCol * 0.55 * vis), step(0.5, uOpen) * 0.65);
-      vec3 wetCol = mix(runCol, skyRefl * (0.65 + 0.35 * vis), fres * floodMul) + sunCol * spec * floodMul;
+      float fres = 0.08 + 0.84 * pow(1.0 - sat(dot(-rd, wn)), 4.0);
+      float spec = pow(max(dot(refl, sun), 0.0), 140.0) * vis * 1.75;
+      float floodMul = mix(0.80, 0.96, step(0.5, uOpen));
+      // Cool reflective sky-tinted shallow active water film over dark wet gravel
+      vec3 runCol = mix(color * 0.52 + vec3(0.03, 0.06, 0.08) * skyAmb,
+                        vec3(0.32, 0.23, 0.15) * (skyAmb + sunCol * 0.55 * vis), step(0.5, uOpen) * 0.65);
+      vec3 wetCol = mix(runCol, skyRefl * (0.72 + 0.28 * vis), fres * floodMul) + sunCol * spec * floodMul;
       color = mix(color, wetCol, sat(wet * floodMul));
     }
 
