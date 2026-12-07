@@ -113,33 +113,49 @@ float oxbowHalfWidth(float z) {
 }
 
 // True bed/bar substrate elevation (metres; <0 is submerged oxbow channel bed)
+// Builds a wide, gently shelving, irregular silty point-bar bench with protruding sand fingers & low submerged shoal bars!
 float substrate(vec2 p) {
   float cx = oxbowCenterX(p.y);
   float hw = oxbowHalfWidth(p.y);
   float dx = p.x - cx;
-  // Natural organic shoreline scalloping & wet silt embayments (never a geometric ribbon!)
-  float bankWarp = 1.65 * (fbm(p * 0.15 + vec2(4.1, 1.7)) - 0.5) + 0.45 * (fbm(p * 0.55) - 0.5);
+  // Multi-scale organic shoreline scalloping & downstream-angled point-bar sand fingers
+  vec2 flowP = vec2(p.x * 0.22 - p.y * 0.09, p.y * 0.13);
+  float fingerMacro = fbm(flowP + vec2(4.1, 1.7)) - 0.5;
+  float fingerMid = fbm(flowP * 2.4 + vec2(-2.3, 6.8)) - 0.5;
+  float bankWarp = 2.8 * fingerMacro + 1.15 * fingerMid;
   float distFromBank = abs(dx) - hw + bankWarp;
 
-  float channelDepth = -1.65 * (1.0 - sq(sat(abs(dx) / (hw + 0.8))));
   float isPointBar = 1.0 - band(-2.0, 2.0, dx);
+  // Gently shelving asymmetric river bed: very shallow shoal apron on point bar side (dx<0), deeper thalweg toward outer bank
+  float thalwegShift = (dx - hw * 0.22) / (hw * 1.08);
+  float channelDepth = -1.45 * (1.0 - sq(sat(abs(thalwegShift)))) - 0.12;
 
-  // Gently shelving point bar with scroll-bar swales & mossy sedge hummocks
-  float barRise = band(-1.6, 12.5, distFromBank) * (1.10 + 0.26 * sin(distFromBank * 0.52 + 1.8 * fbm(p * 0.07)))
-                + band(10.0, 48.0, distFromBank) * (1.8 + 2.6 * fbm(p * 0.025 + 2.3));
-  float cutRise = band(-1.0, 6.0, distFromBank) * 2.05
-                + band(5.0, 42.0, distFromBank) * (2.4 + 3.2 * fbm(p * 0.028 + 7.1));
+  // Protruding low sand fingers, braided submerged silt shoals (-0.25m..+0.12m) & shallow embayments along the point bar!
+  float shoalZone = band(-6.5, 0.8, distFromBank) * (1.0 - band(1.4, 7.2, distFromBank)) * isPointBar;
+  float sandFingers = (0.46 * fingerMacro + 0.28 * fingerMid + 0.09 * (fbm(p * 0.85) - 0.5)) * shoalZone;
+  // Secondary submerged/barely-emergent longitudinal point-bar sand bar sitting just offshore (-0.12m..+0.08m)
+  float offBar = exp(-sq((distFromBank + 2.4 + 1.8 * fingerMacro) * 0.58)) * (0.42 + 0.32 * fingerMid) * isPointBar;
 
-  float landH = mix(cutRise, barRise, isPointBar);
-  float hummock = 0.24 * fbm(p * 0.28 + 3.1) + 0.08 * ridge2(p * 1.15) + 0.03 * fbm(p * 3.8);
-  // Subtle sedge/rush tussock mounds near the moist point-bar edge
-  float sedgeBump = 0.09 * band(0.48, 0.82, fbm(p * 2.1 + 7.4)) * band(0.10, 0.55, landH) * (1.0 - band(1.0, 2.2, landH));
-  float base = mix(channelDepth, landH + hummock + sedgeBump, band(-2.4, 1.5, distFromBank));
+  // Very gentle shelving silty bench rising gradually inland (NO raised asphalt lip!)
+  float benchSlope = band(-3.6, 5.2, distFromBank) * 0.42
+                   + band(3.2, 16.0, distFromBank) * (0.95 + 0.24 * sin(distFromBank * 0.48 + 1.8 * fbm(p * 0.07)))
+                   + band(12.0, 48.0, distFromBank) * (1.7 + 2.5 * fbm(p * 0.025 + 2.3));
+  // Outer cutbank (right bank) keeps a crisp, natural earthen river bank (unblurred, irregular shoreline notches)
+  float cutRise = band(-1.4, 5.5, distFromBank) * 1.65
+                + band(4.8, 42.0, distFromBank) * (2.3 + 3.0 * fbm(p * 0.028 + 7.1));
 
-  // Soft distant misty river-valley wooded bluffs on far horizon
+  float landH = mix(cutRise, benchSlope, isPointBar);
+  float hummock = 0.18 * fbm(p * 0.28 + 3.1) + 0.06 * ridge2(p * 1.25) + 0.024 * fbm(p * 4.0);
+  // Broken sedge tussock micro-mounds scattered only above the wettest silt edge
+  float sedgeBump = 0.085 * band(0.54, 0.84, fbm(p * 1.9 + 7.4)) * band(0.08, 0.45, landH) * (1.0 - band(1.1, 2.2, landH));
+  // Smooth continuous transition across the waterline (zero hard step!)
+  float blendW = isPointBar > 0.5 ? band(-4.8, 1.8, distFromBank) : band(-2.2, 1.2, distFromBank);
+  float base = mix(channelDepth, landH + hummock + sedgeBump, blendW) + sandFingers + offBar;
+
+  // Soft distant river-valley wooded bluffs on far horizon (broad gentle hills, zero narrow tips)
   float farBluff = band(125.0, 260.0, p.y) + band(68.0, 175.0, abs(dx)) * 0.55;
   if (farBluff > 0.001) {
-    float bluffH = 26.0 * sq(fbm(p * 0.0072 + vec2(3.4, 1.2))) + 14.0 * ridge2(p * 0.012 + 5.0);
+    float bluffH = 24.0 * sq(fbm(p * 0.0068 + vec2(3.4, 1.2))) + 10.0 * fbm(p * 0.011 + 5.0);
     base += sat(farBluff) * (6.0 + bluffH);
   }
   return base;
@@ -147,48 +163,74 @@ float substrate(vec2 p) {
 
 float height(vec2 p) { return max(WATER_Y, substrate(p)); }
 
-// Rich oxbow point-bar material: wet river silt, pebbled sand ripples, lush wetland sedge & reed fringes
+// Shared silty sand, pebble & current-ripple substrate used seamlessly above AND below the waterline!
+vec3 riverSedimentBed(vec2 q, float sub, float fineFade) {
+  float f2 = fbm(q * 0.72 - 3.4);
+  float fine = fbm(q * 4.4);
+  float microGrain = fbm(q * 16.0 + 2.7);
+  // Delicate river-current sand ripples angled along channel flow
+  float ripple = 0.5 + 0.5 * sin(q.x * 6.8 - q.y * 2.4 + 3.8 * f2);
+  vec3 siltyOchre = mix(vec3(0.24, 0.19, 0.12), vec3(0.42, 0.34, 0.21), 0.45 * fine + 0.35 * ripple + 0.20 * microGrain);
+  vec3 paleSand = mix(vec3(0.46, 0.38, 0.24), vec3(0.66, 0.56, 0.38), 0.45 * fine + 0.35 * ripple + 0.20 * microGrain);
+  // Warm damp sand fingers vs darker organic river silt settled in lower swales
+  float sandSpit = band(0.32, 0.72, fbm(q * 0.35 + 1.8) + 0.25 * ripple);
+  vec3 bed = mix(siltyOchre, paleSand, sandSpit * band(-0.35, 0.25, sub));
+  // Scattered river cobbles & fine shingle pebbles on sand fingers and submerged shoals
+  float cobble = band(0.56, 0.80, vnoise(q * 11.5 + 2.1) * vnoise(q * 26.0 - 1.7)) * fineFade;
+  float finePeb = band(0.60, 0.84, vnoise(q * 32.0 + 5.1) * vnoise(q * 60.0 - 3.4)) * fineFade;
+  vec3 cobbleCol = mix(vec3(0.22, 0.19, 0.14), vec3(0.54, 0.47, 0.36), vnoise(q * 9.5 + 6.4));
+  bed = mix(bed, cobbleCol, sat(cobble * 0.62 + finePeb * 0.42));
+  // Subtle capillary water-darkening across the damp meniscus (continuous across sub == 0!)
+  float dampDark = mix(0.66, 1.0, band(-0.04, 0.22, sub));
+  return bed * dampDark;
+}
+
+// Rich oxbow point-bar material: irregular silty sand bench, woody driftwood litter, broken sedge tufts & willow leaf wrack
 vec3 terrainMaterial(vec3 p, vec3 N, float footprint, float tauPhase, out float rough, out float wetness) {
   vec2 q = p.xz;
   float sub = substrate(q);
-  float f1 = fbm(q * 0.16 + 1.9);
+  float f1 = fbm(q * 0.18 + 1.9);
   float f2 = fbm(q * 0.72 - 3.4);
   float fine = fbm(q * 4.2);
   float fineFade = 1.0 - band(0.025, 0.30, footprint);
-  float microGrain = fbm(q * 16.0 + 2.7);
 
-  // Wet dark tannin-stained river silt & scattered smooth river cobbles/pebbles right at the waterline
-  vec3 wetSilt = mix(vec3(0.075, 0.064, 0.046), vec3(0.17, 0.14, 0.095), 0.55 * fine + 0.45 * microGrain);
-  float cobble = band(0.56, 0.80, vnoise(q * 12.0 + 2.1) * vnoise(q * 27.0 - 1.7)) * fineFade;
-  float finePeb = band(0.60, 0.84, vnoise(q * 34.0 + 5.1) * vnoise(q * 62.0 - 3.4)) * fineFade;
-  vec3 cobbleCol = mix(vec3(0.24, 0.21, 0.16), vec3(0.54, 0.48, 0.37), vnoise(q * 9.5 + 6.4));
+  // Seamless silty/sandy sediment base matching the submerged shoal bed continuously across sub == 0
+  vec3 col = riverSedimentBed(q, sub, fineFade);
 
-  // Warm golden-tan damp river sand with delicate current ripples
-  float ripple = 0.5 + 0.5 * sin(q.x * 6.4 + q.y * 2.2 + 3.8 * f2);
-  vec3 barSand = mix(vec3(0.38, 0.31, 0.20), vec3(0.60, 0.51, 0.34), 0.45 * fine + 0.35 * ripple + 0.20 * microGrain);
-  barSand = mix(barSand, cobbleCol, sat(cobble * 0.65 + finePeb * 0.45));
+  // Broken irregular clumps of wetland sedge, mossy turf & golden river reeds (NEVER a continuous flat carpet!)
+  vec2 windQ = q + 0.035 * vec2(sin(tauPhase + q.x * 0.85), cos(tauPhase + q.y * 0.75));
+  float tuftClump = band(0.46, 0.76, fbm(q * 0.58 + 5.1) + 0.25 * (fbm(q * 1.9) - 0.5));
+  float blade = fbm(windQ * 15.0 - 1.3) * fineFade;
+  vec3 sedge = mix(vec3(0.062, 0.142, 0.040), vec3(0.24, 0.32, 0.085), 0.62 * fbm(windQ * 3.4 + 5.2) + 0.38 * blade);
+  vec3 reedGold = vec3(0.44, 0.35, 0.14) * (0.68 + 0.52 * blade);
+  vec3 moss = vec3(0.055, 0.132, 0.040) * (0.68 + 0.60 * fine);
 
-  // Lush wetland moss, tufted river sedge & golden reed fringes swaying gently
-  vec2 windQ = q + 0.04 * vec2(sin(tauPhase + q.x * 0.8), cos(tauPhase + q.y * 0.7));
-  float tussock = fbm(windQ * 3.4 + 5.2);
-  float blade = fbm(windQ * 14.0 - 1.3) * fineFade;
-  vec3 sedge = mix(vec3(0.058, 0.135, 0.038), vec3(0.23, 0.31, 0.082), 0.65 * tussock + 0.35 * blade);
-  vec3 reedGold = vec3(0.42, 0.34, 0.13) * (0.68 + 0.55 * blade);
-  vec3 moss = vec3(0.052, 0.128, 0.038) * (0.68 + 0.62 * fine);
+  // Broken pioneer sedge tufts creep onto higher sand fingers (sub > 0.05), filling into carr meadow inland (sub > 0.38)
+  float brokenTuft = tuftClump * band(0.04, 0.24, sub);
+  float fullVeg = band(0.24, 0.65, sub + 0.24 * (f1 - 0.5));
+  float vegMask = sat(max(brokenTuft * 0.88, fullVeg));
+  col = mix(col, mix(sedge, moss, band(0.44, 0.76, f1) * 0.58), vegMask * 0.90);
 
-  float dryBar = band(0.02, 0.24, sub);
-  float vegZone = band(0.18, 0.62, sub + 0.24 * (f1 - 0.5));
-  float reedPatch = band(0.40, 0.70, f2) * band(0.08, 0.48, sub) * (1.0 - band(0.85, 1.75, sub));
-  float steepBank = 1.0 - band(0.68, 0.92, N.y);
-
-  vec3 col = mix(wetSilt, barSand, dryBar);
-  col = mix(col, cobbleCol * 0.72, cobble * 0.45 * (1.0 - dryBar));
-  col = mix(col, mix(sedge, moss, band(0.45, 0.78, f1) * 0.6), vegZone * 0.92);
+  // Broken golden sedge & dried rush clusters along wrack margin
+  float reedPatch = band(0.44, 0.72, f2) * band(0.06, 0.36, sub) * (1.0 - band(0.75, 1.65, sub));
   col = mix(col, reedGold, reedPatch * 0.72);
-  col = mix(col, vec3(0.15, 0.11, 0.07) * (0.72 + 0.48 * fine), steepBank * 0.80);
 
-  wetness = 1.0 - band(0.01, 0.32, sub);
-  rough = mix(0.86, 0.16, wetness);
+  // Washed-up woody twig litter, dark peat wrack & golden-brown fallen willow leaves along the wet silty bench!
+  float wrackBand = band(0.015, 0.11, sub) * (1.0 - band(0.18, 0.42, sub));
+  float litterN = fbm(q * 2.8 + 9.4);
+  float twigs = band(0.62, 0.82, ridge2(q * 7.5 + 2.3) * vnoise(q * 14.0 - 1.8)) * fineFade;
+  float leafLitter = band(0.54, 0.78, vnoise(q * 18.0 + 4.2)) * fineFade;
+  vec3 twigCol = mix(vec3(0.14, 0.10, 0.068), vec3(0.32, 0.26, 0.19), fine);
+  vec3 deadLeaf = vec3(0.36, 0.27, 0.11) * (0.7 + 0.5 * fine);
+  col = mix(col, twigCol, wrackBand * (twigs * 0.82 + band(0.55, 0.82, litterN) * 0.35));
+  col = mix(col, deadLeaf, wrackBand * leafLitter * 0.48 * band(0.38, 0.72, litterN));
+
+  // Exposed loamy river clay on steeper outer cutbanks (right bank)
+  float steepBank = 1.0 - band(0.68, 0.92, N.y);
+  col = mix(col, vec3(0.18, 0.135, 0.085) * (0.72 + 0.48 * fine), steepBank * 0.78);
+
+  wetness = 1.0 - band(0.0, 0.24, sub);
+  rough = mix(0.86, 0.24, wetness);
   return col;
 }
 
@@ -265,8 +307,9 @@ bool getWillow(vec2 id, out WillowSpec sp) {
   if (root.y < -16.0 || root.y > 144.0 || abs(root.x) > 85.0)
     return false;
 
+  // Root willows strictly on moist/elevated oxbow bar & river banks (never in shallow water or sand fingers!)
   float sub = substrate(root);
-  if (sub < 0.14 || sub > 4.6) return false;
+  if (sub < 0.20 || sub > 4.6) return false;
 
   float cx = oxbowCenterX(root.y);
   float hw = oxbowHalfWidth(root.y);
@@ -644,6 +687,44 @@ void traceWillows(vec3 o, vec3 v, float limit, int numSlices,
     }
   }
 
+  // Foreground stranded weathered driftwood branches resting along the silty sand fingers & wrack margin
+  float tLimitWillows = limit;
+  if (!fastRefl) {
+    float tDrift = limit;
+    vec3 nDrift = vec3(0.0, 1.0, 0.0), albDrift = vec3(0.24);
+    float aoDrift = 1.0;
+    vec2 d1a = vec2(-4.4, 3.2), d1b = vec2(-2.2, 5.4);
+    vec2 d2a = vec2(-2.8, 4.9), d2b = vec2(-1.4, 4.5);
+    vec2 d3a = vec2(-4.0, 9.4), d3b = vec2(-2.1, 11.2);
+    intersectLimb3D(o, v, vec3(d1a.x, height(d1a) + 0.05, d1a.y), vec3(d1b.x, height(d1b) + 0.03, d1b.y),
+                    0.075, 0.032, 3.1, tDrift, nDrift, albDrift, aoDrift);
+    intersectLimb3D(o, v, vec3(d2a.x, height(d2a) + 0.04, d2a.y), vec3(d2b.x, height(d2b) + 0.02, d2b.y),
+                    0.038, 0.016, 6.7, tDrift, nDrift, albDrift, aoDrift);
+    intersectLimb3D(o, v, vec3(d3a.x, height(d3a) + 0.05, d3a.y), vec3(d3b.x, height(d3b) + 0.03, d3b.y),
+                    0.068, 0.028, 9.4, tDrift, nDrift, albDrift, aoDrift);
+    if (tDrift < limit) {
+      tLimitWillows = tDrift;
+    }
+    for (int i = 0; i < 5; i++) {
+      if (i >= count || trans < 0.025) break;
+      WillowSpec sp;
+      if (getWillow(ids[i], sp)) {
+        compositeWillowInstance(o, v, sp, tLimitWillows, numSlices, sun, sunCol, skyAmb, bounceCol, tauPhase,
+                                debugMode, fastRefl, accumCol, trans, firstHitT, sliceHitCount);
+      }
+    }
+    if (tDrift < limit && trans > 0.025) {
+      float ndl = max(dot(nDrift, sun), 0.0);
+      vec3 driftCol = mix(albDrift * 1.35, vec3(0.36, 0.33, 0.27), 0.55) * (skyAmb * (0.50 + 0.50 * nDrift.y) + sunCol * (0.14 + 0.86 * ndl)) * aoDrift;
+      if (debugMode == 1) driftCol = vec3(0.88, 0.86, 0.82) * (0.45 + 0.55 * ndl);
+      else if (debugMode == 2) driftCol = vec3(0.86, 0.62, 0.28) * (0.45 + 0.55 * ndl);
+      accumCol += trans * driftCol;
+      firstHitT = min(firstHitT, tDrift);
+      trans = 0.0;
+    }
+    return;
+  }
+
   for (int i = 0; i < 5; i++) {
     if (i >= count || trans < 0.025) break;
     WillowSpec sp;
@@ -788,13 +869,13 @@ void main() {
     float footprint = max(0.002, t * pxScale);
 
     if (isWater) {
-      vec2 wq1 = q * 2.1 + vec2(0.25 * sin(tauPhase), 0.18 * cos(tauPhase));
-      vec2 wq2 = ROT2 * q * 4.8 - vec2(0.18 * cos(tauPhase), 0.24 * sin(tauPhase));
-      float rFade = 1.0 - band(0.035, 0.35, footprint);
-      float nx = (vnoise(wq1 + vec2(0.12, 0.0)) - vnoise(wq1 - vec2(0.12, 0.0))) * 0.052
-               + (vnoise(wq2 + vec2(0.12, 0.0)) - vnoise(wq2 - vec2(0.12, 0.0))) * 0.026 * rFade;
-      float nz = (vnoise(wq1 + vec2(0.0, 0.12)) - vnoise(wq1 - vec2(0.0, 0.12))) * 0.052
-               + (vnoise(wq2 + vec2(0.0, 0.12)) - vnoise(wq2 - vec2(0.0, 0.12))) * 0.026 * rFade;
+      vec2 wq1 = q * 2.2 + vec2(0.24 * sin(tauPhase), 0.17 * cos(tauPhase));
+      vec2 wq2 = ROT2 * q * 5.0 - vec2(0.18 * cos(tauPhase), 0.23 * sin(tauPhase));
+      float rFade = 1.0 - band(0.03, 0.34, footprint);
+      float nx = (vnoise(wq1 + vec2(0.12, 0.0)) - vnoise(wq1 - vec2(0.12, 0.0))) * 0.048
+               + (vnoise(wq2 + vec2(0.12, 0.0)) - vnoise(wq2 - vec2(0.12, 0.0))) * 0.024 * rFade;
+      float nz = (vnoise(wq1 + vec2(0.0, 0.12)) - vnoise(wq1 - vec2(0.0, 0.12))) * 0.048
+               + (vnoise(wq2 + vec2(0.0, 0.12)) - vnoise(wq2 - vec2(0.0, 0.12))) * 0.024 * rFade;
       vec3 wN = normalize(vec3(nx, 1.0, nz));
       vec3 reflV = reflect(v, wN);
       reflV.y = max(reflV.y, 0.02);
@@ -805,19 +886,35 @@ void main() {
                    0, true, rCol, rT, rHit, rCnt);
       vec3 envCol = rCol + rT * reflSky;
 
-      // Smooth translucent shallow golden-pebble shoal blending organically from the shelving oxbow bar!
-      float depth = max(0.0, -sub);
-      float shoalPeb = fbm(q * 3.8);
-      vec3 shallowBed = mix(vec3(0.22, 0.18, 0.10), vec3(0.38, 0.31, 0.18), shoalPeb);
-      vec3 deepWater = vec3(0.025, 0.056, 0.054);
-      vec3 waterBody = mix(shallowBed, deepWater, 1.0 - exp(-depth * 3.0));
-      float wSh = willowGroundShadow(terrainP, sun);
-      waterBody *= (skyAmb * 0.92 + sunCol * 0.60 * wSh);
+      // Refracted underwater ray projection to actual submerged silty sand bar & pebble bed!
+      vec3 refrV = refract(v, wN, 0.75);
+      float downRate = max(-refrV.y, 0.20);
+      float d0 = max(0.0, -sub);
+      vec3 bedP1 = terrainP + refrV * (d0 / downRate);
+      float d1 = max(0.0, -substrate(bedP1.xz));
+      vec3 bedP = terrainP + refrV * (0.5 * (d0 + d1) / downRate);
+      float bedDepth = max(0.0, -substrate(bedP.xz));
+      float optLen = bedDepth / downRate;
 
-      // Attenuate Fresnel right at ultra-shallow wet meniscus edge so shoreline melts softly into water
-      float edgeSoft = band(0.0, 0.18, depth);
-      float fres = (0.04 + 0.88 * pow(1.0 - sat(abs(dot(v, wN))), 4.2)) * mix(0.32, 1.0, edgeSoft);
-      vec3 sunGlint = sunCol * pow(max(dot(reflV, sun), 0.0), 120.0) * 0.85 * wSh * edgeSoft;
+      // Shade submerged sand fingers, rippled silt shoals & pebbles with exact C0 lighting continuity across sub == 0!
+      float bFineFade = 1.0 - band(0.025, 0.30, footprint);
+      vec3 bedAlb = riverSedimentBed(bedP.xz, -bedDepth, bFineFade);
+      float bedSh = willowGroundShadow(vec3(bedP.x, -bedDepth, bedP.z), sun);
+      float bedNdl = max(sun.y, 0.0);
+      float caust = (0.5 + 0.5 * sin(bedP.x * 7.5 + bedP.z * 5.2 + 2.5 * vnoise(wq1 * 1.4))) * exp(-bedDepth * 2.8) * band(0.01, 0.14, bedDepth) * bedSh;
+      vec3 bedLit = bedAlb * (skyAmb + sunCol * (bedNdl + 0.18 * caust) * bedSh);
+
+      // Beer-Lambert wavelength absorption + warm sunlit suspended river sediment in-scattering (zero mirror-black water!)
+      vec3 waterTrans = exp(-optLen * vec3(1.85, 1.18, 0.92));
+      float wSh = willowGroundShadow(terrainP, sun);
+      vec3 sedimentScatter = vec3(0.115, 0.145, 0.095) * (skyAmb * 0.90 + sunCol * 0.56 * wSh);
+      vec3 waterBody = bedLit * waterTrans + sedimentScatter * (1.0 - waterTrans);
+
+      // C0 continuous Fresnel meniscus: matches wet-sand glaze right at bedDepth==0, rises cleanly into reflections offshore!
+      float depthRamp = band(0.0, 0.28, bedDepth);
+      float baseFres = 0.04 + 0.84 * pow(1.0 - sat(abs(dot(v, wN))), 4.2);
+      float fres = baseFres * mix(0.28, 0.92, depthRamp);
+      vec3 sunGlint = sunCol * pow(max(dot(reflV, sun), 0.0), 115.0) * 0.80 * wSh * depthRamp;
       bgColor = mix(waterBody, envCol, fres) + sunGlint;
     } else {
       float e = max(0.015, footprint * 0.85);
@@ -857,16 +954,17 @@ void main() {
                    bounceCol * (0.52 - 0.48 * terrainN.y) +
                    sunCol * (ndl * vis + spec);
       bgColor = albedo * illum;
-      // Wet shoreline sky-glaze sheen near the water meniscus
+      // Wet shoreline sky-glaze sheen matched cleanly to shallow-water meniscus Fresnel
       if (wetness > 0.05) {
         vec3 wetEnv = skyColor(reflect(v, terrainN), sun, tauPhase, uLightMode);
-        float wFres = 0.04 + 0.55 * pow(1.0 - sat(abs(dot(v, terrainN))), 4.0);
-        bgColor = mix(bgColor, wetEnv, wetness * wFres * 0.42);
+        float wFres = 0.04 + 0.84 * pow(1.0 - sat(abs(dot(v, terrainN))), 4.2);
+        bgColor = mix(bgColor, wetEnv, wetness * wFres * 0.28);
       }
     }
 
-    float haze = 1.0 - exp(-t / HAZE);
-    float riverMist = (1.0 - exp(-t / 125.0)) * exp(-max(0.0, terrainP.y) * 0.24) * 0.34;
+    // Keep distant banks crisp and unblurred; apply only gentle distance aerial perspective
+    float haze = 1.0 - exp(-t / (HAZE * 1.15));
+    float riverMist = (1.0 - exp(-t / 195.0)) * exp(-max(0.0, terrainP.y) * 0.28) * 0.22;
     vec3 fogCol = mix(vec3(0.64, 0.72, 0.76), skyColor(vec3(v.x, 0.05, v.z), sun, tauPhase, uLightMode) * 0.90, 0.56);
     if (uLightMode == 1) fogCol = vec3(dot(fogCol, vec3(0.2126, 0.7152, 0.0722)));
     bgColor = mix(bgColor, fogCol, sat(haze + riverMist));
