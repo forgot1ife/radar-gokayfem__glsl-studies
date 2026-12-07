@@ -84,7 +84,7 @@ float fbm2(vec2 p) {
 
 // Slow specimen turntable angle so anisotropic crystal shimmer sweeps across fans
 float vaseYaw() {
-    return (uTime != 0.0) ? 0.36 * (uTime - 1.2) : 0.0;
+    return TAU * fract((uTime - 1.2) / 3.0);
 }
 
 // Graceful high-shouldered crystalline porcelain bottle profile r(y)

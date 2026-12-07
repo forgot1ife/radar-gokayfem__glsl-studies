@@ -20,7 +20,7 @@ precision highp int;
 //
 // Standard Uniforms:
 //   uResolution : viewport dimensions in pixels
-//   uTime       : elapsed seconds (6.0 s seamless turgor & inspection loop;
+//   uTime       : elapsed seconds (3.0 s seamless turgor & inspection loop;
 //                 Hero sampled at t = 1.2, Anim sampled at t = 2.2)
 //   uOpen       : 0.0 = natural compact rosette; 1.0 = splayed rosette pitch &
 //                 widened inter-rank spacing exposing basal sheaths & vortex heart
@@ -919,7 +919,7 @@ void main() {
     vec2 uv = (gl_FragCoord.xy - 0.5 * uResolution.xy) / uResolution.y;
 
     float openAmt = sat(uOpen);
-    float phase = fract(uTime / 6.0);
+    float phase = fract(uTime / 3.0 - 0.2);
     float breath = cos(TAU * phase);
     float baseSwirl = 0.035 * sin(TAU * phase);
     float camSway = 0.11 * sin(TAU * (phase - 0.2));

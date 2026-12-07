@@ -16,7 +16,7 @@
 //
 // Standard Uniforms:
 //   uResolution : viewport dimensions in pixels
-//   uTime       : elapsed seconds (6.0 s seamless loop; Hero sampled at t = 1.2)
+//   uTime       : elapsed seconds (3.0 s seamless loop; Hero sampled at t = 1.2)
 //   uOpen       : 0.0 = tightly coiled emerging crozier; 1.0 = extended unfurled frond
 //   uLightMode  : 0 = Hero woodland sunbeam, 1 = Neutral Grayscale (R==G==B),
 //                 2 = Grazing raking relief, 3 = Strong backlit SSS translucency
@@ -165,7 +165,7 @@ struct CrozierState {
 
 CrozierState buildCrozierState(float time, float openAmt) {
     CrozierState st;
-    float phase = fract(time / 6.0);
+    float phase = fract(time / 3.0 - 0.2);
     float curlWave = 0.5 - 0.5 * cos(TAU * (phase - 0.18));
     st.uncurl = clamp(0.45 * curlWave + 0.72 * sat(openAmt), 0.0, 1.0);
     st.sway = sin(TAU * (phase - 0.20)) * 0.038;

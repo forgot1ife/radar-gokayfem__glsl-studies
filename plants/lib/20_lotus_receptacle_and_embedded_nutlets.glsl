@@ -15,7 +15,7 @@
 //
 // Standard Uniforms (renders a complete hero frame with uResolution alone):
 //   uResolution - viewport dimensions in pixels
-//   uTime       - elapsed seconds (6.0s seamless loop; hero sampled at t = 1.2)
+//   uTime       - elapsed seconds (3.0s seamless loop; hero sampled at t = 1.2)
 //   uOpen       - 0.0 = intact receptacle; 1.0 = longitudinal botanical half-section
 //   uLightMode  - 0 = Hero, 1 = Neutral Grayscale (R==G==B), 2 = Grazing, 3 = Backlit SSS
 //   uCamMode    - 0 = Hero 3/4 framing, 1 = ~2.5x Macro alveolar sockets & nutlets close-up
@@ -929,9 +929,9 @@ vec3 shadeScene(vec3 p, vec3 N, vec3 V, bool isBench, float openAmt, float phase
 void main() {
     vec2 uv = (gl_FragCoord.xy - 0.5 * uResolution.xy) / uResolution.y;
     float openAmt = sat(uOpen);
-    float phase = fract(uTime / 6.0);
+    float phase = fract(uTime / 3.0 - 0.2);
 
-    // Seamless 6.0s sculptural inspection rotation (t=1.2 lands at exact hero azimuth)
+    // Seamless 3.0s sculptural inspection rotation (t=1.2 lands at exact hero azimuth)
     float sway = sin(TAU * (phase - 0.2)) * 0.22;
 
     vec3 target = vec3(0.0, 1.05, 0.14);

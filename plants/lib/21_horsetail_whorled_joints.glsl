@@ -20,7 +20,7 @@ precision highp int;
 //     beneath each node collar along smooth upward-arching curves (evaluated
 //     across the nearest 3 angular sectors to eliminate sector-wall clipping),
 //     each bearing miniature dark nodal ring swellings.
-//   - Seamless 6.0 s elastic wind-wave ripple flexing the upper culm and whorls.
+//   - Seamless 3.0 s elastic wind-wave ripple flexing the upper culm and whorls.
 //   - uOpen = 1.0 telescopes the primary upper nodal joint at its intercalary
 //     meristem and opens a longitudinal cutaway revealing the hollow central
 //     pith cavity, transverse nodal diaphragm septum, and peripheral vallecular
@@ -28,7 +28,7 @@ precision highp int;
 //
 // Standard Uniforms:
 //   uResolution : viewport dimensions in pixels
-//   uTime       : elapsed seconds (6.0 s seamless wind cycle; Hero at t = 1.2)
+//   uTime       : elapsed seconds (3.0 s seamless wind cycle; Hero at t = 1.2)
 //   uOpen       : 0.0 = intact shoot, 1.0 = telescoped joint & anatomical cutaway
 //   uLightMode  : 0 = Hero, 1 = Neutral Clay (R==G==B), 2 = Grazing, 3 = Backlit
 //   uCamMode    : 0 = Hero 3/4 framing, 1 = ~2.5x Macro nodal whorl close-up
@@ -45,7 +45,7 @@ out vec4 fragColor;
 const float PI  = 3.14159265359;
 const float TAU = 6.28318530718;
 
-const float LOOP_PERIOD  = 6.0;
+const float LOOP_PERIOD  = 3.0;
 const float N_RIBS       = 14.0;
 const float SPLIT_Y      = 0.79;
 const float OPEN_LIFT    = 0.115;
@@ -177,10 +177,10 @@ vec3 acesToneMap(vec3 x) {
 }
 
 // -----------------------------------------------------------------------------
-// Seamless 6.0 s Elastic Wind Spine
+// Seamless 3.0 s Elastic Wind Spine
 // -----------------------------------------------------------------------------
 float getLoopAngle() {
-    return fract(uTime / LOOP_PERIOD) * TAU;
+    return fract(uTime / LOOP_PERIOD - 0.2) * TAU;
 }
 
 vec2 mainSpineXZ(float y, float windAng) {

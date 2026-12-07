@@ -80,7 +80,7 @@ float fbm2(vec2 p) {
 
 // Smooth potter's wheelhead turntable spin across uTime
 float wheelSpin() {
-    return (uTime != 0.0) ? 0.68 * (uTime - 1.2) : 0.0;
+    return TAU * fract((uTime - 1.2) / 3.0);
 }
 
 // Base wheel-thrown porcelain vessel outer profile r(y), y in [0.06, 1.38]

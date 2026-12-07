@@ -14,6 +14,12 @@ precision highp int;
 
 uniform vec2 uResolution;
 uniform float uTime;
+
+// Keep the authored phase at the 1.2-second hero frame across a three-second loop.
+float loopAngle(float rate) {
+    return 6.28318530718 * fract((uTime - 1.2) / 3.0) + 1.2 * rate;
+}
+
 uniform float uOpen;
 uniform int uLightMode;
 uniform int uCamMode;
@@ -128,7 +134,7 @@ float sdRoundBox(vec3 p, vec3 b, float r) {
 // Parametric Motion & Slice Separation
 // ---------------------------------------------------------------------------
 float sliceSlide() {
-    float breath = (uTime != 0.0) ? 0.045 * sin(uTime * 1.45) : 0.0;
+    float breath = 0.045 * sin(loopAngle(1.45));
     return 0.25 + 0.16 * sat(uOpen) + breath;
 }
 
@@ -146,7 +152,7 @@ vec3 toWaferLocal(vec3 p) {
     float sep = sliceSlide();
     vec3 q = p - vec3(0.46 + sep * 0.48, 0.36, 0.22 + sep * 0.30);
     // Rotate wafer so its freshly cut face opens toward the viewer-right
-    float openAng = -1.18 - 0.16 * sat(uOpen) - ((uTime != 0.0) ? 0.08 * sin(uTime * 1.45) : 0.0);
+    float openAng = -1.18 - 0.16 * sat(uOpen) - (0.08 * sin(loopAngle(1.45)));
     q.xz = rot2(openAng) * q.xz;
     // Gently recline the wafer slightly backward so it rests stable on the bench
     q.yz = rot2(-0.14) * q.yz;
@@ -672,7 +678,7 @@ vec3 acesToneMap(vec3 x) {
 }
 
 vec3 renderSample(vec2 offset) {
-    float orbit = (uTime != 0.0) ? 0.12 * sin(uTime * 1.15) : 0.0;
+    float orbit = 0.12 * sin(loopAngle(1.15));
     vec3 eye, at;
     float focal;
 

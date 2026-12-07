@@ -103,7 +103,7 @@ float sdEqTriangle2D(vec2 p, float r) {
 // Heatwork progression (0..1) driven smoothly by uTime (3.0s seamless cycle) & uOpen
 // At Hero t=1.2 -> ~0.34 (iconic mid-arc firing cone); at Anim t=2.2 -> ~0.88 (deep bending arc!)
 float heatworkProgress() {
-    float cyc = (uTime != 0.0) ? (0.5 - 0.5 * cos(TAU * fract((uTime - 0.7) / 3.0))) : 0.34;
+    float cyc = (0.5 - 0.5 * cos(TAU * fract((uTime - 0.7) / 3.0)));
     return clamp(0.12 + 0.72 * cyc + 0.35 * sat(uOpen), 0.0, 1.0);
 }
 
@@ -603,7 +603,7 @@ vec3 acesToneMap(vec3 x) {
 }
 
 vec3 renderSample(vec2 offset) {
-    float sway = (uTime != 0.0) ? 0.06 * sin(TAU * fract(uTime / 3.0)) : 0.0;
+    float sway = 0.06 * sin(TAU * fract(uTime / 3.0));
     vec3 eye, at;
     float focal;
 

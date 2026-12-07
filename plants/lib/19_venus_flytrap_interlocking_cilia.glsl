@@ -15,7 +15,7 @@
 //
 // Standard Uniforms (renders a complete hero frame with uResolution alone):
 //   uResolution - viewport dimensions in pixels
-//   uTime       - elapsed seconds (6.0 s snap-and-recock loop; hero sampled at t = 1.2)
+//   uTime       - elapsed seconds (3.0 s snap-and-recock loop; hero sampled at t = 1.2)
 //   uOpen       - 0.0 = animated snap cycle; 1.0 = wide convex-cocked open state
 //   uLightMode  - 0 = Hero, 1 = Neutral Grayscale (R==G==B), 2 = Grazing, 3 = Backlit SSS
 //   uCamMode    - 0 = Hero 3/4 view, 1 = ~2.5x Macro interlocking cilia & cavity view
@@ -173,9 +173,9 @@ const float CILIA_SPAN  = 1.08;  // Half-angle span along rim leaving clean apex
 const float CILIA_DPHI  = (2.0 * CILIA_SPAN) / 14.0;
 
 void getTrapKinematics(out float closure, out float openAng, out float buckle, out float ciliaTilt) {
-    float phase = fract(uTime / 6.0);
+    float phase = fract(uTime / 3.0 - 0.2);
 
-    // Asymmetric 6.0s snap-and-recock loop:
+    // Asymmetric 3.0s snap-and-recock loop:
     // t=0.0 (p=0.00): 0.14 (open, poised)
     // t=1.2 (p=0.20): 0.54 (mid-closure: cilia actively crossing & interlocking)
     // t=2.2 (p=0.37): 0.92 (snapped closed cage)

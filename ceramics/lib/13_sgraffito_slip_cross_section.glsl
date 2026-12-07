@@ -14,6 +14,12 @@ precision highp int;
 
 uniform vec2 uResolution;
 uniform float uTime;
+
+// Keep the authored phase at the 1.2-second hero frame across a three-second loop.
+float loopAngle(float rate) {
+    return 6.28318530718 * fract((uTime - 1.2) / 3.0) + 1.2 * rate;
+}
+
 uniform float uOpen;
 uniform int uLightMode;
 uniform int uCamMode;
@@ -86,7 +92,7 @@ float sdSegment2D(vec2 p, vec2 a, vec2 b) {
 
 // Smooth vessel presentation yaw (slow studio turntable motion across uTime)
 float vesselYaw() {
-    return -0.18 + ((uTime != 0.0) ? 0.22 * sin(uTime * 1.15) : 0.0);
+    return -0.18 + (0.22 * sin(loopAngle(1.15)));
 }
 
 // Thick-walled stoneware jar/cup profile r(y), y in [0.0, 1.08]
