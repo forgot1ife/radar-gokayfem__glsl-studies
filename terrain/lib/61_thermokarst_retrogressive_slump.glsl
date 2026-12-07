@@ -198,15 +198,15 @@ SlumpSample evalTerrainFull(vec2 p) {
   float flatUpland = 1.0 - band(-11.0, -1.0, dLake); // polygons ONLY on flat plateau, NEVER on steep lake bluffs!
 
   // Subtle organic low-centered polygon relief + mossy tussock micro-undulation
-  float polyRim    = 0.13 * exp(-sq((poly.y - 0.15) / 0.11)) * flatUpland;
-  float polyTrough = 0.16 * exp(-poly.y * 19.0) * flatUpland;
-  float hummock    = 0.28 * (fbm3(p * 0.28) - 0.5) * flatUpland;
+  float polyRim    = 0.10 * exp(-sq((poly.y - 0.16) / 0.12)) * flatUpland;
+  float polyTrough = 0.12 * exp(-poly.y * 17.0) * flatUpland;
+  float hummock    = 0.32 * (fbm3(p * 0.34) - 0.5) * flatUpland;
   float plateauUndul = 12.2 + 2.4 * fbm4(p * 0.011) + 0.72 * fbm3(p * 0.036) + (polyRim - polyTrough) + hummock;
 
   float lakeBed = -0.35 - 3.2 * band(0.0, 46.0, dLake) + 0.35 * fbm3(p * 0.045);
-  // Natural eroded coastal bluff slump rills on the opposite shoreline
-  float bluffMask = band(-10.0, -3.0, dLake) * (1.0 - band(6.0, 14.0, dLake));
-  float bluffRill = 0.35 * (fbm3(p * 0.16) - 0.5) * bluffMask;
+  // Natural eroded coastal bluff slump rills on the opposite & unaffected shoreline
+  float bluffMask = band(-12.0, -3.5, dLake) * (1.0 - band(7.0, 15.0, dLake));
+  float bluffRill = 0.42 * (fbm3(p * 0.18) - 0.5) * bluffMask;
   float intactH = mix(plateauUndul, lakeBed, bluffT) + bluffRill;
 
   // Distant rolling Arctic tundra foothills on the far horizon (> 280m)
@@ -214,86 +214,82 @@ SlumpSample evalTerrainFull(vec2 p) {
   float farHills = band(270.0, 960.0, rFar) * (16.0 + 72.0 * (fbm4(p * 0.0026) + 0.32 * ridge(p * 0.0052 + 2.1)));
   float plateauH = intactH + farHills * band(-40.0, 260.0, p.y + 0.35 * p.x);
 
-  // --- Horseshoe Retrogressive Thaw Slump Geometry (Cleanly Breached all the way to the Lake!) ---
+  // --- Horseshoe Retrogressive Thaw Slump Geometry (Organic Flared Mouth, Zero Rectangular Canal!) ---
   float ang = atan(v, u);
-  // Craggy scalloped headwall rim with recessed ablation alcoves aligned right with ice wedges!
-  float wedgeAlcove = 1.65 * exp(-poly.y * 18.0) * (1.0 - band(18.0, 32.0, u));
+  float wedgeAlcove = 1.65 * exp(-poly.y * 18.0) * (1.0 - band(16.0, 30.0, u));
   float rBowl = 31.5 + 3.8 * sin(ang * 3.0 + 0.5) + 2.8 * (fbm3(p * 0.078) - 0.5) + wedgeAlcove;
 
   float uClamped = min(u, 6.0);
   float dBowl = length(vec2(uClamped, v)) - rBowl;
-  // Open breached outlet chute widening gently through the shoreline bluff right down into the lake!
-  float chuteHalfW = mix(rBowl * 0.94, 21.0, band(6.0, 44.0, u))
-                   + 2.4 * (fbm3(p * 0.075 + 3.1) - 0.5);
+  // Gently flaring, organically curved outlet chute transitioning smoothly into the lakeshore
+  float chuteHalfW = mix(rBowl * 0.90, 25.5, band(8.0, 46.0, u))
+                   + 3.6 * sin(u * 0.065 + 0.4) + 3.2 * (fbm3(p * 0.068 + 3.1) - 0.5);
   float dChute = abs(v) - chuteHalfW;
-  float dScar = (u <= 6.0) ? dBowl : min(dBowl, dChute);
-  // Keep breach FULLY OPEN well past the shoreline (u ~ 38-55) into the lake so mudflow is never dammed!
+  float dScar = (u <= 6.0) ? dBowl : smin(dBowl, dChute, 6.5);
   float scarActive = 1.0 - band(64.0, 86.0, u);
 
-  // Steep, rugged horseshoe ablation headwall (~65-75 deg scarp) with vertical thaw fluting
-  float fluteNoise = 0.85 * (fbm3(vec2(ang * 14.0, u * 0.14)) - 0.5);
-  float headSlopeT = band(-5.2, 0.9, dScar + fluteNoise);
+  // Steep rugged headwall at back of horseshoe; softer slumped cheek slopes flaring out toward shoreline
+  float wallWidth = mix(5.2, 11.5, band(14.0, 44.0, u));
+  float fluteNoise = 0.90 * (fbm3(vec2(ang * 14.0, u * 0.14)) - 0.5);
+  float headSlopeT = band(-wallWidth, 1.0, dScar + fluteNoise);
   float scarMask = (1.0 - headSlopeT) * scarActive;
 
-  // Slump floor: gently sloping from ~3.4m at back of amphitheater smoothly down to 0.0m at lakeshore (u ~ 44)
-  float floorBase = mix(3.4, 0.25, band(-28.0, 46.0, u)) + 0.45 * fbm3(p * 0.068) + 0.0014 * v * v;
+  // Slump floor: sloping smoothly from ~3.4m at back of amphitheater down to ~0.3m at shoreline
+  float floorBase = mix(3.4, 0.35, band(-28.0, 46.0, u)) + 0.45 * fbm3(p * 0.068) + 0.0012 * v * v;
 
   // --- Jagged Stepped Rotational Thaw Blocks (terraced below the horseshoe headwall) ---
   float blockH = floorBase - 1.0;
   float bTop = 0.0, bSide = 0.0;
   if (u > -34.0 && u < 20.0 && abs(v) < 33.0) {
-    // Upper tier right beneath the headwall
     addThawBlock(vec2(u, v), vec2(-22.0, -11.5), vec2(3.4, 5.0),  0.42, floorBase, 3.8, -0.22, blockH, bTop, bSide);
     addThawBlock(vec2(u, v), vec2(-24.0,   2.8), vec2(3.8, 5.4), -0.16, floorBase, 4.1, -0.24, blockH, bTop, bSide);
     addThawBlock(vec2(u, v), vec2(-17.5,  15.5), vec2(3.5, 4.6), -0.55, floorBase, 3.5, -0.20, blockH, bTop, bSide);
     addThawBlock(vec2(u, v), vec2(-11.0, -21.0), vec2(3.1, 4.2),  0.62, floorBase, 3.1, -0.18, blockH, bTop, bSide);
-    // Middle stepped tier
     addThawBlock(vec2(u, v), vec2(-12.5,  -4.8), vec2(3.0, 4.2),  0.22, floorBase, 2.3, -0.16, blockH, bTop, bSide);
     addThawBlock(vec2(u, v), vec2(-11.0,   8.5), vec2(3.3, 4.0), -0.34, floorBase, 2.5, -0.16, blockH, bTop, bSide);
     addThawBlock(vec2(u, v), vec2( -2.8, -14.2), vec2(2.7, 3.6),  0.44, floorBase, 1.85, -0.14, blockH, bTop, bSide);
     addThawBlock(vec2(u, v), vec2( -1.5,  16.2), vec2(2.8, 3.7), -0.46, floorBase, 1.95, -0.14, blockH, bTop, bSide);
-    // Lower isolated turf rafts floating in the wet mudflow
     addThawBlock(vec2(u, v), vec2( -2.0,   1.5), vec2(2.2, 2.8), -0.15, floorBase, 1.30, -0.10, blockH, bTop, bSide);
     addThawBlock(vec2(u, v), vec2(  6.2,  -7.2), vec2(2.0, 2.6),  0.28, floorBase, 1.05, -0.08, blockH, bTop, bSide);
     addThawBlock(vec2(u, v), vec2(  7.2,   8.8), vec2(2.1, 2.7), -0.26, floorBase, 1.10, -0.08, blockH, bTop, bSide);
   }
   float floorWithBlocks = max(floorBase, blockH);
 
-  // --- Saturated Liquefied Debris Tongue & Lobate Mudflow Delta pushing into the Lake ---
-  // Flows uninterrupted from the bowl floor (u ~ -14) straight through the breached shoreline (u ~ 44)
-  // and bulges cleanly out into the lake to u ~ 74 as a glossy multi-lobed wet mud delta!
-  float tongueHalfW = mix(16.5, 23.5, band(14.0, 58.0, u)) + 2.8 * sin(u * 0.08 + 0.5);
-  float vNorm = v / max(tongueHalfW, 1.0);
-  float lobeFront = 72.0 - 15.5 * sq(min(abs(vNorm), 1.3))
-                  + 4.2 * sin(vNorm * 5.2 + 0.6) + 2.6 * (fbm3(p * 0.095) - 0.5);
-  float uTongueEnv = band(-16.0, 4.0, u) * (1.0 - band(lobeFront - 12.0, lobeFront + 3.0, u));
-  float vTongueEnv = 1.0 - band(0.76, 1.08, abs(vNorm));
-  float mudTongueMask = uTongueEnv * vTongueEnv;
+  // --- Saturated Liquefied Debris Tongue & Rounded Multi-Lobed Mudflow Delta pushing into the Lake ---
+  // True radial multi-lobed viscous mud fan (smooth rounded overlapping toes, ZERO sharp triangular spike!)
+  vec2 dFan = vec2(max(0.0, u - 32.0) / 38.0, v / 26.0);
+  float angFan = atan(dFan.y, max(dFan.x, 0.001));
+  float fanLobes = 0.13 * sin(angFan * 4.5 + 0.65) + 0.07 * sin(angFan * 9.0 - 0.8)
+                 + 0.15 * (fbm3(p * 0.085) - 0.5);
+  float rDelta = length(dFan) - fanLobes;
+  float vNorm = v / max(mix(17.0, 25.0, band(10.0, 52.0, u)), 1.0);
 
-  // Curved downstream-convex mudflow compression wrinkles & raised lateral mud levees
-  float flowPhase = (u - 11.5 * sq(min(abs(vNorm), 1.15))) * 0.62 + 2.4 * fbm3(p * 0.075);
+  float uChuteEnv = band(-16.0, 4.0, u) * (1.0 - band(0.74, 1.06, rDelta));
+  float vChuteEnv = 1.0 - band(0.76, 1.10, abs(vNorm));
+  float mudTongueMask = uChuteEnv * ((u < 32.0) ? vChuteEnv : (1.0 - band(0.72, 1.08, rDelta)));
+
+  // Curved downstream-convex viscous mudflow compression wrinkles & low lateral mud levees
+  float flowPhase = (u - 10.5 * sq(min(abs(vNorm), 1.15))) * 0.64 + 2.6 * fbm3(p * 0.078);
   float mudWrinkle = 0.5 + 0.5 * sin(flowPhase);
-  float leveeMask = exp(-sq((abs(vNorm) - 0.85) / 0.11)) * band(2.0, 20.0, u) * (1.0 - band(lobeFront - 16.0, lobeFront, u));
+  float leveeMask = exp(-sq((abs(vNorm) - 0.84) / 0.12)) * band(2.0, 18.0, u) * (1.0 - band(32.0, 54.0, u));
 
-  // Emergent mudflow delta profile (+1.8m mid-chute -> +0.85m shoreline -> +0.25m lobate toe dipping under lake)
-  float tongueElev = mix(2.2, 0.72, band(-8.0, 50.0, u)) * (1.0 - band(lobeFront - 18.0, lobeFront + 1.5, u))
-                   + 0.44 * leveeMask
-                   + 0.24 * (mudWrinkle - 0.5) * mudTongueMask * (1.0 - leveeMask);
-  float subApron = mix(-2.6, 0.75, 1.0 - band(lobeFront - 22.0, lobeFront + 14.0, u)) * vTongueEnv;
+  // Smooth rounded viscous mudflow delta gently sloping below WATER_Y = 0.0 around its multi-lobed margin
+  float deltaSlope = 1.0 - band(0.52, 1.02, rDelta);
+  float tongueElev = mix(2.1, 0.95, band(-8.0, 42.0, u)) * deltaSlope
+                   + 0.36 * leveeMask
+                   + 0.22 * (mudWrinkle - 0.5) * mudTongueMask * (1.0 - leveeMask);
+  float subApron = mix(-2.6, 0.85, 1.0 - band(0.60, 1.24, rDelta));
 
-  // Carve the breached horseshoe & outlet chute cleanly out of the plateau/bluff
   float scarH = mix(floorWithBlocks, plateauH, headSlopeT);
   float h = mix(plateauH, scarH, scarActive);
-  // Build the emergent lobate mudflow delta extending past the shoreline into the lake
-  float mudDeltaH = max(lakeBed, mix(subApron, tongueElev, band(0.10, 0.55, mudTongueMask)));
-  float lakeOutlet = band(22.0, 40.0, u) * vTongueEnv;
-  h = mix(h, max(h, mudDeltaH), max(lakeOutlet, mudTongueMask * 0.72));
-  h += 0.18 * (mudWrinkle - 0.5) * mudTongueMask * (1.0 - bTop);
+  float mudDeltaH = max(lakeBed, mix(subApron, tongueElev, band(0.08, 0.55, mudTongueMask)));
+  float lakeOutlet = band(22.0, 40.0, u) * (1.0 - band(0.72, 1.25, rDelta));
+  h = mix(h, max(h, mudDeltaH), max(lakeOutlet, mudTongueMask * 0.78));
+  h += 0.16 * (mudWrinkle - 0.5) * mudTongueMask * (1.0 - bTop);
 
   // Active horseshoe headwall scarp around back & flanks (u < 22)
-  float hwBand = band(-5.8, -3.0, dScar + fluteNoise) * (1.0 - band(-0.4, 1.5, dScar + fluteNoise)) * (1.0 - band(14.0, 30.0, u));
+  float hwBand = band(-5.8, -3.0, dScar + fluteNoise) * (1.0 - band(-0.4, 1.5, dScar + fluteNoise)) * (1.0 - band(14.0, 28.0, u));
   float wallFrac = sat((h - floorBase) / max(plateauUndul - floorBase, 2.0));
-  // Ragged drooping fibrous peat lip at top of headwall
   float lipSag = 0.08 * (fbm3(vec2(ang * 18.0, 2.7)) - 0.5);
   float peatLipMask = hwBand * band(0.76 + lipSag, 0.90 + lipSag, wallFrac);
 
@@ -317,38 +313,39 @@ float height(vec2 p) {
 }
 
 // --- Billowing Suspended Sediment Plume in the Thermokarst Lake ---
-// Two-stage domain-warped filamentous turbidity concentration [0, 1] fanning from the mudflow delta
-// right across the center-right lake basin with seamless 3.0s periodic eddy drift.
-float evalSedimentPlume(vec2 p, float loopAng) {
+// Returns vec2(turbidity concentration [0,1], internal eddy swirl structure [0,1]).
+vec2 evalSedimentPlume(vec2 p, float loopAng) {
   vec2 rel = p - SLUMP_C;
   float u = dot(rel, OUT_DIR);
   float v = dot(rel, OUT_PERP);
-  if (u < 40.0 || u > 230.0) return 0.0;
+  if (u < 38.0 || u > 235.0) return vec2(0.0);
 
   // Alongshore Arctic breeze current curls the plume gently into the open middle-right lake
   float du = max(0.0, u - 58.0);
-  float vDrift = v + 0.14 * du - 14.0 * sin(du * 0.032 + 0.4);
-  float spreadW = 24.0 + 0.52 * du;
+  float vDrift = v + 0.12 * du - 16.0 * sin(du * 0.030 + 0.45);
+  float spreadW = 24.0 + 0.56 * du;
 
-  // Two-stage domain warp with crisp curled eddy tendrils & exact 3.0s periodic drift
-  vec2 swirl = vec2(1.6 * cos(loopAng), 1.6 * sin(loopAng));
-  vec2 q = p * 0.042;
-  vec2 w1 = vec2(fbm3(q + vec2(3.1, -1.7) + swirl * 0.09),
-                 fbm3(q + vec2(-4.6, 5.2) - swirl * 0.09));
-  vec2 q2 = q * 2.4 + 2.05 * (w1 - 0.5);
-  float filaments = fbm4(q2 + swirl * 0.16);
-  float fineEddy  = ridge(q2 * 2.1 - swirl * 0.24);
+  // Two-stage domain warp with crisp curled Kelvin-Helmholtz-like eddy tendrils & exact 3.0s loop
+  vec2 swirl = vec2(1.7 * cos(loopAng), 1.7 * sin(loopAng));
+  vec2 q = p * 0.044;
+  vec2 w1 = vec2(fbm3(q + vec2(3.1, -1.7) + swirl * 0.10),
+                 fbm3(q + vec2(-4.6, 5.2) - swirl * 0.10));
+  vec2 q2 = q * 2.5 + 2.35 * (w1 - 0.5);
+  float filaments = fbm4(q2 + swirl * 0.18);
+  float fineEddy  = ridge(q2 * 2.2 - swirl * 0.25);
 
-  float latDist = abs(vDrift + 24.0 * (w1.x - 0.5)) / spreadW;
-  float radEnv = band(42.0, 60.0, u) * (1.0 - band(86.0, 178.0, u + 40.0 * (w1.y - 0.5)));
-  float latEnv = 1.0 - band(0.24, 1.12, latDist);
+  float latDist = abs(vDrift + 28.0 * (w1.x - 0.5)) / spreadW;
+  float radEnv = band(40.0, 58.0, u) * (1.0 - band(84.0, 185.0, u + 44.0 * (w1.y - 0.5)));
+  float latEnv = 1.0 - band(0.22, 1.12, latDist);
   float raw = radEnv * latEnv;
-  if (raw <= 0.001) return 0.0;
+  if (raw <= 0.001) return vec2(0.0);
 
-  // Crisp billowy turbulent front with fine curled filaments + dense ochre-tan core hugging the mud delta toe
-  float core = exp(-sq(max(0.0, u - 58.0) / 22.0) - sq(v / 22.0));
-  float billow = band(0.28, 0.62, raw * (0.50 + 0.96 * filaments) + 0.30 * (fineEddy - 0.45) * raw);
-  return sat(max(billow, core * 0.96));
+  // Crisp curled turbulent tendrils + dense swirling silt boils right at the lobate mud delta toe
+  float core = exp(-sq(max(0.0, u - 60.0) / 20.0) - sq(v / 22.0));
+  float billow = band(0.26, 0.64, raw * (0.44 + 1.05 * filaments) + 0.34 * (fineEddy - 0.44) * raw);
+  float conc = sat(max(billow, core * (0.76 + 0.24 * filaments)));
+  float eddyTex = sat(0.55 * filaments + 0.45 * fineEddy);
+  return vec2(conc, eddyTex);
 }
 
 // --- Deterministic Rooted Arctic Dwarf Shrubs & Sedge Tussocks (3D Ray-Intersected Proxy Layer) ---
@@ -703,52 +700,66 @@ void main() {
     float nMed   = fbm3(q * 0.11);
     float nFine  = fbm3(q * 0.65);
 
-    // --- 1. Organic Permafrost Polygon Tundra (mossy tussocks, autumn bearberry heath, damp peat troughs) ---
-    vec3 mossCol  = mix(vec3(0.095, 0.125, 0.044), vec3(0.22, 0.21, 0.068), nMed);
-    vec3 heathCol = mix(vec3(0.21, 0.072, 0.034), vec3(0.34, 0.185, 0.076), 0.55 * nMed + 0.45 * nBroad);
-    vec3 lichenCol = vec3(0.28, 0.29, 0.22);
-    float dryPatch = band(0.04, 0.22, ss.polyEdge);
-    vec3 tundraCol = mix(mossCol, heathCol, band(0.32, 0.74, fbm3(q * 0.038 + 2.4)) * dryPatch);
-    tundraCol = mix(tundraCol, lichenCol, band(0.58, 0.84, fbm3(q * 0.16 - 4.1)) * dryPatch * 0.34);
-    // Fine sedge tussock & lichen grain so upland looks deeply fibrous, never smooth plastic!
-    float tussFade = 1.0 - band(0.03, 0.28, footprint);
-    tundraCol *= 0.86 + 0.28 * nFine * tussFade;
-    // Wet dark peat in polygon troughs ONLY on dry flat upland (never on bluffs or submerged lakebed!)
-    float troughWet = (1.0 - band(0.012, 0.085, ss.polyEdge)) * band(0.74, 0.92, N.y)
-                    * (1.0 - ss.bluffMask) * band(0.8, 3.5, ss.h);
-    tundraCol = mix(tundraCol, vec3(0.056, 0.052, 0.036), troughWet * 0.72);
-    // Clean dark submerged lake silt wherever below water level
-    tundraCol = mix(vec3(0.075, 0.068, 0.055), tundraCol, band(-0.3, 0.5, ss.h));
+    // --- 1. Organic Permafrost Polygon Tundra (rich fibrous tussocks, bearberry heath, lichen, peat troughs) ---
+    vec3 mossCol  = mix(vec3(0.088, 0.118, 0.042), vec3(0.21, 0.20, 0.064), nMed);
+    vec3 heathCol = mix(vec3(0.195, 0.068, 0.032), vec3(0.32, 0.17, 0.070), 0.55 * nMed + 0.45 * nBroad);
+    vec3 lichenCol = vec3(0.27, 0.28, 0.21);
+    float dryPatch = band(0.035, 0.20, ss.polyEdge);
+    vec3 tundraCol = mix(mossCol, heathCol, band(0.30, 0.74, fbm3(q * 0.042 + 2.4)) * dryPatch);
+    tundraCol = mix(tundraCol, lichenCol, band(0.55, 0.84, fbm3(q * 0.18 - 4.1)) * dryPatch * 0.38);
 
-    // Eroded coastal sandy-silt lakeshore bluff (opposite & unaffected shoreline)
-    vec3 bluffCol = mix(vec3(0.16, 0.125, 0.088), vec3(0.28, 0.225, 0.155), fbm3(vec2(q.y * 0.12, p.y * 0.45)));
-    tundraCol = mix(tundraCol, bluffCol, ss.bluffMask * (1.0 - band(0.70, 0.90, N.y)) * 0.88);
+    // Rich meter-scale sedge tussock hummocks & directional tundra grass blades (zero airbrushed smoothness!)
+    float tussFade = 1.0 - band(0.025, 0.32, footprint);
+    if (tussFade > 0.001) {
+      float sedge = fbm3(vec2(q.x * 3.4 + q.y * 1.4, q.y * 1.1));
+      float clumps = fbm3(q * 1.45 + vec2(5.2, -3.1));
+      tundraCol *= 0.80 + 0.42 * mix(nFine, 0.55 * sedge + 0.45 * clumps, 0.65) * tussFade;
+    }
+
+    // Wet dark peat in polygon troughs ONLY on dry flat upland (zero bleed onto shoreline bluffs!)
+    float troughWet = (1.0 - band(0.010, 0.080, ss.polyEdge)) * band(0.78, 0.94, N.y)
+                    * (1.0 - ss.bluffMask) * band(1.5, 4.5, ss.h);
+    tundraCol = mix(tundraCol, vec3(0.052, 0.048, 0.034), troughWet * 0.68);
+    // Clean dark submerged lake silt wherever below water level
+    tundraCol = mix(vec3(0.072, 0.064, 0.052), tundraCol, band(-0.3, 0.5, ss.h));
+
+    // Stratified Arctic coastal lakeshore bluff (100% replaces polygon pattern on steep coastal cliffs!)
+    float cliffSlope = (1.0 - band(0.76, 0.92, N.y)) * band(0.15, 0.55, ss.bluffMask);
+    if (cliffSlope > 0.001) {
+      float bluffRills = fbm3(vec2(q.y * 0.24 + q.x * 0.12, p.y * 0.16));
+      float bluffStrata = fbm3(vec2(q.y * 0.04, p.y * 0.85));
+      vec3 siltFace = mix(vec3(0.145, 0.115, 0.082), vec3(0.28, 0.22, 0.15), 0.55 * bluffRills + 0.45 * bluffStrata);
+      // Dark organic peat cap near top of cliff & wet dark silt strandline at lake edge
+      siltFace = mix(siltFace, vec3(0.075, 0.055, 0.035), band(9.5, 11.8, p.y) * 0.72);
+      siltFace = mix(siltFace, vec3(0.068, 0.062, 0.052), (1.0 - band(0.2, 1.4, p.y)) * 0.75);
+      tundraCol = mix(tundraCol, siltFace, cliffSlope);
+    }
 
     // --- 2. Horseshoe Headwall: Exposed Polygon-Aligned Foliated Ice Wedges & Dark Tabular Ground Ice ---
-    float wedgeHalfW = 0.042 + 0.105 * pow(sat(ss.wallFrac / 0.80), 1.40);
-    float iceWedgeMask = ss.headwallMask * (1.0 - band(wedgeHalfW * 0.38, wedgeHalfW, ss.polyEdge))
+    float wedgeHalfW = 0.044 + 0.105 * pow(sat(ss.wallFrac / 0.80), 1.40);
+    float iceWedgeMask = ss.headwallMask * (1.0 - band(wedgeHalfW * 0.36, wedgeHalfW, ss.polyEdge))
                        * band(0.16, 0.36, ss.wallFrac) * (1.0 - ss.peatLipMask * 0.92);
-    float tabIceBand = ss.headwallMask * band(0.24, 0.46, ss.wallFrac) * (1.0 - band(0.68, 0.82, ss.wallFrac))
-                     * (0.35 + 0.65 * band(0.38, 0.78, fbm3(vec2(q.x * 0.14, p.y * 0.48))));
-    // Wet dark organic thaw-mud drip curtains weeping down from the overhanging peat mat over the ice face
+    float tabIceBand = ss.headwallMask * band(0.24, 0.46, ss.wallFrac) * (1.0 - band(0.68, 0.80, ss.wallFrac))
+                     * (0.30 + 0.70 * band(0.42, 0.80, fbm3(vec2(q.x * 0.16, p.y * 0.52))));
     float angHW = atan(ss.slumpUV.y, ss.slumpUV.x);
-    float dripNoise = fbm3(vec2(angHW * 34.0, p.y * 0.22));
-    float mudDrips = ss.headwallMask * band(0.48, 0.76, dripNoise) * (1.0 - 0.35 * iceWedgeMask);
+    float dripNoise = fbm3(vec2(angHW * 36.0, p.y * 0.24));
+    float mudDrips = ss.headwallMask * band(0.46, 0.74, dripNoise) * (1.0 - 0.42 * iceWedgeMask);
 
-    // Realistic translucent smoky-glacial cyan-blue & vertically foliated ground ice
-    float iceFol = 0.5 + 0.5 * sin(ss.polyEdge * 185.0 + 3.5 * fbm3(vec2(q.x * 0.7, p.y * 0.5)));
-    vec3 wedgeIceCol = mix(vec3(0.24, 0.44, 0.56), vec3(0.68, 0.82, 0.88), 0.35 + 0.65 * iceFol);
-    float tabStrata = 0.5 + 0.5 * sin(p.y * 5.8 + 2.8 * fbm3(q * 0.22));
-    vec3 tabIceCol = mix(vec3(0.095, 0.135, 0.165), vec3(0.22, 0.29, 0.33), tabStrata);
-    vec3 frozenSilt = mix(vec3(0.082, 0.066, 0.052), vec3(0.155, 0.128, 0.098), nMed);
-    vec3 peatLipCol = mix(vec3(0.068, 0.044, 0.025), vec3(0.135, 0.082, 0.042), nFine);
+    // Translucent smoky-glacial cyan-blue & vertically foliated ice wedges against dark frozen permafrost silt
+    float iceFol = 0.5 + 0.5 * sin(ss.polyEdge * 190.0 + 3.8 * fbm3(vec2(q.x * 0.7, p.y * 0.5)));
+    vec3 wedgeIceCol = mix(vec3(0.24, 0.46, 0.58), vec3(0.70, 0.84, 0.90), 0.35 + 0.65 * iceFol);
+    float tabStrata = fbm3(vec2(angHW * 8.0, p.y * 1.4));
+    vec3 tabIceCol = mix(vec3(0.085, 0.120, 0.145), vec3(0.18, 0.24, 0.27), tabStrata);
+    vec3 frozenSilt = mix(vec3(0.068, 0.055, 0.044), vec3(0.135, 0.110, 0.084), nMed);
+    vec3 peatLipCol = mix(vec3(0.062, 0.040, 0.022), vec3(0.125, 0.076, 0.038), nFine);
 
-    vec3 wallCol = mix(frozenSilt, tabIceCol, tabIceBand * 0.72);
-    wallCol = mix(wallCol, wedgeIceCol, iceWedgeMask * 0.94);
-    wallCol = mix(wallCol, vec3(0.072, 0.058, 0.044), mudDrips * 0.76);
+    vec3 wallCol = mix(frozenSilt, tabIceCol, tabIceBand * 0.68);
+    wallCol = mix(wallCol, wedgeIceCol, iceWedgeMask * 0.95);
+    wallCol = mix(wallCol, vec3(0.062, 0.050, 0.038), mudDrips * 0.78);
     wallCol = mix(wallCol, peatLipCol, ss.peatLipMask * 0.94);
 
-    float exposedIceAmt = sat(max(iceWedgeMask * 0.95, tabIceBand * 0.45) * (1.0 - mudDrips * 0.72) * (1.0 - ss.peatLipMask));
+    // Crisp icy specular concentrated on clean exposed ice wedges (eliminates flat bright band on dark silt!)
+    float exposedIceAmt = sat(max(iceWedgeMask * 0.96, tabIceBand * 0.22) * (1.0 - mudDrips * 0.75) * (1.0 - ss.peatLipMask));
 
     // --- 3. Glossy Saturated Liquefied Debris Tongue & Slump Floor ---
     vec3 wetMudDark  = vec3(0.058, 0.050, 0.042);
@@ -826,11 +837,12 @@ void main() {
       color += sunCol * mudSpec * mudWetness;
     }
 
-    // --- 5. Thermokarst Lake Water & Billowing Turbid Sediment Plume (Zero Stripe Aliasing!) ---
+    // --- 5. Thermokarst Lake Water & Billowing Swirling Turbid Sediment Plume ---
     float plumeAmt = 0.0;
     if (depth > 0.0) {
-      plumeAmt = evalSedimentPlume(q, loopAng);
-      // Multi-octave FBM wind ripples with Nyquist fade & wind-cat's-paw slicks (zero sine striping!)
+      vec2 pl = evalSedimentPlume(q, loopAng);
+      plumeAmt = pl.x;
+      float plSwirl = pl.y;
       float wFade = 1.0 - band(0.05, 0.60, footprint / 0.55);
       vec2 wShift = vec2(0.72 * cos(loopAng), 0.48 * sin(loopAng));
       vec2 wq = q * 0.55 + wShift;
@@ -842,18 +854,20 @@ void main() {
       vec3 rSky = skyColor(refl, sun, loopAng, neutral, neutral ? 0.25 : 0.92);
       float fres = 0.035 + 0.92 * pow(max(1.0 - sat(dot(-rd, wN)), 1e-6), 5.0);
 
-      // Deep indigo-teal clear thermokarst lake vs crisp billowing milky ochre-tan suspended silt plume!
-      vec3 clearWater = neutral ? vec3(0.10) : vec3(0.024, 0.062, 0.095);
-      vec3 plumeEdge  = neutral ? vec3(0.32) : vec3(0.24, 0.26, 0.19);
-      vec3 plumeCore  = neutral ? vec3(0.55) : vec3(0.54, 0.42, 0.25);
-      vec3 waterBody = mix(clearWater, plumeEdge, band(0.05, 0.48, plumeAmt));
-      waterBody = mix(waterBody, plumeCore, band(0.38, 0.90, plumeAmt));
+      // Deep indigo-teal clear thermokarst lake vs high-contrast swirling ochre-khaki/olive-turquoise silt plume!
+      vec3 clearWater  = neutral ? vec3(0.09) : vec3(0.022, 0.058, 0.092);
+      vec3 plumeTeal   = neutral ? vec3(0.28) : vec3(0.16, 0.23, 0.19);
+      vec3 plumeSilt   = neutral ? vec3(0.46) : vec3(0.44, 0.34, 0.20);
+      vec3 plumeBright = neutral ? vec3(0.60) : vec3(0.58, 0.46, 0.28);
+      vec3 plumeCol = mix(plumeTeal, plumeSilt, band(0.12, 0.62, plumeAmt * (0.65 + 0.65 * plSwirl)));
+      plumeCol = mix(plumeCol, plumeBright, band(0.45, 0.92, plumeAmt * plSwirl));
+      vec3 waterBody = mix(clearWater, plumeCol, band(0.04, 0.55, plumeAmt));
 
       float extScale = mix(0.95, 0.14, plumeAmt);
-      vec3 waterLit = waterBody * (skyAmb * 0.95 + sunCol * max(sun.y, 0.12) * vis * cShad * 0.76);
+      vec3 waterLit = waterBody * (skyAmb * 0.95 + sunCol * max(sun.y, 0.12) * vis * cShad * 0.78);
       vec3 subCol = mix(color * 0.52, waterLit, 1.0 - exp(-depth / extScale));
 
-      float reflWeight = fres * mix(0.96, 0.52, plumeAmt);
+      float reflWeight = fres * mix(0.96, 0.48, plumeAmt);
       vec3 waterCol = mix(subCol, rSky * (0.78 + 0.22 * vis), reflWeight);
       float sunGlint = pow(max(dot(refl, sun), 0.0), 340.0) * vis * cShad * (neutral ? 0.35 : 1.15);
       waterCol += sunCol * sunGlint;

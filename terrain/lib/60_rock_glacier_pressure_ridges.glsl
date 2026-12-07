@@ -253,10 +253,13 @@ TerrainSample evalTerrainFull(vec2 p) {
                   + 0.20 * ridge(p * 0.0096 - vec2(1.7, 3.8));
   float headEnv = sat(headDist / 520.0);
   float headRise = pow(headEnv, 1.25) * (55.0 + 185.0 * pow(sat(peakArret * 0.64), 1.35));
+  // Subtle cirque talus feeder cones spilling into the upper rock glacier root zone (s > 175m)
   float couloir = ridge(vec2(fc.s * 0.032, wallDist * 0.018));
   float wallCouloir = band(30.0, 180.0, wallDist) * 10.0 * (couloir - 0.5) * sideScale;
+  float rootTalus = band(165.0, 275.0, fc.s) * exp(-sq(max(0.0, abs(fc.n) - fc.halfW * 0.75) / 68.0))
+                  * (10.0 + 14.0 * fbm3(p * 0.022));
 
-  float valleyH = floorSlope + moraineBench + wallRise + headRise + wallCouloir;
+  float valleyH = floorSlope + moraineBench + wallRise + headRise + wallCouloir + rootTalus;
 
   // --- Bare Rock Glacier Tongue ---
   float frontProf = pow(sat(fc.sFront / 18.0), 0.70);
@@ -307,17 +310,20 @@ float height(vec2 p) {
 }
 
 // --- Deterministic 3D Faceted Angular Rock Boulders (Procedural Instancing Analog) ---
-// Bounded 2D grid DDA intersecting exact analytical 8-plane convex rock polyhedra rooted on the terrain.
-const float BLK_CELL = 3.0;
+// Bounded 2D grid DDA intersecting exact analytical 12-plane beveled convex rock polyhedra
+// deeply embedded in the terrain surface and sized directly by flow-sorted blockDiam.
+const float BLK_CELL = 3.1;
 
 struct BlockInfo {
   bool exists;
   vec3 center;
+  float groundY;
   float radius;
   float diam;
   float seed;
   vec2 alignDir;
   float lichen;
+  float onBody;
 };
 
 BlockInfo getBlockInCell(vec2 cid) {
@@ -326,32 +332,38 @@ BlockInfo getBlockInCell(vec2 cid) {
   vec3 h = hash32(cid * 1.19 + vec2(11.7, 37.3));
   vec2 xz = (cid + 0.14 + 0.72 * h.xy) * BLK_CELL;
 
-  if (length(xz - vec2(-64.0, -86.0)) < 5.5) return bi;
-  if (length(xz - vec2(-22.0, -24.0)) < 4.0) return bi;
+  if (length(xz - vec2(-66.0, -88.0)) < 6.0) return bi;
+  if (length(xz - vec2(-28.0,  -4.0)) < 4.5) return bi;
 
   TerrainSample ts = evalTerrainFull(xz);
-  // Dense megablocks on carapace crests, lateral shear levees & foreground moraine; fine gravel stays on snout
-  float prob = band(0.30, 0.82, ts.fc.blockDiam) * (1.0 - 0.88 * ts.fc.snoutFace) * (1.0 - 0.82 * ts.snowMask);
-  if (h.z > prob * 0.86) return bi;
+  // Natural boulder-field clustering on foreground moraine; dense megablocks on carapace crests & lateral levees
+  float moraineCluster = band(0.36, 0.74, fbm3(xz * 0.048 + vec2(2.3, -4.1)));
+  float baseProb = mix(0.44 * moraineCluster, 0.86, ts.fc.bodyMask);
+  float prob = baseProb * band(0.34, 0.86, ts.fc.blockDiam) * (1.0 - 0.88 * ts.fc.snoutFace) * (1.0 - 0.84 * ts.snowMask);
+  if (h.z > prob) return bi;
 
   bi.exists = true;
-  bi.diam = ts.fc.blockDiam * (0.76 + 0.62 * hash12(cid + vec2(53.1, 19.4)));
-  bi.radius = clamp(bi.diam * 0.54, 0.26, 1.48);
-  bi.center = vec3(xz.x, ts.h + bi.radius * 0.34, xz.y);
+  bi.diam = ts.fc.blockDiam * (0.72 + 0.56 * hash12(cid + vec2(53.1, 19.4)));
+  bi.radius = clamp(bi.diam * 0.48, 0.24, 1.32);
+  bi.groundY = ts.h;
+  // Embed deeply into the talus carapace (only upper angular half protrudes -> zero floating!)
+  bi.center = vec3(xz.x, ts.h + bi.radius * 0.14, xz.y);
   bi.seed = h.z * 41.0 + h.x * 17.0;
   float randAng = h.y * TAU;
   vec2 randDir = vec2(cos(randAng), sin(randAng));
   bi.alignDir = normalize(mix(randDir, ts.fc.tang, ts.fc.shearMask * 0.84));
-  bi.lichen = sat((0.40 + 0.60 * ts.fc.bodyMask) * (1.0 - ts.fc.snoutFace) * (0.4 + 0.6 * h.x));
+  bi.lichen = sat((0.45 + 0.55 * ts.fc.bodyMask) * (1.0 - ts.fc.snoutFace) * (0.45 + 0.55 * h.x));
+  bi.onBody = ts.fc.bodyMask;
   return bi;
 }
 
+// Analytical ray vs 12-plane (6-slab) beveled irregular angular gneiss polyhedron (zero cube silhouettes!)
 bool intersectRockBlock(vec3 ro, vec3 rd, BlockInfo bi, float tMax,
                         out float hitT, out vec3 hitN) {
   hitT = tMax;
   vec3 oc = ro - bi.center;
   float b = dot(oc, rd);
-  float rBound = bi.radius * 1.45;
+  float rBound = bi.radius * 1.42;
   float disc = b * b - (dot(oc, oc) - rBound * rBound);
   if (disc < 0.0) return false;
   float sqd = sqrt(disc);
@@ -361,26 +373,31 @@ bool intersectRockBlock(vec3 ro, vec3 rd, BlockInfo bi, float tMax,
 
   vec2 d0 = bi.alignDir;
   vec2 d1 = vec2(-d0.y, d0.x);
-  float tiltX = 0.26 * sin(bi.seed * 1.7);
-  float tiltZ = 0.26 * cos(bi.seed * 2.3);
+  float tiltX = 0.34 * sin(bi.seed * 1.7);
+  float tiltZ = 0.34 * cos(bi.seed * 2.3);
 
-  vec3 axes[4];
+  // 6 slab pairs: 1 flattened top/bottom cleavage + 3 asymmetric fracture walls + 2 upper shoulder bevels
+  vec3 axes[6];
   axes[0] = normalize(vec3(tiltX, 1.0, tiltZ));
-  axes[1] = normalize(vec3(d0.x, 0.24 * sin(bi.seed * 3.1), d0.y));
-  axes[2] = normalize(vec3(d1.x * 0.82 + d0.x * 0.57, 0.28 * cos(bi.seed * 4.3), d1.y * 0.82 + d0.y * 0.57));
-  axes[3] = normalize(vec3(d1.x * 0.82 - d0.x * 0.57, -0.26 * sin(bi.seed * 5.7), d1.y * 0.82 - d0.y * 0.57));
+  axes[1] = normalize(vec3(d0.x, 0.30 * sin(bi.seed * 3.1), d0.y));
+  axes[2] = normalize(vec3(d1.x * 0.84 + d0.x * 0.54, 0.32 * cos(bi.seed * 4.3), d1.y * 0.84 + d0.y * 0.54));
+  axes[3] = normalize(vec3(d1.x * 0.78 - d0.x * 0.62, -0.30 * sin(bi.seed * 5.7), d1.y * 0.78 - d0.y * 0.62));
+  axes[4] = normalize(vec3(d0.x * 0.70 + d1.x * 0.25, 0.66, d0.y * 0.70 + d1.y * 0.25));
+  axes[5] = normalize(vec3(-d0.x * 0.32 + d1.x * 0.68, 0.64, -d0.y * 0.32 + d1.y * 0.68));
 
-  float ext[4];
-  ext[0] = bi.radius * (0.56 + 0.26 * fract(bi.seed * 0.71));
-  ext[1] = bi.radius * (0.98 + 0.34 * fract(bi.seed * 0.37));
-  ext[2] = bi.radius * (0.84 + 0.26 * fract(bi.seed * 0.53));
-  ext[3] = bi.radius * (0.80 + 0.28 * fract(bi.seed * 0.89));
+  float ext[6];
+  ext[0] = bi.radius * (0.34 + 0.18 * fract(bi.seed * 0.71)); // flattened platy gneiss slab
+  ext[1] = bi.radius * (0.94 + 0.34 * fract(bi.seed * 0.37));
+  ext[2] = bi.radius * (0.78 + 0.28 * fract(bi.seed * 0.53));
+  ext[3] = bi.radius * (0.74 + 0.30 * fract(bi.seed * 0.89));
+  ext[4] = bi.radius * (0.62 + 0.18 * fract(bi.seed * 0.29)); // angled upper shoulder chamfer
+  ext[5] = bi.radius * (0.60 + 0.20 * fract(bi.seed * 0.61)); // second cross-shoulder chamfer
 
   float t0 = tNear, t1 = tFar;
   vec3 bestN = vec3(0.0, 1.0, 0.0);
   bool hitSlab = false;
 
-  for (int i = 0; i < 4; i++) {
+  for (int i = 0; i < 6; i++) {
     vec3 ax = axes[i];
     float denom = dot(rd, ax);
     float num = dot(oc, ax);
@@ -650,21 +667,25 @@ void main() {
     vec2 q = p.xz;
     float footprint = max(0.0005, blkT / max(1.0, uResolution.y));
 
-    float grain = fbm3(p.xz * 2.2 + p.y * 1.9 + blkInfo.seed);
-    float vein = 1.0 - abs(2.0 * vnoise(p.xz * 4.5 - p.y * 3.2 + blkInfo.seed) - 1.0);
-    vec3 freshRock = mix(vec3(0.24, 0.25, 0.27), vec3(0.42, 0.41, 0.39), grain);
-    vec3 weathRock = mix(vec3(0.19, 0.165, 0.145), vec3(0.36, 0.27, 0.19), grain);
-    vec3 alb = mix(freshRock, weathRock, blkInfo.lichen * 0.72);
-    float topFace = band(0.35, 0.78, blkN.y);
-    vec3 lichenCol = mix(vec3(0.34, 0.28, 0.14), vec3(0.26, 0.29, 0.15), fract(blkInfo.seed * 0.43));
-    alb = mix(alb, lichenCol, topFace * blkInfo.lichen * band(0.40, 0.78, grain) * 0.62);
-    alb *= 0.88 + 0.24 * vein;
+    float grain = fbm3(p.xz * 2.4 + p.y * 2.1 + blkInfo.seed);
+    float vein = 1.0 - abs(2.0 * vnoise(p.xz * 4.8 - p.y * 3.4 + blkInfo.seed) - 1.0);
+    // Match rock glacier gneiss carapace & dark alpine moraine palette (zero bright white cubes!)
+    vec3 moraineRock = mix(vec3(0.115, 0.125, 0.145), vec3(0.24, 0.24, 0.245), grain);
+    vec3 weathRock   = mix(vec3(0.125, 0.110, 0.100), vec3(0.27, 0.20, 0.145), grain);
+    vec3 alb = mix(moraineRock, weathRock, sat(blkInfo.onBody * 0.85 + blkInfo.lichen * 0.35));
+    float topFace = band(0.32, 0.76, blkN.y);
+    vec3 lichenCol = mix(vec3(0.26, 0.22, 0.115), vec3(0.21, 0.23, 0.125), fract(blkInfo.seed * 0.43));
+    alb = mix(alb, lichenCol, topFace * blkInfo.lichen * band(0.38, 0.78, grain) * 0.58);
+    alb *= 0.84 + 0.28 * vein;
 
-    float fFade = 1.0 - band(0.08, 0.55, footprint / 0.18);
-    vec3 N = normalize(blkN + fFade * 0.16 * vec3(
-      vnoise(p.xz * 9.0 + blkInfo.seed) - 0.5,
+    // Strong basal talus-contact ambient occlusion where boulder meets terrain surface
+    float baseAO = 0.52 + 0.48 * band(-0.12, 0.45 * blkInfo.radius, p.y - blkInfo.groundY);
+
+    float fFade = 1.0 - band(0.06, 0.58, footprint / 0.18);
+    vec3 N = normalize(blkN + fFade * 0.24 * vec3(
+      fbm3(p.xz * 6.5 + blkInfo.seed) - 0.5,
       0.0,
-      vnoise(p.xz * 9.0 + 7.3 + blkInfo.seed) - 0.5
+      fbm3(p.xz * 6.5 + 7.3 + blkInfo.seed) - 0.5
     ));
 
     float vis = 1.0;
@@ -682,12 +703,12 @@ void main() {
     float cShad = 0.76 + 0.24 * band(0.28, 0.74, fbm3((q + cloudShift) * 0.0052));
     float nd = max(dot(N, sun), 0.0);
     vec3 halfV = normalize(sun - rd);
-    float spec = pow(max(dot(N, halfV), 0.0), 34.0) * vis * nd * 0.24;
+    float spec = pow(max(dot(N, halfV), 0.0), 32.0) * vis * nd * 0.18 * baseAO;
 
     vec3 surfAlb = neutral ? vec3(dot(alb, vec3(0.2126, 0.7152, 0.0722))) : alb;
-    vec3 illum = skyAmb * (0.44 + 0.56 * N.y)
-               + bounceCol * (0.50 - 0.50 * N.y)
-               + sunCol * nd * vis * cShad;
+    vec3 illum = skyAmb * (0.44 + 0.56 * N.y) * baseAO
+               + bounceCol * (0.50 - 0.50 * N.y) * baseAO
+               + sunCol * nd * vis * cShad * (0.65 + 0.35 * baseAO);
     color = surfAlb * illum + sunCol * spec * cShad;
 
     float haze = 1.0 - exp(-blkT / HAZE);
@@ -736,9 +757,12 @@ void main() {
     vec3 shearRock = mix(vec3(0.18, 0.19, 0.21), vec3(0.32, 0.295, 0.26), nMed);
     carapace = mix(carapace, shearRock, fc.shearMask * 0.65);
 
-    // 4. Steep Lobate Snout Apron (distinct freshly raveled granite-gray/buff sandy-gravel talus, zero lichen!)
-    vec3 snoutFresh = mix(vec3(0.23, 0.24, 0.26), vec3(0.38, 0.35, 0.31), nMed);
-    snoutFresh *= 0.80 + 0.30 * (1.0 - ts.snoutChutes);
+    // 4. Steep Lobate Snout Apron (freshly raveled granite-gray/buff sandy-gravel talus, damp toe seepage)
+    vec3 snoutFresh = mix(vec3(0.185, 0.195, 0.215), vec3(0.32, 0.295, 0.26), nMed);
+    snoutFresh *= 0.78 + 0.30 * (1.0 - ts.snoutChutes);
+    // Slightly darker damp permafrost melt seepage band right along the oversteepened snout toe
+    float toeDamp = (1.0 - band(0.5, 6.2, fc.sFront)) * fc.snoutFace;
+    snoutFresh *= 1.0 - 0.26 * toeDamp;
 
     vec3 albedo = mix(bedrock, carapace, band(0.08, 0.45, fc.bodyMask));
     albedo = mix(albedo, snoutFresh, band(0.12, 0.55, fc.snoutFace) * 0.92);
@@ -746,23 +770,24 @@ void main() {
     // Size-sorted multi-scale angular Voronoi clast mosaic & faceted normal tilt!
     vec4 cl1 = angularClasts(q, fc.blockDiam, footprint);
     vec4 cl2 = angularClasts(q + 5.7, fc.blockDiam * 0.45, footprint);
-    albedo *= 0.88 + 0.28 * cl1.x + 0.14 * cl2.x;
-    albedo *= 1.0 - 0.38 * max(cl1.y, 0.62 * cl2.y) * (1.0 - 0.65 * ts.snowMask);
+    float clStrength = mix(0.55, 1.0, max(fc.bodyMask, fc.snoutFace));
+    albedo *= 0.90 + (0.26 * cl1.x + 0.13 * cl2.x) * clStrength;
+    albedo *= 1.0 - 0.36 * max(cl1.y, 0.62 * cl2.y) * clStrength * (1.0 - 0.65 * ts.snowMask);
 
     // Crisp perennial alpine snow patches ONLY on flatter shelves & deep furrows (steep cirque granite stays dark!)
     vec3 snowCol = vec3(0.82, 0.86, 0.93);
     float snowFlat = ts.snowMask * band(0.62, 0.86, N.y);
     albedo = mix(albedo, snowCol, snowFlat);
 
-    // Combine faceted angular clast tilt + fine rock fracture micro-normals
+    // Combine faceted angular clast tilt + fine rock fracture micro-normals (calm on proglacial valley floor)
     float bScale = clamp(fc.blockDiam * 0.52, 0.16, 0.90);
     float bFade = 1.0 - band(0.10, 0.78, footprint / bScale);
-    vec2 clTilt = (0.36 * cl1.zw + 0.20 * cl2.zw) * (1.0 - snowFlat);
+    vec2 clTilt = (0.34 * cl1.zw + 0.18 * cl2.zw) * (1.0 - snowFlat) * mix(0.32, 1.0, max(fc.bodyMask, fc.snoutFace));
     if (bFade > 0.001) {
       vec2 bp = q / bScale;
       float bx = vnoise(bp + vec2(0.14, 0.0)) - vnoise(bp - vec2(0.14, 0.0));
       float bz = vnoise(bp + vec2(0.0, 0.14)) - vnoise(bp - vec2(0.0, 0.14));
-      float bAmp = mix(0.38, 0.10, snowFlat) * bFade;
+      float bAmp = mix(0.36, 0.10, snowFlat) * mix(0.55, 1.0, max(fc.bodyMask, fc.snoutFace)) * bFade;
       N = normalize(N + vec3(bx * bAmp + clTilt.x, 0.0, bz * bAmp + clTilt.y));
     }
 
