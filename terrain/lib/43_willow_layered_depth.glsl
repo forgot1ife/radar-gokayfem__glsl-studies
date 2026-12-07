@@ -34,17 +34,17 @@ const float TAU = 6.28318530718;
 const float FAR = 580.0;
 const float SLOPE = 2.4;
 const float HAZE = 300.0;
-const float CELL = 7.8;
+const float CELL = 8.0;
 const float WATER_Y = 0.0;
 
-const vec3 EYE = vec3(0.8, 2.15, -5.5);
-const vec3 LOOK = vec3(2.2, 2.25, 23.0);
-const vec3 CLOSE_EYE = vec3(-1.2, 1.85, 5.2);
-const vec3 CLOSE_LOOK = vec3(-6.0, 2.40, 12.2);
+const vec3 EYE = vec3(1.5, 2.20, -6.2);
+const vec3 LOOK = vec3(1.6, 2.45, 22.0);
+const vec3 CLOSE_EYE = vec3(-0.8, 1.80, 4.6);
+const vec3 CLOSE_LOOK = vec3(-6.4, 2.35, 12.6);
 const vec3 REV_EYE = vec3(11.5, 3.2, 47.0);
 const vec3 REV_LOOK = vec3(-2.5, 2.2, 12.0);
 
-const vec3 SUN_HERO = vec3(-0.64, 0.38, 0.66);
+const vec3 SUN_HERO = vec3(-0.66, 0.36, 0.65);
 
 float sat(float x) { return clamp(x, 0.0, 1.0); }
 float sq(float x) { return x * x; }
@@ -109,7 +109,7 @@ float oxbowCenterX(float z) {
   return 7.8 + 10.5 * sin(z * 0.032 - 0.55) + 4.2 * sin(z * 0.072 + 1.15);
 }
 float oxbowHalfWidth(float z) {
-  return 8.6 + 2.4 * sin(z * 0.044 + 0.8) + 1.4 * (vnoise(vec2(z * 0.05, 4.2)) - 0.5);
+  return 8.5 + 2.4 * sin(z * 0.044 + 0.8) + 1.4 * (vnoise(vec2(z * 0.05, 4.2)) - 0.5);
 }
 
 // True bed/bar substrate elevation (metres; <0 is submerged oxbow channel bed)
@@ -117,24 +117,26 @@ float substrate(vec2 p) {
   float cx = oxbowCenterX(p.y);
   float hw = oxbowHalfWidth(p.y);
   float dx = p.x - cx;
-  float distFromBank = abs(dx) - hw; // <0 in river channel, >0 on land
+  // Natural organic shoreline scalloping & wet silt embayments (never a geometric ribbon!)
+  float bankWarp = 1.65 * (fbm(p * 0.15 + vec2(4.1, 1.7)) - 0.5) + 0.45 * (fbm(p * 0.55) - 0.5);
+  float distFromBank = abs(dx) - hw + bankWarp;
 
-  // Shallow shelving point bar on the inside of the bend (dx < 0), steeper outer cutbank (dx > 0)
-  float channelDepth = -1.65 * (1.0 - sq(sat(abs(dx) / hw)));
+  float channelDepth = -1.65 * (1.0 - sq(sat(abs(dx) / (hw + 0.8))));
   float isPointBar = 1.0 - band(-2.0, 2.0, dx);
 
-  // Concentric accreted scroll-bar ridges on the sandy oxbow point bar
-  float barRise = band(-1.8, 12.0, distFromBank) * (1.15 + 0.28 * sin(distFromBank * 0.52 + 1.8 * fbm(p * 0.07)))
+  // Gently shelving point bar with scroll-bar swales & mossy sedge hummocks
+  float barRise = band(-1.6, 12.5, distFromBank) * (1.10 + 0.26 * sin(distFromBank * 0.52 + 1.8 * fbm(p * 0.07)))
                 + band(10.0, 48.0, distFromBank) * (1.8 + 2.6 * fbm(p * 0.025 + 2.3));
-  // Outer cutbank rises slightly steeper to a grassy floodplain terrace
   float cutRise = band(-1.0, 6.0, distFromBank) * 2.05
                 + band(5.0, 42.0, distFromBank) * (2.4 + 3.2 * fbm(p * 0.028 + 7.1));
 
   float landH = mix(cutRise, barRise, isPointBar);
-  float micro = 0.24 * fbm(p * 0.24 + 3.1) + 0.06 * fbm(p * 1.1);
-  float base = mix(channelDepth, landH + micro, band(-2.6, 1.4, distFromBank));
+  float hummock = 0.24 * fbm(p * 0.28 + 3.1) + 0.08 * ridge2(p * 1.15) + 0.03 * fbm(p * 3.8);
+  // Subtle sedge/rush tussock mounds near the moist point-bar edge
+  float sedgeBump = 0.09 * band(0.48, 0.82, fbm(p * 2.1 + 7.4)) * band(0.10, 0.55, landH) * (1.0 - band(1.0, 2.2, landH));
+  float base = mix(channelDepth, landH + hummock + sedgeBump, band(-2.4, 1.5, distFromBank));
 
-  // Soft distant misty river-valley bluffs on far horizon
+  // Soft distant misty river-valley wooded bluffs on far horizon
   float farBluff = band(125.0, 260.0, p.y) + band(68.0, 175.0, abs(dx)) * 0.55;
   if (farBluff > 0.001) {
     float bluffH = 26.0 * sq(fbm(p * 0.0072 + vec2(3.4, 1.2))) + 14.0 * ridge2(p * 0.012 + 5.0);
@@ -145,44 +147,48 @@ float substrate(vec2 p) {
 
 float height(vec2 p) { return max(WATER_Y, substrate(p)); }
 
-// Oxbow bar material: wet dark river silt, rippled damp sand shoal, mossy wetland sedge & floodplain grass
+// Rich oxbow point-bar material: wet river silt, pebbled sand ripples, lush wetland sedge & reed fringes
 vec3 terrainMaterial(vec3 p, vec3 N, float footprint, float tauPhase, out float rough, out float wetness) {
   vec2 q = p.xz;
   float sub = substrate(q);
   float f1 = fbm(q * 0.16 + 1.9);
   float f2 = fbm(q * 0.72 - 3.4);
-  float fine = fbm(q * 3.8);
+  float fine = fbm(q * 4.2);
+  float fineFade = 1.0 - band(0.025, 0.30, footprint);
+  float microGrain = fbm(q * 16.0 + 2.7);
 
-  // Dark wet river silt & scattered smooth river pebbles right at the oxbow shoreline
-  float fineFade = 1.0 - band(0.03, 0.30, footprint);
-  vec3 wetSilt = mix(vec3(0.085, 0.072, 0.052), vec3(0.18, 0.145, 0.10), fine);
-  float pebbles = band(0.62, 0.84, vnoise(q * 11.5 + 2.1) * vnoise(q * 24.0 - 1.7)) * fineFade;
-  vec3 pebbleCol = mix(vec3(0.32, 0.28, 0.22), vec3(0.56, 0.50, 0.40), vnoise(q * 9.0 + 6.4));
-  // Pale warm golden-tan damp point-bar sand with crisp current ripples
-  float ripple = 0.5 + 0.5 * sin(q.x * 5.6 + q.y * 2.1 + 3.4 * f2);
-  vec3 barSand = mix(vec3(0.42, 0.34, 0.22), vec3(0.62, 0.53, 0.36), 0.50 * fine + 0.50 * ripple);
-  barSand = mix(barSand, pebbleCol, pebbles * 0.65);
-  // Lush wetland moss, river sedge & tussock grass above the wet bar lip
-  vec2 windQ = q + 0.05 * vec2(sin(tauPhase + q.x * 0.7), cos(tauPhase + q.y * 0.6));
-  float tussock = fbm(windQ * 3.2 + 5.2);
-  float bladeDetail = vnoise(windQ * 18.0) * fineFade;
-  vec3 sedge = mix(vec3(0.068, 0.145, 0.044), vec3(0.24, 0.31, 0.085), tussock * 0.75 + 0.25 * bladeDetail);
-  vec3 reedGold = vec3(0.40, 0.33, 0.13) * (0.72 + 0.50 * fine);
-  vec3 moss = vec3(0.058, 0.135, 0.042) * (0.7 + 0.6 * fine);
+  // Wet dark tannin-stained river silt & scattered smooth river cobbles/pebbles right at the waterline
+  vec3 wetSilt = mix(vec3(0.075, 0.064, 0.046), vec3(0.17, 0.14, 0.095), 0.55 * fine + 0.45 * microGrain);
+  float cobble = band(0.56, 0.80, vnoise(q * 12.0 + 2.1) * vnoise(q * 27.0 - 1.7)) * fineFade;
+  float finePeb = band(0.60, 0.84, vnoise(q * 34.0 + 5.1) * vnoise(q * 62.0 - 3.4)) * fineFade;
+  vec3 cobbleCol = mix(vec3(0.24, 0.21, 0.16), vec3(0.54, 0.48, 0.37), vnoise(q * 9.5 + 6.4));
 
-  float dryBar = band(0.03, 0.26, sub);
-  float vegZone = band(0.20, 0.68, sub + 0.24 * (f1 - 0.5));
-  float reedPatch = band(0.44, 0.72, f2) * band(0.12, 0.52, sub) * (1.0 - band(0.85, 1.8, sub));
+  // Warm golden-tan damp river sand with delicate current ripples
+  float ripple = 0.5 + 0.5 * sin(q.x * 6.4 + q.y * 2.2 + 3.8 * f2);
+  vec3 barSand = mix(vec3(0.38, 0.31, 0.20), vec3(0.60, 0.51, 0.34), 0.45 * fine + 0.35 * ripple + 0.20 * microGrain);
+  barSand = mix(barSand, cobbleCol, sat(cobble * 0.65 + finePeb * 0.45));
+
+  // Lush wetland moss, tufted river sedge & golden reed fringes swaying gently
+  vec2 windQ = q + 0.04 * vec2(sin(tauPhase + q.x * 0.8), cos(tauPhase + q.y * 0.7));
+  float tussock = fbm(windQ * 3.4 + 5.2);
+  float blade = fbm(windQ * 14.0 - 1.3) * fineFade;
+  vec3 sedge = mix(vec3(0.058, 0.135, 0.038), vec3(0.23, 0.31, 0.082), 0.65 * tussock + 0.35 * blade);
+  vec3 reedGold = vec3(0.42, 0.34, 0.13) * (0.68 + 0.55 * blade);
+  vec3 moss = vec3(0.052, 0.128, 0.038) * (0.68 + 0.62 * fine);
+
+  float dryBar = band(0.02, 0.24, sub);
+  float vegZone = band(0.18, 0.62, sub + 0.24 * (f1 - 0.5));
+  float reedPatch = band(0.40, 0.70, f2) * band(0.08, 0.48, sub) * (1.0 - band(0.85, 1.75, sub));
   float steepBank = 1.0 - band(0.68, 0.92, N.y);
 
   vec3 col = mix(wetSilt, barSand, dryBar);
-  col = mix(col, mix(sedge, moss, band(0.45, 0.78, f1) * 0.6), vegZone * 0.90);
-  col = mix(col, reedGold, reedPatch * 0.70);
-  // Exposed dark loamy river clay on outer cutbank scarps
-  col = mix(col, vec3(0.16, 0.115, 0.075) * (0.75 + 0.45 * fine), steepBank * 0.80);
+  col = mix(col, cobbleCol * 0.72, cobble * 0.45 * (1.0 - dryBar));
+  col = mix(col, mix(sedge, moss, band(0.45, 0.78, f1) * 0.6), vegZone * 0.92);
+  col = mix(col, reedGold, reedPatch * 0.72);
+  col = mix(col, vec3(0.15, 0.11, 0.07) * (0.72 + 0.48 * fine), steepBank * 0.80);
 
-  wetness = 1.0 - band(0.02, 0.34, sub);
-  rough = mix(0.84, 0.18, wetness);
+  wetness = 1.0 - band(0.01, 0.32, sub);
+  rough = mix(0.86, 0.16, wetness);
   return col;
 }
 
@@ -190,7 +196,7 @@ vec3 terrainMaterial(vec3 p, vec3 N, float footprint, float tauPhase, out float 
 vec3 skyColor(vec3 v, vec3 sun, float tauPhase, int lightMode) {
   float y = max(0.001, v.y);
   float s = max(dot(v, sun), 0.0);
-  vec3 zenith = lightMode == 3 ? vec3(0.11, 0.21, 0.40) : vec3(0.11, 0.27, 0.54);
+  vec3 zenith = lightMode == 3 ? vec3(0.10, 0.20, 0.40) : vec3(0.10, 0.26, 0.54);
   vec3 horizon = lightMode == 3 ? vec3(0.95, 0.76, 0.48) : vec3(0.82, 0.85, 0.82);
   if (lightMode == 2) {
     zenith = vec3(0.09, 0.19, 0.39);
@@ -221,14 +227,14 @@ vec3 skyColor(vec3 v, vec3 sun, float tauPhase, int lightMode) {
 // --- Deterministic Willow Carr Instance Phenotype ---
 struct WillowSpec {
   vec3 root;
-  vec3 crownC;    // center of weeping crown volume
-  vec3 crownR;    // (rx, ry, rz) ellipsoid radii of crown
-  float h;        // overall tree height (m)
-  float trunkR;   // basal trunk radius (m)
-  vec2 lean;      // graceful riverward lean offset at crown base
-  float droop;    // how low the weeping frond curtains hang toward water/bar
+  vec3 crownC;
+  vec3 crownR;
+  float h;
+  float trunkR;
+  vec2 lean;
+  float droop;
   float seed;
-  vec3 leafTint;  // chartreuse-willow to silver-sage willow phenotype
+  vec3 leafTint;
 };
 
 bool getWillow(vec2 id, out WillowSpec sp) {
@@ -236,33 +242,31 @@ bool getWillow(vec2 id, out WillowSpec sp) {
   float seed = hash12(id + vec2(51.9, 31.3));
   vec2 root = (id + 0.18 + 0.64 * rand) * CELL;
 
-  // Deterministic hero weeping willows framing the oxbow point bar & reflective channel
+  // Deterministic hero weeping willows framing the curving oxbow bar & reflective water
   bool isHeroLeft = (abs(id.x + 1.0) < 0.2 && abs(id.y - 1.0) < 0.2);
   bool isHeroMid = (abs(id.x + 0.0) < 0.2 && abs(id.y - 3.0) < 0.2);
   bool isHeroBank = (abs(id.x - 2.0) < 0.2 && abs(id.y - 2.0) < 0.2);
   if (isHeroLeft) {
-    root = vec2(-6.2, 12.2);
+    root = vec2(-6.5, 12.8);
     seed = 0.88;
     rand = vec2(0.36, 0.64);
   } else if (isHeroMid) {
-    root = vec2(-2.2, 23.6);
+    root = vec2(-2.2, 24.4);
     seed = 0.76;
     rand = vec2(0.65, 0.38);
   } else if (isHeroBank) {
-    root = vec2(15.2, 19.5);
+    root = vec2(15.4, 20.0);
     seed = 0.82;
     rand = vec2(0.48, 0.72);
   }
 
-  // Keep camera tripods unobstructed
-  if (length(root - EYE.xz) < 6.4 || length(root - REV_EYE.xz) < 6.4 || length(root - CLOSE_EYE.xz) < 4.5)
+  if (length(root - EYE.xz) < 7.2 || length(root - REV_EYE.xz) < 6.4 || length(root - CLOSE_EYE.xz) < 4.5)
     return false;
-  if (root.y < -16.0 || root.y > 142.0 || abs(root.x) > 85.0)
+  if (root.y < -16.0 || root.y > 144.0 || abs(root.x) > 85.0)
     return false;
 
-  // Willows root strictly on moist oxbow bar & river banks (never floating in open water!)
   float sub = substrate(root);
-  if (sub < 0.12 || sub > 4.6) return false;
+  if (sub < 0.14 || sub > 4.6) return false;
 
   float cx = oxbowCenterX(root.y);
   float hw = oxbowHalfWidth(root.y);
@@ -272,32 +276,30 @@ bool getWillow(vec2 id, out WillowSpec sp) {
   if (!isHeroLeft && !isHeroMid && !isHeroBank && hash12(id + vec2(79.3, 19.1)) > prob)
     return false;
 
-  float h = isHeroLeft ? 8.8 : (isHeroMid ? 9.4 : (isHeroBank ? 8.6 : (5.2 + 5.6 * pow(seed, 1.1))));
-  float rx = h * (0.44 + 0.14 * rand.x);
-  float ry = h * (0.38 + 0.10 * rand.y);
-  // Lean gently toward the open oxbow water!
+  float h = isHeroLeft ? 8.2 : (isHeroMid ? 9.2 : (isHeroBank ? 8.5 : (5.0 + 5.8 * pow(seed, 1.1))));
+  float rx = h * (0.46 + 0.15 * rand.x);
+  float ry = h * (0.37 + 0.11 * rand.y);
   float toWater = (cx > root.x) ? 1.0 : -1.0;
-  vec2 lean = vec2(toWater * (0.65 + 0.85 * rand.x), (rand.y - 0.5) * 0.75);
-  if (isHeroLeft) lean = vec2(1.45, 0.25);
+  vec2 lean = vec2(toWater * (0.65 + 0.90 * rand.x), (rand.y - 0.5) * 0.80);
+  if (isHeroLeft) lean = vec2(1.45, 0.20);
 
   sp.root = vec3(root.x, sub, root.y);
   sp.h = h;
-  sp.trunkR = (0.16 + 0.18 * seed) * clamp(h / 8.5, 0.68, 1.32);
+  sp.trunkR = (0.16 + 0.17 * seed) * clamp(h / 8.5, 0.68, 1.30);
   sp.lean = lean;
-  sp.crownR = vec3(rx, ry, rx * (0.90 + 0.20 * rand.y));
-  sp.crownC = sp.root + vec3(lean.x, h * 0.62, lean.y);
+  sp.crownR = vec3(rx, ry, rx * (0.88 + 0.22 * rand.y));
+  sp.crownC = sp.root + vec3(lean.x, h * 0.60, lean.y);
   sp.droop = 0.62 + 0.28 * seed;
   sp.seed = seed;
 
-  // Phenotype variation: golden-chartreuse weeping willow vs silvery-olive white willow (Salix alba)
-  vec3 cChartreuse = vec3(0.24, 0.34, 0.085);
-  vec3 cEmerald = vec3(0.11, 0.24, 0.080);
-  vec3 cSilver = vec3(0.18, 0.27, 0.16);
-  sp.leafTint = mix(mix(cEmerald, cChartreuse, rand.x), cSilver, band(0.50, 0.90, seed) * 0.58);
+  vec3 cChartreuse = vec3(0.24, 0.34, 0.082);
+  vec3 cEmerald = vec3(0.105, 0.235, 0.078);
+  vec3 cSilver = vec3(0.18, 0.27, 0.155);
+  sp.leafTint = mix(mix(cEmerald, cChartreuse, rand.x), cSilver, band(0.48, 0.90, seed) * 0.58);
   return true;
 }
 
-// --- Analytical 3D Gnarled Mossy Willow Trunk & Spreading Main Boughs ---
+// --- Analytical 3D Gnarled Mossy Willow Trunk, Surface Roots & Arching Boughs ---
 void intersectLimb3D(vec3 o, vec3 v, vec3 a, vec3 b, float r0, float r1, float seed,
                      inout float tBest, inout vec3 nBest, inout vec3 albBest, inout float aoBest) {
   vec3 axis = b - a;
@@ -320,20 +322,19 @@ void intersectLimb3D(vec3 o, vec3 v, vec3 a, vec3 b, float r0, float r1, float s
   vec3 radial = normalize(ox + dx * t);
   float ang = atan(radial.z, radial.x);
   vec2 bUV = vec2(ang * 5.2 + seed * 9.0, y * 1.9);
-  float furrow = 0.55 * vnoise(bUV * 2.5) + 0.30 * vnoise(bUV * 6.8) + 0.15 * vnoise(bUV * 15.0);
+  float furrow = 0.55 * vnoise(bUV * 2.6) + 0.30 * vnoise(bUV * 7.2) + 0.15 * vnoise(bUV * 16.0);
   vec3 tang = normalize(cross(axis, radial));
-  float df = vnoise(bUV * 2.5 + vec2(0.10, 0.0)) - vnoise(bUV * 2.5 - vec2(0.10, 0.0));
-  vec3 nW = normalize(radial - k * axis + tang * df * 2.4);
+  float df = vnoise(bUV * 2.6 + vec2(0.10, 0.0)) - vnoise(bUV * 2.6 - vec2(0.10, 0.0));
+  vec3 nW = normalize(radial - k * axis + tang * df * 2.5);
 
-  vec3 willowBark = mix(vec3(0.10, 0.082, 0.062), vec3(0.24, 0.21, 0.16), furrow);
-  // Damp velvety green river moss clinging to lower/north side of leaning willow bark
-  float mossMask = band(0.45, 0.80, fbm(bUV * 1.3 + 4.1)) * (1.0 - band(1.8, 4.8, y)) * sat(0.45 + 0.55 * nW.y);
-  willowBark = mix(willowBark, vec3(0.08, 0.16, 0.052), mossMask * 0.72);
+  vec3 willowBark = mix(vec3(0.095, 0.078, 0.058), vec3(0.24, 0.21, 0.16), furrow);
+  float mossMask = band(0.42, 0.78, fbm(bUV * 1.3 + 4.1)) * (1.0 - band(1.8, 4.8, y)) * sat(0.45 + 0.55 * nW.y);
+  willowBark = mix(willowBark, vec3(0.075, 0.16, 0.048), mossMask * 0.74);
 
   tBest = t;
   nBest = nW;
   albBest = willowBark;
-  aoBest = 0.42 + 0.58 * furrow;
+  aoBest = 0.40 + 0.60 * furrow;
 }
 
 bool traceWillowTrunk3D(vec3 o, vec3 v, WillowSpec sp, float limit,
@@ -344,29 +345,42 @@ bool traceWillowTrunk3D(vec3 o, vec3 v, WillowSpec sp, float limit,
   aoTrunk = 1.0;
 
   vec3 foot = sp.root - vec3(0.0, 0.35, 0.0);
-  vec3 fork = sp.root + vec3(sp.lean.x * 0.58, sp.h * 0.36, sp.lean.y * 0.58);
-  vec3 crownHub = sp.root + vec3(sp.lean.x * 0.96, sp.h * 0.62, sp.lean.y * 0.96);
+  vec3 midT = sp.root + vec3(sp.lean.x * 0.35, sp.h * 0.22, sp.lean.y * 0.35);
+  vec3 fork = sp.root + vec3(sp.lean.x * 0.65, sp.h * 0.40, sp.lean.y * 0.65);
+  vec3 crownHub = sp.root + vec3(sp.lean.x * 0.94, sp.h * 0.58, sp.lean.y * 0.94);
 
-  // Flared leaning main trunk
-  intersectLimb3D(o, v, foot, fork, sp.trunkR * 1.42, sp.trunkR * 0.84, sp.seed, tTrunk, nTrunk, albTrunk, aoTrunk);
-  intersectLimb3D(o, v, fork, crownHub, sp.trunkR * 0.82, sp.trunkR * 0.44, sp.seed + 1.3, tTrunk, nTrunk, albTrunk, aoTrunk);
-
-  // 3 graceful arching two-segment willow scaffold boughs rising into the crown dome
-  for (int i = 0; i < 3; i++) {
-    float ang = sp.seed * TAU + float(i) * 2.12 + 0.4;
-    vec3 bStart = mix(fork, crownHub, 0.28 + 0.30 * float(i));
-    vec3 bMid = bStart + vec3(cos(ang) * sp.crownR.x * 0.32, sp.crownR.y * 0.42, sin(ang) * sp.crownR.z * 0.32);
-    vec3 bEnd = bMid + vec3(cos(ang) * sp.crownR.x * 0.28, sp.crownR.y * 0.06, sin(ang) * sp.crownR.z * 0.28);
-    intersectLimb3D(o, v, bStart, bMid, sp.trunkR * 0.50, sp.trunkR * 0.28, sp.seed + float(i) * 3.7,
+  // Mossy flared surface roots gripping the oxbow bank
+  for (int r = 0; r < 2; r++) {
+    float rAng = sp.seed * TAU + float(r) * 2.5 + 0.8;
+    vec3 rStart = sp.root + vec3(sp.lean.x * 0.06, 0.45, sp.lean.y * 0.06);
+    vec2 rEndXZ = sp.root.xz + vec2(cos(rAng), sin(rAng)) * (sp.trunkR * 3.8);
+    vec3 rEnd = vec3(rEndXZ.x, height(rEndXZ) - 0.10, rEndXZ.y);
+    intersectLimb3D(o, v, rStart, rEnd, sp.trunkR * 0.65, sp.trunkR * 0.18, sp.seed + float(r) * 2.1,
                     tTrunk, nTrunk, albTrunk, aoTrunk);
-    intersectLimb3D(o, v, bMid, bEnd, sp.trunkR * 0.28, sp.trunkR * 0.11, sp.seed + float(i) * 5.1,
+  }
+
+  // Smoothly curving leaning multi-segment willow trunk
+  intersectLimb3D(o, v, foot, midT, sp.trunkR * 1.46, sp.trunkR * 0.96, sp.seed, tTrunk, nTrunk, albTrunk, aoTrunk);
+  intersectLimb3D(o, v, midT, fork, sp.trunkR * 0.96, sp.trunkR * 0.72, sp.seed + 0.7, tTrunk, nTrunk, albTrunk, aoTrunk);
+  intersectLimb3D(o, v, fork, crownHub, sp.trunkR * 0.70, sp.trunkR * 0.38, sp.seed + 1.4, tTrunk, nTrunk, albTrunk, aoTrunk);
+
+  // 3 graceful arching scaffold boughs curving gently inside the crown vault (zero awkward poking sticks!)
+  for (int i = 0; i < 3; i++) {
+    float ang = sp.seed * TAU + float(i) * 2.094 + 0.6;
+    vec3 bStart = mix(fork, crownHub, 0.20 + 0.30 * float(i));
+    vec3 dirH = vec3(cos(ang), 0.0, sin(ang));
+    vec3 bMid = bStart + dirH * (sp.crownR.x * 0.24) + vec3(0.0, sp.crownR.y * 0.34, 0.0);
+    vec3 bEnd = bMid + dirH * (sp.crownR.x * 0.20) + vec3(0.0, sp.crownR.y * 0.16, 0.0);
+    intersectLimb3D(o, v, bStart, bMid, sp.trunkR * 0.44, sp.trunkR * 0.24, sp.seed + float(i) * 3.7,
+                    tTrunk, nTrunk, albTrunk, aoTrunk);
+    intersectLimb3D(o, v, bMid, bEnd, sp.trunkR * 0.24, sp.trunkR * 0.10, sp.seed + float(i) * 5.1,
                     tTrunk, nTrunk, albTrunk, aoTrunk);
   }
   return tTrunk < limit;
 }
 
 // --- Procedural Weeping Willow Curtain Density & Shading on a Local Depth Slice ---
-// Evaluates separated depth slice `sliceIdx` (0=frontmost, numSlices-1=rearmost) at world hit point `P`.
+// Organic billowing multi-lobe dome + domain-warped cascading weeping willow plumes (zero barcode striping!)
 void evalWillowSlice(vec3 P, int sliceIdx, int numSlices, WillowSpec sp, vec3 sliceN, vec3 sun, vec3 viewDir,
                      vec3 sunCol, vec3 skyAmb, vec3 bounceCol, float tauPhase,
                      out float alpha, out vec3 shadedCol, out vec3 debugCol) {
@@ -375,70 +389,79 @@ void evalWillowSlice(vec3 P, int sliceIdx, int numSlices, WillowSpec sp, vec3 sl
   debugCol = vec3(0.0);
 
   vec3 rel = P - sp.crownC;
-  // Wind sway increases down along the pendulous weeping willow curtains (exact 3.0s loop)
   float dropFrac = sat((sp.crownC.y - P.y) / max(sp.h * 0.50, 1.0));
-  vec2 sway = vec2(sin(tauPhase + sp.root.x * 0.15 + P.y * 0.55 + sp.seed * TAU),
-                   cos(tauPhase + sp.root.z * 0.17 - P.y * 0.48 + sp.seed * 4.1)) * (0.08 + 0.22 * dropFrac);
-  vec3 q = (rel - vec3(sway.x, 0.0, sway.y)) / sp.crownR;
+  // Smooth organic wind wave traveling down cascading willow fronds (exact 3.0s loop)
+  vec2 sway = vec2(sin(tauPhase + sp.root.x * 0.15 + P.y * 0.48 + sp.seed * TAU),
+                   cos(tauPhase + sp.root.z * 0.17 - P.y * 0.42 + sp.seed * 4.1)) * (0.07 + 0.21 * dropFrac);
+  vec3 relW = rel - vec3(sway.x, 0.0, sway.y);
+  vec3 q = relW / sp.crownR;
 
   float rH = length(q.xz);
-  // Broad graceful weeping umbrella dome at top transitioning into cascading bell curtains
-  float bottomLocalY = (sp.root.y + 0.52 + 0.62 * (1.0 - sp.droop) - sp.crownC.y) / sp.crownR.y;
-  if (q.y < bottomLocalY - 0.18 || q.y > 1.02 || rH > 1.08) return;
+  float bottomLocalY = (sp.root.y + 0.48 + 0.62 * (1.0 - sp.droop) - sp.crownC.y) / sp.crownR.y;
+  if (q.y < bottomLocalY - 0.18 || q.y > 1.05 || rH > 1.12) return;
 
-  // Rounded botanical weeping willow dome envelope (zero floating flecks outside crown!)
-  float domeEnv = q.y > 0.06
-                  ? (1.0 - dot(q, q))
-                  : (1.0 - sq(rH / (1.01 - 0.10 * sat(-q.y))));
-  if (domeEnv < -0.18) return;
-  float envMask = smoothstep(-0.16, 0.28, domeEnv) * band(1.02, 0.78, q.y) * band(1.08, 0.84, rH);
-
-  // Hollow vaulted cathedral interior around the lower trunk so dark trunks & rear slices show clearly
-  float cavity = (1.0 - band(0.28, 0.62, rH)) * band(0.32, -0.22, q.y);
-  // Scalloped hanging curtain tress hems
+  // Irregular organic multi-lobe billowing willow crown silhouette (breaks uniform cylinder/dome repetition!)
   float az = atan(q.z, q.x);
-  float hemWave = 0.24 * sin(az * 7.0 + sp.seed * 13.0) + 0.16 * sin(az * 13.0 - sp.seed * 7.0);
-  float hemFade = band(bottomLocalY - 0.04 + hemWave * 0.34, bottomLocalY + 0.22 + hemWave * 0.34, q.y);
+  float crownLobe = 0.88 + 0.16 * sin(az * 3.0 + sp.seed * 11.0) + 0.10 * cos(az * 5.0 - sp.seed * 17.0);
+  vec3 qLobe = vec3(q.x / crownLobe, q.y, q.z / crownLobe);
+  float rLobe = length(qLobe.xz);
+  float domeEnv = qLobe.y > 0.04
+                  ? (1.0 - dot(qLobe, qLobe))
+                  : (1.0 - sq(rLobe / (1.02 - 0.09 * sat(-qLobe.y))));
+  if (domeEnv < -0.16) return;
+  float envMask = smoothstep(-0.14, 0.28, domeEnv) * band(1.05, 0.78, q.y) * band(1.12, 0.84, rH);
 
-  // Crisp anisotropic vertical weeping willow frond tresses & fine lanceolate leaf sprigs
-  vec3 sliceT = normalize(cross(vec3(0.0, 1.0, 0.0), sliceN));
-  float sU = dot(rel - vec3(sway.x, 0.0, sway.y), sliceT);
-  float sliceSeed = float(sliceIdx) * 3.71 + sp.seed * 19.0;
-  // Distinct hanging willow tress ribbons with crisp open lacework gaps revealing trunk & rear slices!
-  float tressWave = 0.5 + 0.5 * sin(sU * 6.8 + 2.4 * vnoise(vec2(sU * 1.6, P.y * 0.36) + sliceSeed));
-  float ribbon = vnoise3(vec3(P.x * 3.8 - sway.x * 2.0, P.y * 0.75, P.z * 3.8 - sway.y * 2.0) + sliceSeed);
-  float fineLeaf = vnoise3(vec3(P.x * 12.5 - sway.x * 3.5, P.y * 4.2, P.z * 12.5 - sway.y * 3.5) - sliceSeed * 0.7);
-  float microLeaf = vnoise3(vec3(P.x * 28.0, P.y * 12.0, P.z * 28.0) + sp.seed * 29.0);
+  // Hollow vaulted cathedral interior around lower trunk so trunks & rear depth slices read clearly
+  float cavity = (1.0 - band(0.28, 0.62, rH)) * band(0.32, -0.22, q.y);
+  // Naturally staggered cascading curtain hem lengths around crown perimeter
+  float hemWave = 0.28 * sin(az * 4.0 + sp.seed * 13.0) + 0.18 * sin(az * 9.0 - sp.seed * 7.0)
+                + 0.12 * (vnoise(vec2(az * 3.0 + sp.seed * 5.0, 2.3)) - 0.5);
+  float hemFade = band(bottomLocalY - 0.04 + hemWave * 0.36, bottomLocalY + 0.24 + hemWave * 0.36, q.y);
 
-  // Taper curtain density from fuller upper dome to airy lacy hanging weeping strands below
-  float domeFull = band(-0.15, 0.55, q.y);
-  float tressOpen = smoothstep(0.28 - 0.16 * domeFull, 0.74 - 0.14 * domeFull, 0.55 * tressWave + 0.45 * ribbon);
-  float leafSprig = smoothstep(0.32 - 0.12 * domeFull, 0.56 - 0.08 * domeFull, 0.62 * fineLeaf + 0.38 * microLeaf);
-  float rawCov = envMask * hemFade * sat(1.0 - cavity * 0.92) * tressOpen * leafSprig;
+  // Domain-warped organic cascading weeping willow plumes (100% world-anchored 3D noise, ZERO periodic stripes!)
+  vec3 pW = P - vec3(sway.x, 0.0, sway.y);
+  // Subtle outward-arching cascade flow warp near upper dome
+  vec3 flowWarp = vec3(vnoise3(pW * 0.95 + sp.seed * 11.0) - 0.5,
+                       vnoise3(pW * 0.95 + 17.3) - 0.5,
+                       vnoise3(pW * 0.95 - 9.1) - 0.5) * 0.55;
+  vec3 pFlow = pW + flowWarp;
 
-  // Scale per-slice opacity cleanly for 7-slice vs 14-slice stacks
+  // Multi-scale weeping tress plumes (anisotropic ~3.2:1 vertical cascade, completely non-periodic!)
+  float plumeMacro = vnoise3(vec3(pFlow.x * 1.85, pFlow.y * 0.52, pFlow.z * 1.85) + sp.seed * 17.0);
+  float plumeMid = vnoise3(vec3(pFlow.x * 4.2, pFlow.y * 1.25, pFlow.z * 4.2) - sp.seed * 9.0 + float(sliceIdx) * 0.45);
+  float leafSprig = vnoise3(vec3(pW.x * 10.5, pW.y * 4.4, pW.z * 10.5) + sp.seed * 23.0);
+  float leafMicro = vnoise3(vec3(pW.x * 23.0, pW.y * 11.5, pW.z * 23.0) - sp.seed * 13.0);
+
+  // Fuller billowing bough tufts at dome crown, airier lacy cascading willow tendrils below
+  float domeFull = band(-0.18, 0.52, q.y);
+  float tressPlume = smoothstep(0.36 - 0.16 * domeFull, 0.72 - 0.14 * domeFull, 0.56 * plumeMacro + 0.44 * plumeMid);
+  float leafCut = smoothstep(0.32 - 0.12 * domeFull, 0.56 - 0.08 * domeFull, 0.62 * leafSprig + 0.38 * leafMicro);
+  float rawCov = envMask * hemFade * sat(1.0 - cavity * 0.92) * tressPlume * leafCut;
+
+  // Consistent optical thickness between 7-slice standard & 14-slice reference stacks
   float sliceScale = 7.0 / float(numSlices);
-  alpha = sat(1.0 - pow(max(1.0 - rawCov * 0.82, 1e-4), sliceScale));
-  if (alpha < 0.03) return;
+  alpha = sat(1.0 - pow(max(1.0 - rawCov * 0.84, 1e-4), sliceScale));
+  if (alpha < 0.025) return;
 
-  // Synthesize crisp bumpy lanceolate leaf-cluster 3D normal on this slice
-  vec3 outN = normalize(vec3(q.x, max(q.y, 0.14) * 0.85, q.z) + vec3(0.0, 0.18, 0.0));
-  vec3 bump = vec3(fineLeaf - 0.5, microLeaf - 0.45, ribbon - 0.5);
-  vec3 leafN = normalize(outN + 1.15 * bump);
+  // Crisp bumpy lanceolate leaf-cluster 3D normal on this slice
+  vec3 outN = normalize(vec3(qLobe.x, max(qLobe.y, 0.14) * 0.85, qLobe.z) + vec3(0.0, 0.18, 0.0));
+  vec3 bump = vec3(leafSprig - 0.5, leafMicro - 0.45, plumeMid - 0.5);
+  vec3 leafN = normalize(outN + 1.25 * bump);
 
   // Analytical Beer-Lambert self-shadowing through crown along sun direction
   float sunProj = dot(rel, sun) / max(sp.crownR.x, 0.5);
-  float sunTrans = sat(0.22 + 0.78 * band(-0.78, 0.76, sunProj + 0.32 * q.y));
-  float outerAO = sat(0.22 + 0.78 * (0.55 * rH + 0.45 * sat(q.y * 0.5 + 0.5)) * (0.62 + 0.38 * fineLeaf));
+  float sunTrans = sat(0.20 + 0.80 * band(-0.78, 0.76, sunProj + 0.34 * q.y));
+  float outerAO = sat(0.20 + 0.80 * (0.55 * rH + 0.45 * sat(q.y * 0.5 + 0.5)) * (0.58 + 0.42 * plumeMid));
 
-  float wrapDiff = sat((dot(leafN, sun) + 0.34) / 1.34);
-  float sss = pow(max(dot(viewDir, sun), 0.0), 3.0) * (0.48 + 0.52 * (1.0 - rH * 0.35));
-  vec3 frondAlb = sp.leafTint * (0.45 + 0.72 * ribbon + 0.38 * fineLeaf + 0.24 * microLeaf);
-  frondAlb = mix(frondAlb * vec3(0.62, 0.82, 0.94), frondAlb * vec3(1.40, 1.30, 0.70), sat(sunTrans * 0.76 + 0.24 * q.y));
+  float wrapDiff = sat((dot(leafN, sun) + 0.32) / 1.32);
+  float sss = pow(max(dot(viewDir, sun), 0.0), 3.0) * (0.50 + 0.50 * (1.0 - rH * 0.35));
+  vec3 frondAlb = sp.leafTint * (0.42 + 0.72 * plumeMacro + 0.42 * leafSprig + 0.24 * leafMicro);
+  // Warm golden-chartreuse sunlit outer weeping tips vs lush cool shadowed interior
+  frondAlb = mix(frondAlb * vec3(0.60, 0.80, 0.94), frondAlb * vec3(1.42, 1.30, 0.68), sat(sunTrans * 0.78 + 0.22 * q.y));
 
   vec3 amb = skyAmb * (0.46 + 0.54 * leafN.y) * outerAO + bounceCol * (0.52 - 0.36 * leafN.y) * 0.85;
   shadedCol = frondAlb * (amb + sunTrans * sunCol * (0.12 + 0.88 * wrapDiff) * outerAO)
-            + frondAlb * vec3(1.38, 1.42, 0.52) * sunCol * sss * sunTrans * 0.58;
+            + frondAlb * vec3(1.40, 1.44, 0.50) * sunCol * sss * sunTrans * 0.58;
 
   // Spectral front-to-back slice ramp for uDebug == 1 (cyan -> green -> gold -> orange -> magenta)
   float sf = float(sliceIdx) / max(float(numSlices - 1), 1.0);
@@ -447,7 +470,7 @@ void evalWillowSlice(vec3 P, int sliceIdx, int numSlices, WillowSpec sp, vec3 sl
   vec3 s2 = vec3(0.98, 0.82, 0.14);
   vec3 s3 = vec3(0.96, 0.20, 0.62);
   vec3 ramp = sf < 0.333 ? mix(s0, s1, sf * 3.0) : (sf < 0.666 ? mix(s1, s2, (sf - 0.333) * 3.0) : mix(s2, s3, (sf - 0.666) * 3.0));
-  float edgeTick = band(0.75, 0.20, rawCov) * 0.35;
+  float edgeTick = band(0.75, 0.20, rawCov) * 0.32;
   debugCol = mix(ramp * (0.50 + 0.50 * sunTrans), vec3(1.0), edgeTick);
 }
 
@@ -458,19 +481,16 @@ void compositeWillowInstance(vec3 o, vec3 v, WillowSpec sp, float tLimit, int nu
                              inout vec3 accumCol, inout float trans, inout float firstHitT, inout float sliceHitCount) {
   if (trans < 0.025) return;
 
-  // 1. Trace exact 3D leaning trunk & arching boughs
   float tTrunk = tLimit;
   vec3 nTrunk = vec3(0.0, 1.0, 0.0);
   vec3 albTrunk = vec3(0.14);
   float aoTrunk = 1.0;
   bool hitTrunk = !fastRefl && traceWillowTrunk3D(o, v, sp, tLimit, tTrunk, nTrunk, albTrunk, aoTrunk);
 
-  // Precompute shaded trunk color if hit
   vec3 trunkCol = vec3(0.0);
   if (hitTrunk) {
     vec3 hitP = o + v * tTrunk;
     float ndl = max(dot(nTrunk, sun), 0.0);
-    // Soft canopy shadow over the internal trunk
     float canopySh = mix(0.24, 0.78, sat((sp.crownC.y - hitP.y) / max(sp.h * 0.65, 1.0)));
     vec3 amb = skyAmb * (0.48 + 0.52 * nTrunk.y) * aoTrunk + bounceCol * (0.52 - 0.38 * nTrunk.y) * 0.85;
     trunkCol = albTrunk * (amb + canopySh * sunCol * (0.14 + 0.86 * ndl));
@@ -480,30 +500,26 @@ void compositeWillowInstance(vec3 o, vec3 v, WillowSpec sp, float tLimit, int nu
     trunkCol = mix(trunkCol, fogC, haze);
 
     if (debugMode == 1) {
-      // Crisp high-contrast ivory-white 3D trunk so front vs rear depth slices read immediately!
       trunkCol = vec3(0.96, 0.96, 0.94) * (0.42 + 0.58 * ndl) * (0.60 + 0.40 * aoTrunk);
     } else if (debugMode == 2) {
       trunkCol = vec3(0.95, 0.90, 0.82) * (0.45 + 0.55 * ndl);
     }
   }
 
-  // 2. Construct separated local depth-slice plane stack perpendicular to horizontal camera-to-crown axis
   vec3 toCam = o - sp.crownC;
   vec3 sliceN = length(toCam.xz) > 0.15 ? normalize(vec3(toCam.x, 0.0, toCam.z)) : normalize(toCam);
   float denom = dot(v, sliceN);
   bool trunkDone = false;
 
   if (abs(denom) > 0.08) {
-    // Walk depth slices strictly front-to-back (k=0 closest to camera, k=numSlices-1 behind trunk!)
     for (int k = 0; k < 14; k++) {
       if (k >= numSlices || trans < 0.025) break;
       float frac = (float(k) + 0.5) / float(numSlices);
-      // Offset along +sliceN: positive = front of trunk, negative = behind trunk
       float zOff = mix(0.88, -0.88, frac) * sp.crownR.x;
       vec3 planeP = sp.crownC + sliceN * zOff;
       float tSlice = dot(planeP - o, sliceN) / denom;
 
-      // Explicit front-to-back depth sort: commit solid 3D trunk if it lies BEFORE this slice!
+      // Explicit front-to-back depth interleaving against solid 3D trunk!
       if (hitTrunk && !trunkDone && tTrunk < tSlice) {
         accumCol += trans * trunkCol;
         firstHitT = min(firstHitT, tTrunk);
@@ -518,7 +534,7 @@ void compositeWillowInstance(vec3 o, vec3 v, WillowSpec sp, float tLimit, int nu
       float sAlpha;
       vec3 sCol, sDbg;
       evalWillowSlice(hitS, k, numSlices, sp, sliceN, sun, v, sunCol, skyAmb, bounceCol, tauPhase, sAlpha, sCol, sDbg);
-      if (sAlpha > 0.015) {
+      if (sAlpha > 0.02) {
         vec3 useCol = sCol;
         if (debugMode == 0) {
           float haze = 1.0 - exp(-tSlice / HAZE);
@@ -540,7 +556,6 @@ void compositeWillowInstance(vec3 o, vec3 v, WillowSpec sp, float tLimit, int nu
     }
   }
 
-  // 3. Commit lower exposed trunk if ray passed below/outside slices and still hits trunk
   if (hitTrunk && !trunkDone && trans > 0.02) {
     accumCol += trans * trunkCol;
     firstHitT = min(firstHitT, tTrunk);
@@ -548,9 +563,8 @@ void compositeWillowInstance(vec3 o, vec3 v, WillowSpec sp, float tLimit, int nu
   }
 }
 
-// --- Front-to-Back Sorted Willow Carr Ray Traversal (collects up to 5 nearest intersected trees via DDA) ---
+// --- Front-to-Back Sorted Willow Carr Ray Traversal ---
 void insertSortedCandidate(vec2 cid, float tNear, inout vec2 ids[5], inout float dists[5], inout int count) {
-  // Prevent duplicates from 3x3 startup + DDA boundary
   for (int i = 0; i < 5; i++) {
     if (i < count && abs(ids[i].x - cid.x) < 0.2 && abs(ids[i].y - cid.y) < 0.2) return;
   }
@@ -564,7 +578,6 @@ void insertSortedCandidate(vec2 cid, float tNear, inout vec2 ids[5], inout float
   } else {
     return;
   }
-  // Insertion bubble into sorted ascending order
   for (int i = 4; i > 0; i--) {
     if (i < count && dists[i] < dists[i - 1]) {
       float td = dists[i - 1]; dists[i - 1] = dists[i]; dists[i] = td;
@@ -580,7 +593,7 @@ void checkWillowCandidate(vec3 o, vec3 v, vec2 cid, float limit, inout vec2 ids[
   vec2 rel = sp.crownC.xz - o.xz;
   float vv = dot(v.xz, v.xz);
   float proj = dot(rel, v.xz) / max(vv, 1e-6);
-  float bR = sp.crownR.x * 1.38 + 1.1;
+  float bR = sp.crownR.x * 1.40 + 1.1;
   vec2 perp = rel - proj * v.xz;
   float ds = bR * bR - dot(perp, perp);
   if (ds < 0.0) return;
@@ -591,7 +604,7 @@ void checkWillowCandidate(vec3 o, vec3 v, vec2 cid, float limit, inout vec2 ids[
 
   float y0 = o.y + v.y * tStart;
   float y1 = o.y + v.y * tEnd;
-  if (min(y0, y1) > sp.crownC.y + sp.crownR.y * 1.2 || max(y0, y1) < sp.root.y - 0.5) return;
+  if (min(y0, y1) > sp.crownC.y + sp.crownR.y * 1.25 || max(y0, y1) < sp.root.y - 0.5) return;
 
   insertSortedCandidate(cid, tStart, ids, dists, count);
 }
@@ -649,7 +662,6 @@ void traceWillows(vec3 o, vec3 v, float limit, int numSlices,
   }
 }
 
-// Fast willow canopy shadow onto oxbow bar & water
 float willowGroundShadow(vec3 p, vec3 sun) {
   vec2 id = floor(p.xz / CELL);
   float sh = 1.0;
@@ -657,7 +669,6 @@ float willowGroundShadow(vec3 p, vec3 sun) {
     for (int k = -2; k <= 2; k++) {
       WillowSpec sp;
       if (!getWillow(id + vec2(float(k), float(j)), sp)) continue;
-      // Analytical ray-ellipsoid shadow test from p along +sun
       vec3 qO = (p - sp.crownC) / sp.crownR;
       vec3 qV = sun / sp.crownR;
       float qa = dot(qV, qV);
@@ -665,7 +676,7 @@ float willowGroundShadow(vec3 p, vec3 sun) {
       float qd = qb * qb - qa * (dot(qO, qO) - 1.0);
       if (qd > 0.0 && (-qb + sqrt(qd)) > 0.0) {
         float depthFrac = sat(sqrt(qd) / max(qa * 0.65, 0.1));
-        sh = min(sh, mix(1.0, 0.26, depthFrac * 0.88));
+        sh = min(sh, mix(1.0, 0.24, depthFrac * 0.88));
       }
     }
   }
@@ -719,9 +730,9 @@ void main() {
   if (uLightMode == 3) sun = normalize(vec3(0.14, 0.20, 0.97));
   if (uLightMode == 1) sun = normalize(vec3(-0.60, 0.54, 0.59));
 
-  vec3 sunCol = vec3(2.05, 1.68, 1.16);
-  vec3 skyAmb = vec3(0.28, 0.40, 0.56);
-  vec3 bounceCol = vec3(0.20, 0.26, 0.18);
+  vec3 sunCol = vec3(2.12, 1.70, 1.14);
+  vec3 skyAmb = vec3(0.27, 0.40, 0.57);
+  vec3 bounceCol = vec3(0.20, 0.26, 0.17);
   if (uLight == 1) {
     sunCol = vec3(1.68, 1.65, 1.56);
     skyAmb = vec3(0.30, 0.43, 0.58);
@@ -785,38 +796,39 @@ void main() {
     float footprint = max(0.002, t * pxScale);
 
     if (isWater) {
-      // Calm tannin-tinted oxbow river water with periodic capillary wind ripples & reflected willow curtains!
       vec2 wq1 = q * 2.1 + vec2(0.25 * sin(tauPhase), 0.18 * cos(tauPhase));
-      vec2 wq2 = ROT2 * q * 4.4 - vec2(0.18 * cos(tauPhase), 0.24 * sin(tauPhase));
-      float rFade = 1.0 - band(0.04, 0.35, footprint);
-      float nx = (vnoise(wq1 + vec2(0.12, 0.0)) - vnoise(wq1 - vec2(0.12, 0.0))) * 0.055
-               + (vnoise(wq2 + vec2(0.12, 0.0)) - vnoise(wq2 - vec2(0.12, 0.0))) * 0.028 * rFade;
-      float nz = (vnoise(wq1 + vec2(0.0, 0.12)) - vnoise(wq1 - vec2(0.0, 0.12))) * 0.055
-               + (vnoise(wq2 + vec2(0.0, 0.12)) - vnoise(wq2 - vec2(0.0, 0.12))) * 0.028 * rFade;
+      vec2 wq2 = ROT2 * q * 4.8 - vec2(0.18 * cos(tauPhase), 0.24 * sin(tauPhase));
+      float rFade = 1.0 - band(0.035, 0.35, footprint);
+      float nx = (vnoise(wq1 + vec2(0.12, 0.0)) - vnoise(wq1 - vec2(0.12, 0.0))) * 0.052
+               + (vnoise(wq2 + vec2(0.12, 0.0)) - vnoise(wq2 - vec2(0.12, 0.0))) * 0.026 * rFade;
+      float nz = (vnoise(wq1 + vec2(0.0, 0.12)) - vnoise(wq1 - vec2(0.0, 0.12))) * 0.052
+               + (vnoise(wq2 + vec2(0.0, 0.12)) - vnoise(wq2 - vec2(0.0, 0.12))) * 0.026 * rFade;
       vec3 wN = normalize(vec3(nx, 1.0, nz));
       vec3 reflV = reflect(v, wN);
       reflV.y = max(reflV.y, 0.02);
 
       vec3 reflSky = skyColor(reflV, sun, tauPhase, uLightMode);
-      // Reflect layered willows in the calm oxbow water!
       vec3 rCol; float rT, rHit, rCnt;
       traceWillows(terrainP + vec3(0.0, 0.08, 0.0), reflV, 95.0, 4, sun, sunCol, skyAmb, bounceCol, tauPhase,
                    0, true, rCol, rT, rHit, rCnt);
       vec3 envCol = rCol + rT * reflSky;
 
-      // Shallow submerged golden-silt river bed visible near oxbow point bar edge
+      // Smooth translucent shallow golden-pebble shoal blending organically from the shelving oxbow bar!
       float depth = max(0.0, -sub);
-      vec3 shallowBed = vec3(0.18, 0.16, 0.095) * (0.7 + 0.4 * fbm(q * 2.2));
-      vec3 deepWater = vec3(0.028, 0.058, 0.055);
-      vec3 waterBody = mix(shallowBed, deepWater, 1.0 - exp(-depth * 2.6));
+      float shoalPeb = fbm(q * 3.8);
+      vec3 shallowBed = mix(vec3(0.22, 0.18, 0.10), vec3(0.38, 0.31, 0.18), shoalPeb);
+      vec3 deepWater = vec3(0.025, 0.056, 0.054);
+      vec3 waterBody = mix(shallowBed, deepWater, 1.0 - exp(-depth * 3.0));
       float wSh = willowGroundShadow(terrainP, sun);
-      waterBody *= (skyAmb * 0.9 + sunCol * 0.55 * wSh);
+      waterBody *= (skyAmb * 0.92 + sunCol * 0.60 * wSh);
 
-      float fres = 0.04 + 0.88 * pow(1.0 - sat(abs(dot(v, wN))), 4.2);
-      vec3 sunGlint = sunCol * pow(max(dot(reflV, sun), 0.0), 120.0) * 0.85 * wSh;
+      // Attenuate Fresnel right at ultra-shallow wet meniscus edge so shoreline melts softly into water
+      float edgeSoft = band(0.0, 0.18, depth);
+      float fres = (0.04 + 0.88 * pow(1.0 - sat(abs(dot(v, wN))), 4.2)) * mix(0.32, 1.0, edgeSoft);
+      vec3 sunGlint = sunCol * pow(max(dot(reflV, sun), 0.0), 120.0) * 0.85 * wSh * edgeSoft;
       bgColor = mix(waterBody, envCol, fres) + sunGlint;
     } else {
-      float e = max(0.016, footprint * 0.85);
+      float e = max(0.015, footprint * 0.85);
       vec2 dx = vec2(e, 0.0);
       float hx = height(q + dx) - height(q - dx);
       float hz = height(q + dx.yx) - height(q - dx.yx);
@@ -825,12 +837,15 @@ void main() {
       float rough, wetness;
       vec3 albedo = terrainMaterial(terrainP, terrainN, footprint, tauPhase, rough, wetness);
 
-      float bFade = 1.0 - band(0.05, 0.35, footprint);
-      vec2 bp = q * 3.8;
-      terrainN = normalize(terrainN + bFade * 0.18 * vec3(
-          fbm(bp + vec2(0.12, 0.0)) - fbm(bp - vec2(0.12, 0.0)),
-          0.0,
-          fbm(bp + vec2(0.0, 0.12)) - fbm(bp - vec2(0.0, 0.12))));
+      // Multi-scale river-sand ripple, pebble & sedge-tuft normal detail
+      float bFade = 1.0 - band(0.035, 0.34, footprint);
+      vec2 bp1 = q * 4.4;
+      vec2 bp2 = q * 16.0;
+      vec3 bump1 = vec3(fbm(bp1 + vec2(0.12, 0.0)) - fbm(bp1 - vec2(0.12, 0.0)), 0.0,
+                        fbm(bp1 + vec2(0.0, 0.12)) - fbm(bp1 - vec2(0.0, 0.12)));
+      vec3 bump2 = vec3(vnoise(bp2 + vec2(0.25, 0.0)) - vnoise(bp2 - vec2(0.25, 0.0)), 0.0,
+                        vnoise(bp2 + vec2(0.0, 0.25)) - vnoise(bp2 - vec2(0.0, 0.25)));
+      terrainN = normalize(terrainN + bFade * (0.24 * bump1 + 0.14 * bump2));
 
       float vis = 1.0;
       float rT = 0.18;
@@ -850,9 +865,14 @@ void main() {
                    bounceCol * (0.52 - 0.48 * terrainN.y) +
                    sunCol * (ndl * vis + spec);
       bgColor = albedo * illum;
+      // Wet shoreline sky-glaze sheen near the water meniscus
+      if (wetness > 0.05) {
+        vec3 wetEnv = skyColor(reflect(v, terrainN), sun, tauPhase, uLightMode);
+        float wFres = 0.04 + 0.55 * pow(1.0 - sat(abs(dot(v, terrainN))), 4.0);
+        bgColor = mix(bgColor, wetEnv, wetness * wFres * 0.42);
+      }
     }
 
-    // Luminous morning river mist hovering low over the oxbow channel & receding bluffs
     float haze = 1.0 - exp(-t / HAZE);
     float riverMist = (1.0 - exp(-t / 125.0)) * exp(-max(0.0, terrainP.y) * 0.24) * 0.34;
     vec3 fogCol = mix(vec3(0.64, 0.72, 0.76), skyColor(vec3(v.x, 0.05, v.z), sun, tauPhase, uLightMode) * 0.90, 0.56);

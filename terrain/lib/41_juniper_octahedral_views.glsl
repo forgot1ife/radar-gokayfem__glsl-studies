@@ -33,21 +33,21 @@ out vec4 fragColor;
 
 const float PI = 3.14159265359;
 const float TAU = 6.28318530718;
-const float FAR = 680.0;
+const float FAR = 720.0;
 const float SLOPE = 2.8;
-const float HAZE = 390.0;
-const float CELL = 7.4;
-const float REF_DIST = 18.0;
+const float HAZE = 380.0;
+const float CELL = 7.6;
+const float REF_DIST = 18.5;
 const int OCT_GRID = 6; // 6x6 hemi-octahedral directional view lattice
 
-const vec3 EYE = vec3(-2.6, 2.55, -3.2);
-const vec3 LOOK = vec3(5.6, 1.05, 29.0);
-const vec3 CLOSE_EYE = vec3(-1.4, 1.85, 4.9);
-const vec3 CLOSE_LOOK = vec3(-5.8, 2.35, 11.4);
-const vec3 REV_EYE = vec3(4.5, 3.6, 54.0);
-const vec3 REV_LOOK = vec3(-3.5, 1.5, 10.0);
+const vec3 EYE = vec3(-2.4, 2.50, -3.4);
+const vec3 LOOK = vec3(5.4, 1.15, 29.0);
+const vec3 CLOSE_EYE = vec3(-1.3, 1.85, 5.1);
+const vec3 CLOSE_LOOK = vec3(-6.0, 2.20, 11.4);
+const vec3 REV_EYE = vec3(4.2, 3.6, 54.0);
+const vec3 REV_LOOK = vec3(-3.2, 1.6, 10.5);
 
-const vec3 SUN_HERO = vec3(-0.76, 0.34, 0.55);
+const vec3 SUN_HERO = vec3(-0.78, 0.32, 0.54);
 
 float sat(float x) { return clamp(x, 0.0, 1.0); }
 float sq(float x) { return x * x; }
@@ -105,15 +105,9 @@ float fbm(vec2 p) {
   s += 0.08 * vnoise(p);
   return s;
 }
-float fbm3(vec3 p) {
-  float s = 0.54 * vnoise3(p);
-  s += 0.30 * vnoise3(p * 2.13 + vec3(11.3, 5.7, 19.1));
-  s += 0.16 * vnoise3(p * 4.41 - vec3(7.2, 13.4, 3.8));
-  return s;
-}
 float ridge2(vec2 p) { return 1.0 - abs(2.0 * fbm(p) - 1.0); }
 
-// Compact 3x3 Voronoi edge distance for angular fractured limestone slab joints (after Inigo Quilez)
+// Compact 3x3 Voronoi edge distance for angular fractured karst limestone slab joints (after Inigo Quilez)
 vec2 voronoiSlab(vec2 x) {
   vec2 n = floor(x), f = x - n;
   vec2 mr = vec2(0.0);
@@ -121,7 +115,7 @@ vec2 voronoiSlab(vec2 x) {
   for (int j = -1; j <= 1; j++) {
     for (int i = -1; i <= 1; i++) {
       vec2 g = vec2(float(i), float(j));
-      vec2 o = 0.12 + 0.76 * hash22(n + g);
+      vec2 o = 0.14 + 0.72 * hash22(n + g);
       vec2 r = g + o - f;
       float d = dot(r, r);
       if (d < md) {
@@ -134,7 +128,7 @@ vec2 voronoiSlab(vec2 x) {
   for (int j = -1; j <= 1; j++) {
     for (int i = -1; i <= 1; i++) {
       vec2 g = vec2(float(i), float(j));
-      vec2 o = 0.12 + 0.76 * hash22(n + g);
+      vec2 o = 0.14 + 0.72 * hash22(n + g);
       vec2 r = g + o - f;
       vec2 dr = r - mr;
       float dr2 = dot(dr, dr);
@@ -146,7 +140,6 @@ vec2 voronoiSlab(vec2 x) {
   return vec2(edge, sqrt(md));
 }
 
-// Smooth sedimentary bench stair-stepping
 float terraceStep(float h, float stepH, float sharpness) {
   float k = h / stepH;
   float f = floor(k);
@@ -155,119 +148,126 @@ float terraceStep(float h, float stepH, float sharpness) {
   return (f + s) * stepH;
 }
 
-// Curving limestone cliff escarpment lip X(z): closer on mid-right so stepped cliff & canyon open dramatically!
 float shelfLipX(float z) {
-  return 9.5 + 8.5 * sin(z * 0.036 - 0.55) + 4.4 * sin(z * 0.082 + 1.2) + 3.2 * (vnoise(vec2(z * 0.045, 2.3)) - 0.5);
+  return 9.8 + 8.4 * sin(z * 0.036 - 0.55) + 4.2 * sin(z * 0.082 + 1.2) + 3.0 * (vnoise(vec2(z * 0.045, 2.3)) - 0.5);
 }
 
-// World terrain elevation (metres)
+// World terrain elevation (metres): fractured stepped karst shelf, terraced canyon cliff, eroded distant mesas
 float height(vec2 p) {
   float lip = shelfLipX(p.y);
-  float edgeDist = p.x - lip; // <0 upper limestone shelf, >0 cliff escarpment into sunlit canyon
+  float edgeDist = p.x - lip;
 
-  // Gently rising terraced karst plateau to left & back
   float rawShelf = 3.2 + 0.075 * max(0.0, -edgeDist) + 0.034 * clamp(p.y, -15.0, 125.0)
-                   + 2.6 * fbm(p * 0.024 + vec2(3.1, 1.4)) + 0.85 * ridge2(p * 0.065 + 2.1);
-  float bedded = mix(rawShelf, terraceStep(rawShelf, 1.35, 0.24), 0.68);
+                   + 2.5 * fbm(p * 0.024 + vec2(3.1, 1.4)) + 0.90 * ridge2(p * 0.068 + 2.1);
+  float bedded = mix(rawShelf, terraceStep(rawShelf, 1.35, 0.22), 0.70);
 
-  // Subtle fractured limestone slabs & weathered outcrop boulders on flat shelf
+  // Fractured karst pavement ledges & weathered stony micro-relief
   float benchMask = 1.0 - band(-1.5, 4.5, edgeDist);
-  vec2 warpP = p * 0.36 + 0.55 * vec2(fbm(p * 0.22 + 1.3), fbm(p * 0.22 - 4.7));
+  vec2 warpP = p * 0.34 + 0.62 * vec2(fbm(p * 0.21 + 1.3), fbm(p * 0.21 - 4.7));
   vec2 slab = voronoiSlab(warpP);
-  float karstExpose = band(0.28, 0.72, fbm(p * 0.095 + 6.1));
-  float crack = (1.0 - band(0.0, 0.085, slab.x)) * benchMask * karstExpose;
-  float slabTilt = (slab.y - 0.35) * 0.14 * benchMask * karstExpose;
-  float cobble = 0.26 * fbm(p * 0.42) + 0.11 * ridge2(p * 1.15);
-  float shelfH = bedded + cobble + slabTilt - 0.13 * crack;
+  float karstExpose = band(0.26, 0.72, fbm(p * 0.09 + 6.1));
+  float crack = (1.0 - band(0.0, 0.08, slab.x)) * benchMask * karstExpose;
+  float slabTilt = (slab.y - 0.36) * 0.16 * benchMask * karstExpose;
+  // Tactile rocky karst pitting & weathered scree cobbles
+  float rocky = 0.24 * fbm(p * 0.45) + 0.11 * ridge2(p * 1.25) + 0.035 * ridge2(p * 3.8);
+  float shelfH = bedded + rocky + slabTilt - 0.14 * crack;
 
-  // Dramatic stepped 20m limestone cliff escarpment dropping into warm canyon valley on right
-  float drop = band(-1.2, 16.5, edgeDist);
-  float cliffStrata = mix(drop, terraceStep(drop * 7.0, 1.0, 0.20) / 7.0, 0.72);
-  float canyonFloor = -15.5 + 3.2 * fbm(p * 0.030 + 8.2) + 2.2 * ridge2(p * 0.068);
+  // Stepped limestone canyon escarpment drop-off (+x)
+  float drop = band(-1.2, 17.5, edgeDist);
+  float cliffStrata = mix(drop, terraceStep(drop * 7.0, 1.0, 0.19) / 7.0, 0.72);
+  float canyonFloor = -16.0 + 3.4 * fbm(p * 0.030 + 8.2) + 2.4 * ridge2(p * 0.068);
   float h = mix(shelfH, canyonFloor, sat(cliffStrata));
 
-  // Towering stratified limestone mesas & karst ridges across the canyon (+x) and far horizon (+z)
-  float across = band(42.0, 130.0, edgeDist);
-  float farMesa = band(110.0, 235.0, p.y);
+  // Distant monumental stratified limestone mesas carved by vertical erosion gullies & talus aprons
+  float across = band(42.0, 132.0, edgeDist);
+  float farMesa = band(108.0, 238.0, p.y);
   float mesaZone = max(across, farMesa * 0.94);
   if (mesaZone > 0.001) {
-    float mRaw = 46.0 * sq(fbm(p * 0.0064 + vec2(1.7, 4.2))) + 28.0 * ridge2(p * vec2(0.011, 0.0085));
-    float mStrata = mix(mRaw, terraceStep(mRaw, 5.2, 0.22), 0.68);
-    h += mesaZone * (18.0 + mStrata);
+    float gully = ridge2(p * vec2(0.022, 0.017) + 3.7);
+    float mRaw = 48.0 * sq(fbm(p * 0.0062 + vec2(1.7, 4.2))) + 28.0 * ridge2(p * vec2(0.011, 0.0085))
+                 - 12.0 * sq(1.0 - gully);
+    float mStrata = mix(mRaw, terraceStep(max(mRaw, 0.0), 5.8, 0.24), 0.56);
+    h += mesaZone * (16.0 + max(mStrata, 0.0));
   }
   return h;
 }
 
-// Rich stratified limestone, fractured clints, terra rossa soil, scree rubble & dry thyme/grass cushions
+// Crisp sun-baked karst limestone, fractured clints, stony terra rossa scree & dry garrigue scrub
 vec3 terrainMaterial(vec3 p, vec3 N, float footprint, out float rough) {
   vec2 q = p.xz;
   float f1 = fbm(q * 0.16 + 2.3);
-  float f2 = fbm(q * 0.85 - 4.1);
-  float grain = fbm(q * 3.8 + vec2(p.y * 1.4, -p.y * 0.9));
-  float strata = sin(p.y * 4.4 + 1.8 * f1) * 0.5 + 0.5;
-  float strataFine = vnoise(vec2(q.x * 0.12 + q.y * 0.10, p.y * 6.8));
+  float f2 = fbm(q * 0.88 - 4.1);
+  float grain = fbm(q * 4.2 + vec2(p.y * 1.3, -p.y * 0.9));
+  float fineFade = 1.0 - band(0.03, 0.30, footprint);
+  float microGrit = fbm(q * 15.0 + 3.7);
+  float microPit = ridge2(q * 9.5 - 2.1);
 
-  // Warm honey-ivory, pale cream-buff, and weathered silver-ochre sedimentary limestone
-  vec3 limeIvory = vec3(0.80, 0.73, 0.59);
-  vec3 limeOchre = vec3(0.64, 0.51, 0.36);
-  vec3 limeWeath = vec3(0.46, 0.43, 0.38);
+  float strata = sin(p.y * 3.8 + 2.4 * f1 + 0.8 * f2) * 0.5 + 0.5;
+  float strataFine = fbm(vec2(q.x * 0.14 + q.y * 0.12, p.y * 4.8));
+
+  // Warm sun-bleached ivory/buff sedimentary limestone with weathered cool-gray karst patina
+  vec3 limeIvory = vec3(0.80, 0.74, 0.61);
+  vec3 limeOchre = vec3(0.62, 0.50, 0.35);
+  vec3 limePatina = vec3(0.45, 0.43, 0.40);
   vec3 lime = mix(limeOchre, limeIvory, strata);
-  lime = mix(lime, limeWeath, band(0.48, 0.82, strataFine) * 0.48);
-  lime *= 0.82 + 0.34 * grain;
+  lime = mix(lime, limePatina, band(0.44, 0.80, strataFine) * 0.50);
+  lime *= 0.80 + 0.32 * grain + 0.14 * (microGrit - 0.5) * fineFade;
 
-  // Crisp horizontal sedimentary bedding seams on cliff faces & terrace risers
-  float steep = 1.0 - band(0.55, 0.90, N.y);
-  float bedSeam = exp(-abs(fract(p.y / 1.35 + 0.08 * f1) - 0.5) * 20.0) * steep;
-  float cliffStreak = band(0.42, 0.80, fbm(vec2(q.x * 0.45 + q.y * 0.45, p.y * 0.12))) * steep;
-  lime = mix(lime, vec3(0.32, 0.28, 0.24), cliffStreak * 0.38);
+  // Eroded vertical cliff streaks & horizontal sedimentary bedding overhangs
+  float steep = 1.0 - band(0.54, 0.90, N.y);
+  float bedSeam = exp(-abs(fract(p.y / 1.35 + 0.10 * f1) - 0.5) * 22.0) * steep;
+  float verticalWash = band(0.38, 0.78, fbm(vec2(q.x * 0.18 + q.y * 0.22, p.y * 0.045))) * steep;
+  lime = mix(lime, vec3(0.34, 0.29, 0.24), verticalWash * 0.44);
   lime *= 1.0 - 0.48 * bedSeam;
 
-  // Angular Voronoi slab fracture joints filled with warm reddish terra rossa soil
-  float flatMask = band(0.74, 0.94, N.y);
-  vec2 warpQ = q * 0.36 + 0.55 * vec2(fbm(q * 0.22 + 1.3), fbm(q * 0.22 - 4.7));
+  // Angular Voronoi karst clint slabs with crisp weathered bevel highlight & dark soil fissures
+  float flatMask = band(0.72, 0.94, N.y);
+  vec2 warpQ = q * 0.34 + 0.62 * vec2(fbm(q * 0.21 + 1.3), fbm(q * 0.21 - 4.7));
   vec2 slab = voronoiSlab(warpQ);
-  float karstExpose = band(0.28, 0.72, fbm(q * 0.095 + 6.1));
-  float jointSoil = (1.0 - band(0.01, 0.10, slab.x)) * flatMask * karstExpose;
+  float karstExpose = band(0.26, 0.72, fbm(q * 0.09 + 6.1));
+  float jointSoil = (1.0 - band(0.01, 0.095, slab.x)) * flatMask * karstExpose;
+  float slabRim = band(0.06, 0.14, slab.x) * (1.0 - band(0.14, 0.26, slab.x)) * flatMask * karstExpose;
+  lime = mix(lime, limeIvory * 1.08, slabRim * 0.35);
 
-  // Natural gravelly terra rossa pockets & weathered scree rubble on bench tops
-  float soilMask = band(0.36, 0.70, f1 + 0.25 * (f2 - 0.5) + 0.28 * (1.0 - karstExpose)) * flatMask;
-  vec3 terraRossa = mix(vec3(0.38, 0.21, 0.12), vec3(0.54, 0.34, 0.19), grain);
-  // Scattered pale limestone pebbles in soil
-  float pebbles = band(0.68, 0.86, vnoise(q * 7.5 + 3.1)) * (1.0 - band(0.06, 0.35, footprint));
-  terraRossa = mix(terraRossa, limeIvory * 0.88, pebbles * 0.48);
+  // Stony terra rossa calcareous soil & crisp fractured gravel scree (multi-scale grit, zero blotches!)
+  float soilMask = band(0.36, 0.72, f1 + 0.24 * (f2 - 0.5) + 0.28 * (1.0 - karstExpose)) * flatMask;
+  vec3 terraRossa = mix(vec3(0.34, 0.19, 0.11), vec3(0.52, 0.33, 0.19), 0.55 * grain + 0.45 * microGrit);
+  // Crisp small angular limestone gravel & grit shards embedded in soil
+  float gravel = band(0.62, 0.84, microPit * microGrit) * fineFade;
+  float finePebble = band(0.66, 0.86, vnoise(q * 19.0 + 3.1) * vnoise(q * 37.0 - 5.4)) * fineFade;
+  terraRossa = mix(terraRossa, limeIvory * 0.84, sat(gravel * 0.42 + finePebble * 0.60));
 
-  // Mediterranean dry bunchgrass, silver-sage & wild thyme garrigue cushions
-  float scrubN = fbm(q * 0.52 - vec2(5.2, 2.7));
-  float scrubMask = band(0.50, 0.76, scrubN) * soilMask;
-  vec3 dryGrass = mix(vec3(0.38, 0.32, 0.14), vec3(0.16, 0.22, 0.11), vnoise(q * 4.2));
-  vec3 sageBrush = vec3(0.24, 0.29, 0.20) * (0.75 + 0.45 * grain);
-  vec3 scrubCol = mix(dryGrass, sageBrush, band(0.45, 0.75, vnoise(q * 1.4 + 8.0)));
+  // Crisp dry Mediterranean bunchgrass, wild thyme & silver-sage garrigue micro-tufts
+  float scrubPatch = band(0.48, 0.74, fbm(q * 0.48 - vec2(5.2, 2.7))) * soilMask;
+  float tuftMicro = band(0.42, 0.78, fbm(q * 5.8 + 1.9));
+  vec3 dryGrass = mix(vec3(0.36, 0.30, 0.13), vec3(0.16, 0.22, 0.10), microGrit);
+  vec3 sageBrush = vec3(0.22, 0.28, 0.19) * (0.72 + 0.48 * microGrit);
+  vec3 scrubCol = mix(dryGrass, sageBrush, band(0.42, 0.74, fbm(q * 1.6 + 8.0)));
 
-  // Subtle crusty orange/pale-green rock lichen on exposed clint faces
-  float lichen = band(0.70, 0.89, fbm(q * 1.3 + 12.1)) * flatMask * (1.0 - soilMask);
-  lime = mix(lime, vec3(0.56, 0.54, 0.34), lichen * 0.38);
+  // Crusty golden-ochre & pale sage rock lichen on exposed clint slabs
+  float lichen = band(0.68, 0.88, fbm(q * 1.6 + 12.1)) * flatMask * (1.0 - soilMask);
+  lime = mix(lime, vec3(0.58, 0.54, 0.31), lichen * 0.40);
 
-  vec3 col = mix(lime, terraRossa, sat(soilMask * 0.74 + jointSoil * 0.85));
-  col = mix(col, scrubCol, scrubMask * 0.80);
-  // Shadow inside narrow rock fractures
-  col *= 1.0 - 0.34 * (1.0 - band(0.0, 0.055, slab.x)) * flatMask * karstExpose;
+  vec3 col = mix(lime, terraRossa, sat(soilMask * 0.76 + jointSoil * 0.86));
+  col = mix(col, scrubCol, scrubPatch * (0.45 + 0.55 * tuftMicro) * 0.82);
+  col *= 1.0 - 0.38 * (1.0 - band(0.0, 0.05, slab.x)) * flatMask * karstExpose;
 
-  rough = mix(0.80, 0.95, sat(soilMask + scrubMask));
+  rough = mix(0.78, 0.95, sat(soilMask + scrubPatch));
   return col;
 }
 
-// Mediterranean high-plateau sky with sunlit cirrus streaks (exact 3.0s periodic loop)
+// Mediterranean high-plateau sky with wispy sunlit cirrus (exact 3.0s loop)
 vec3 skyColor(vec3 v, vec3 sun, float tauPhase, int lightMode) {
   float y = max(0.001, v.y);
   float s = max(dot(v, sun), 0.0);
-  vec3 zenith = lightMode == 3 ? vec3(0.07, 0.16, 0.38) : vec3(0.07, 0.22, 0.54);
-  vec3 horizon = lightMode == 3 ? vec3(0.94, 0.68, 0.40) : vec3(0.80, 0.82, 0.84);
+  vec3 zenith = lightMode == 3 ? vec3(0.07, 0.16, 0.38) : vec3(0.06, 0.21, 0.55);
+  vec3 horizon = lightMode == 3 ? vec3(0.94, 0.68, 0.40) : vec3(0.81, 0.82, 0.83);
   if (lightMode == 2) {
     zenith = vec3(0.06, 0.15, 0.38);
     horizon = vec3(0.90, 0.68, 0.44);
   }
   vec3 c = mix(horizon, zenith, pow(sat(y), 0.44));
-  c += vec3(0.76, 0.46, 0.18) * pow(s, 5.2) * (1.0 - 0.55 * sat(y));
+  c += vec3(0.78, 0.46, 0.18) * pow(s, 5.2) * (1.0 - 0.55 * sat(y));
 
   vec2 q = v.xz / (y + 0.085);
   vec2 drift = vec2(0.065 * sin(tauPhase), 0.040 * cos(tauPhase));
@@ -278,7 +278,7 @@ vec3 skyColor(vec3 v, vec3 sun, float tauPhase, int lightMode) {
   float lit = sat(0.52 + 1.65 * (cloud - cLit) + 0.35 * s * s);
   vec3 cDark = lightMode == 3 ? vec3(0.58, 0.46, 0.42) : vec3(0.45, 0.53, 0.67);
   vec3 cLight = lightMode == 3 ? vec3(1.24, 0.90, 0.56) : vec3(1.18, 1.10, 0.96);
-  c = mix(c, mix(cDark, cLight, lit), veil * 0.68);
+  c = mix(c, mix(cDark, cLight, lit), veil * 0.66);
 
   c += vec3(0.46, 0.29, 0.13) * pow(s, 28.0) + vec3(1.85, 1.45, 0.98) * band(0.99945, 0.99992, s);
   if (lightMode == 1) {
@@ -319,27 +319,24 @@ bool getJuniper(vec2 id, out JuniperSpec sp) {
   float seed = hash12(id + vec2(41.7, 23.5));
   vec2 root = (id + 0.17 + 0.66 * rand) * CELL;
 
-  // Deterministic hero ancient juniper perched on left limestone outcrop + rim juniper on right cliff lip
   bool isHeroLeft = (abs(id.x + 1.0) < 0.2 && abs(id.y - 1.0) < 0.2);
   bool isHeroRight = (abs(id.x - 1.0) < 0.2 && abs(id.y - 2.0) < 0.2);
   if (isHeroLeft) {
-    root = vec2(-6.1, 11.4);
-    seed = 0.88;
+    root = vec2(-6.0, 11.4);
+    seed = 0.89;
     rand = vec2(0.32, 0.71);
   } else if (isHeroRight) {
-    root = vec2(6.8, 16.5);
+    root = vec2(6.9, 16.2);
     seed = 0.74;
     rand = vec2(0.68, 0.29);
   }
 
-  // Clear camera tripods
   if (length(root - EYE.xz) < 6.8 || length(root - REV_EYE.xz) < 6.5 || length(root - CLOSE_EYE.xz) < 4.5)
     return false;
 
-  // Root strictly on limestone shelf & escarpment rim (never floating over sheer drop)
   float edge = root.x - shelfLipX(root.y);
   if (edge > 0.2) return false;
-  if (root.y < -18.0 || root.y > 150.0 || root.x < -78.0) return false;
+  if (root.y < -18.0 || root.y > 152.0 || root.x < -78.0) return false;
 
   float grove = fbm(root * 0.040 + vec2(4.2, 1.9));
   float prob = (0.36 + 0.46 * band(0.28, 0.68, grove)) * band(0.6, -2.5, edge);
@@ -347,23 +344,23 @@ bool getJuniper(vec2 id, out JuniperSpec sp) {
     return false;
 
   float baseY = height(root);
-  float age = isHeroLeft ? 0.94 : (isHeroRight ? 0.80 : sat(seed * 1.15 - 0.08));
-  float h = isHeroLeft ? 5.8 : (isHeroRight ? 4.6 : (2.4 + 3.9 * sq(seed)));
-  float crownR = h * (0.58 + 0.16 * rand.x);
+  float age = isHeroLeft ? 0.94 : (isHeroRight ? 0.82 : sat(seed * 1.15 - 0.08));
+  float h = isHeroLeft ? 5.9 : (isHeroRight ? 4.5 : (2.3 + 4.1 * sq(seed)));
+  float crownR = h * (0.58 + 0.18 * rand.x);
 
   sp.root = vec3(root.x, baseY, root.y);
   sp.h = h;
   sp.crownR = crownR;
   sp.center = sp.root + vec3(0.0, h * 0.56, 0.0);
   sp.yaw = rand.y * TAU;
-  sp.lean = vec2(0.22 + 0.36 * age, (rand.x - 0.5) * 0.28);
+  sp.lean = vec2(0.24 + 0.36 * age, (rand.x - 0.5) * 0.30);
   sp.age = age;
   sp.seed = seed;
 
   vec3 cSage = vec3(0.11, 0.18, 0.11);
-  vec3 cOlive = vec3(0.09, 0.15, 0.065);
-  vec3 cGlauc = vec3(0.095, 0.175, 0.15);
-  sp.leafTint = mix(mix(cOlive, cSage, rand.x), cGlauc, band(0.52, 0.92, seed) * 0.52);
+  vec3 cOlive = vec3(0.088, 0.145, 0.062);
+  vec3 cGlauc = vec3(0.092, 0.17, 0.15);
+  sp.leafTint = mix(mix(cOlive, cSage, rand.x), cGlauc, band(0.52, 0.92, seed) * 0.54);
   return true;
 }
 
@@ -381,61 +378,90 @@ vec3 dirToWorld(vec3 v, JuniperSpec sp) {
   return vec3(c * v.x - s * v.z, v.y, s * v.x + c * v.z);
 }
 
-// 9 tiered windswept juniper foliage bough-clusters (shared identically by volumetric reference & octahedral synthesis)
+// 11 ragged wind-sculpted juniper bough-spray clusters (shared identically by volumetric reference & octahedral synthesis)
 void juniperPad(int idx, JuniperSpec sp, float tauPhase, out vec3 padPos, out vec3 padRad) {
   float fi = float(idx);
-  float u = (fi + 0.30) / 9.0;
+  float u = (fi + 0.25) / 11.0;
   float ang = fi * 2.39996 + sp.seed * TAU;
   float sway = 0.075 * sin(tauPhase + sp.root.x * 0.18 + sp.root.z * 0.14 + fi * 1.15);
   float swayZ = 0.055 * cos(tauPhase + sp.root.x * 0.13 - sp.root.z * 0.17 + fi * 0.95);
   float h1 = hash12(vec2(sp.seed * 37.0, fi + 1.0));
   float h2 = hash12(vec2(fi + 4.0, sp.seed * 29.0));
   float h3 = hash12(vec2(sp.seed * 19.0, fi + 7.0));
-  float radial = sp.crownR * (0.56 - 0.34 * u) * (0.72 + 0.42 * h1);
-  float py = mix(-0.14, 0.44, u) * sp.h + (h2 - 0.5) * 0.12 * sp.h;
+  float radial = sp.crownR * (0.58 - 0.36 * u) * (0.68 + 0.46 * h1);
+  float py = mix(-0.14, 0.45, u) * sp.h + (h2 - 0.5) * 0.13 * sp.h;
   vec2 leanOff = sp.lean * (py + sp.h * 0.56) * 0.54;
   padPos = vec3(cos(ang) * radial + leanOff.x + sway * (0.45 + u),
                 py,
                 sin(ang) * radial + leanOff.y + swayZ * (0.45 + u));
-  // Compact ragged layered juniper sprays (smaller, more varied than big pillows!)
-  float rw = sp.crownR * (0.37 - 0.11 * u) * (0.76 + 0.38 * h2);
-  float rh = rw * (0.36 + 0.15 * (1.0 - sp.age));
-  padRad = vec3(rw, rh, rw * (0.82 + 0.30 * h3));
+  // Irregular wind-sheared tufted bough sprays (smaller, more asymmetric, never smooth pillows)
+  float rw = sp.crownR * (0.35 - 0.10 * u) * (0.72 + 0.42 * h2);
+  float rh = rw * (0.38 + 0.18 * (1.0 - sp.age));
+  padRad = vec3(rw, rh, rw * (0.76 + 0.38 * h3));
 }
 
-// Gnarled twisted woody skeleton (flared root + crooked trunk + 3 structural boughs + silver jin deadwood)
+// Gnarled twisted woody skeleton: 2 gripping surface roots + crooked trunk + 4 structural boughs + silver jin deadwood
 void juniperLimbSeg(int idx, JuniperSpec sp, out vec3 a, out vec3 b, out float r0, out float r1, out bool isJin) {
-  float baseLocalY = -sp.h * 0.56 - 0.30;
-  vec3 foot = vec3(0.0, baseLocalY, 0.0);
-  vec3 knee = vec3(sp.lean.x * sp.h * 0.18 + sin(sp.seed * 12.0) * 0.18, -sp.h * 0.24, sp.lean.y * sp.h * 0.18);
-  vec3 fork = vec3(sp.lean.x * sp.h * 0.40, sp.h * 0.12, sp.lean.y * sp.h * 0.40);
-  vec3 top = vec3(sp.lean.x * sp.h * 0.56, sp.h * 0.34, sp.lean.y * sp.h * 0.54);
+  float baseLocalY = -sp.h * 0.56;
+  vec3 foot = vec3(0.0, baseLocalY - 0.25, 0.0);
+  vec3 collar = vec3(sp.lean.x * sp.h * 0.05, baseLocalY + 0.28, sp.lean.y * sp.h * 0.05);
+  vec3 knee = vec3(sp.lean.x * sp.h * 0.20 + sin(sp.seed * 12.0) * 0.20, -sp.h * 0.22, sp.lean.y * sp.h * 0.18);
+  vec3 fork = vec3(sp.lean.x * sp.h * 0.42, sp.h * 0.12, sp.lean.y * sp.h * 0.40);
+  vec3 top = vec3(sp.lean.x * sp.h * 0.58, sp.h * 0.34, sp.lean.y * sp.h * 0.54);
   float tr = (0.10 + 0.12 * sp.age) * (sp.h / 4.6);
   isJin = false;
   if (idx == 0) {
-    a = foot; b = knee; r0 = tr * 1.48; r1 = tr * 0.92;
+    a = foot; b = knee; r0 = tr * 1.55; r1 = tr * 0.90;
   } else if (idx == 1) {
-    a = knee; b = fork; r0 = tr * 0.92; r1 = tr * 0.56;
+    a = knee; b = fork; r0 = tr * 0.90; r1 = tr * 0.54;
   } else if (idx == 2) {
-    a = fork; b = top; r0 = tr * 0.54; r1 = tr * 0.20;
+    a = fork; b = top; r0 = tr * 0.52; r1 = tr * 0.18;
   } else if (idx == 3) {
     float ang = sp.seed * TAU + 0.55;
     a = knee;
-    b = knee + vec3(cos(ang) * sp.crownR * 0.56, sp.h * 0.18, sin(ang) * sp.crownR * 0.56);
-    r0 = tr * 0.62; r1 = tr * 0.18;
+    b = knee + vec3(cos(ang) * sp.crownR * 0.58, sp.h * 0.18, sin(ang) * sp.crownR * 0.58);
+    r0 = tr * 0.62; r1 = tr * 0.16;
   } else if (idx == 4) {
     float ang = sp.seed * TAU + 2.75;
-    a = mix(knee, fork, 0.62);
-    b = a + vec3(cos(ang) * sp.crownR * 0.54, sp.h * 0.14, sin(ang) * sp.crownR * 0.54);
-    r0 = tr * 0.48; r1 = tr * 0.15;
+    a = mix(knee, fork, 0.60);
+    b = a + vec3(cos(ang) * sp.crownR * 0.56, sp.h * 0.14, sin(ang) * sp.crownR * 0.56);
+    r0 = tr * 0.48; r1 = tr * 0.14;
+  } else if (idx == 5) {
+    // Exposed gnarled surface root buttress gripping the limestone shelf!
+    float ang = sp.seed * TAU + 1.4;
+    a = collar;
+    b = vec3(cos(ang) * tr * 4.4, baseLocalY - 0.18, sin(ang) * tr * 4.4);
+    r0 = tr * 0.72; r1 = tr * 0.22;
+  } else if (idx == 6) {
+    float ang = sp.seed * TAU + 3.9;
+    a = collar;
+    b = vec3(cos(ang) * tr * 3.8, baseLocalY - 0.18, sin(ang) * tr * 3.8);
+    r0 = tr * 0.64; r1 = tr * 0.18;
   } else {
     // Silver bleached deadwood "jin" snag limb
     float ang = sp.seed * TAU + 4.45;
     a = mix(knee, fork, 0.78);
-    b = a + vec3(cos(ang) * sp.crownR * 0.64, sp.h * 0.22, sin(ang) * sp.crownR * 0.64);
-    r0 = tr * 0.26; r1 = tr * 0.04;
+    b = a + vec3(cos(ang) * sp.crownR * 0.62, sp.h * 0.22, sin(ang) * sp.crownR * 0.62);
+    r0 = tr * 0.24; r1 = tr * 0.04;
     isJin = true;
   }
+}
+
+// Shared botanical juniper scale-needle tuft density field (ragged airy conifer sprays, never smooth cushions!)
+float evalJuniperSprayField(vec3 p3, vec3 rEll, int padIdx, JuniperSpec sp, out float c1, out float c2, out float c3) {
+  float az = atan(rEll.z, rEll.x);
+  // Multi-lobed botanical spray fingers radiating from bough center
+  float lobes = 0.5 + 0.5 * cos(az * 6.0 + sp.seed * 19.0 + float(padIdx) * 2.3 + rEll.y * 2.8)
+              + 0.35 * sin(az * 11.0 - float(padIdx) * 3.1 + rEll.y * 4.2);
+  // Domain-warp slightly so clusters feel organic and wind-combed
+  vec3 wp = p3 + vec3(0.18 * sin(p3.y * 5.0 + sp.seed * 11.0), 0.0, 0.18 * cos(p3.x * 4.5));
+  c1 = vnoise3(wp * 3.8 + sp.seed * 17.0);
+  c2 = vnoise3(wp * 10.4 - sp.seed * 9.0);
+  c3 = vnoise3(p3 * 25.0 + sp.seed * 23.0);
+  float r2 = dot(rEll, rEll);
+  // Carve real sky-peeking needle notches and ragged scale-needle tufts!
+  return 1.02 - r2 - 0.42 * (1.0 - sat(lobes * 0.85))
+         + (c1 - 0.48) * 1.18 + (c2 - 0.50) * 0.82 + (c3 - 0.50) * 0.44;
 }
 
 // --- Procedural Single Octahedral View Synthesizer ---
@@ -457,11 +483,11 @@ OctSample evalOctahedralView(vec2 st, vec3 T, vec3 B, vec3 V, JuniperSpec sp, fl
   res.ao = 1.0;
   res.matId = 2;
 
-  float aa = max(0.028, pxFootprint * 1.05);
+  float aa = max(0.025, pxFootprint * 1.05);
 
-  // 1. Project gnarled trunk, primary limbs, and silver deadwood jin onto capture plane (T, B)
-  int limbCount = sp.age > 0.42 ? 6 : 5;
-  for (int i = 0; i < 6; i++) {
+  // 1. Project gnarled trunk, surface root flares, limbs & silver deadwood jin onto capture plane (T, B)
+  int limbCount = sp.age > 0.42 ? 8 : 7;
+  for (int i = 0; i < 8; i++) {
     if (i >= limbCount) break;
     vec3 a3, b3;
     float r0, r1;
@@ -488,8 +514,8 @@ OctSample evalOctahedralView(vec2 st, vec3 T, vec3 B, vec3 V, JuniperSpec sp, fl
         vec2 perp = length(diff) > 1e-4 ? diff / length(diff) : vec2(1.0, 0.0);
         vec3 nCyl = normalize(T * (perp.x * radialFrac) + B * (perp.y * radialFrac) + V * sqrt(max(0.04, 1.0 - radialFrac * radialFrac)));
         float shred = 0.6 * vnoise(vec2(u * 18.0 + sp.seed * 7.0, radialFrac * 6.0)) + 0.4 * vnoise(vec2(u * 38.0, radialFrac * 14.0));
-        vec3 barkC = mix(vec3(0.18, 0.11, 0.07), vec3(0.40, 0.35, 0.29), sp.age * 0.58 + 0.40 * shred);
-        vec3 jinC = vec3(0.60, 0.56, 0.49) * (0.80 + 0.28 * shred);
+        vec3 barkC = mix(vec3(0.17, 0.10, 0.065), vec3(0.41, 0.35, 0.29), sp.age * 0.58 + 0.42 * shred);
+        vec3 jinC = vec3(0.62, 0.58, 0.51) * (0.80 + 0.28 * shred);
         res.alpha = max(res.alpha, cov);
         res.depth = zHit;
         res.nLocal = nCyl;
@@ -500,49 +526,48 @@ OctSample evalOctahedralView(vec2 st, vec3 T, vec3 B, vec3 V, JuniperSpec sp, fl
     }
   }
 
-  // 2. Project 9 ragged juniper scale-needle foliage clusters onto capture plane (T, B)
-  for (int i = 0; i < 9; i++) {
+  // 2. Project 11 ragged juniper scale-needle spray clusters onto capture plane (T, B)
+  for (int i = 0; i < 11; i++) {
     vec3 pPos, pRad;
     juniperPad(i, sp, tauPhase, pPos, pRad);
     vec2 c2 = vec2(dot(pPos, T), dot(pPos, B));
     float extT = length(pRad * T);
     float extB = length(pRad * B);
     float extV = length(pRad * V);
-    vec2 rel = (st - c2) / max(vec2(extT, extB), vec2(0.07));
+    vec2 rel = (st - c2) / max(vec2(extT, extB), vec2(0.06));
     float r2 = dot(rel, rel);
-    if (r2 > 1.72) continue;
+    if (r2 > 1.75) continue;
 
     float zSphere = sqrt(max(0.0, 1.0 - min(r2, 0.999)));
-    vec3 p3Approx = pPos + T * (st.x - c2.x) + B * (st.y - c2.y) + V * (zSphere * extV);
-    // Multi-frequency botanical juniper tuft & ragged scale-needle spray breakup
-    vec3 rel3 = (p3Approx - pPos) / pRad;
-    float azL = atan(rel3.z, rel3.x);
-    float fan = 0.5 + 0.5 * cos(azL * 5.0 + sp.seed * 19.0 + float(i) * 2.1 + rel3.y * 2.4);
-    float tuft1 = vnoise3(p3Approx * 3.4 + sp.seed * 17.0);
-    float tuft2 = vnoise3(p3Approx * 9.2 - sp.seed * 9.0);
-    float micro = vnoise3(p3Approx * 22.0 + sp.seed * 23.0);
-    float spray = (tuft1 - 0.45) * 0.78 + (tuft2 - 0.50) * 0.52 + (micro - 0.50) * 0.26 - 0.24 * (1.0 - fan);
-    // Allow small airy sky-peeking needle gaps near pad rim
-    float dPad = sqrt(r2) - (0.94 + spray);
+    // Evaluate front and mid interior chord points so octahedral view synthesis matches 3D volumetric chord peak!
+    vec3 p3Front = pPos + T * (st.x - c2.x) + B * (st.y - c2.y) + V * (0.48 * zSphere * extV);
+    vec3 p3Mid   = pPos + T * (st.x - c2.x) + B * (st.y - c2.y) - V * (0.10 * zSphere * extV);
+    float c1, c2n, c3, m1, m2n, m3;
+    float dFront = evalJuniperSprayField(p3Front, (p3Front - pPos) / pRad, i, sp, c1, c2n, c3);
+    float dMid   = evalJuniperSprayField(p3Mid,   (p3Mid   - pPos) / pRad, i, sp, m1, m2n, m3);
+    bool useFront = (dFront >= dMid);
+    float dens = useFront ? dFront : dMid;
+    vec3 p3Approx = useFront ? p3Front : p3Mid;
+    if (!useFront) { c1 = m1; c2n = m2n; c3 = m3; }
     float invExt = 1.0 / max(min(extT, extB), 0.14);
-    float cov = smoothstep(aa * 0.75 * invExt, -aa * 0.75 * invExt, dPad);
+    float edgeW = max(0.055, aa * 1.3 * invExt);
+    float cov = smoothstep(0.32 - edgeW, 0.32 + edgeW, dens);
     if (cov > 0.02) {
-      float zHit = dot(pPos, V) + (zSphere * 0.85 + 0.34 * (tuft1 - 0.38) + 0.16 * tuft2) * extV;
+      float zHit = dot(pPos, V) + (zSphere * 0.84 + 0.36 * (c1 - 0.40) + 0.20 * (c2n - 0.5)) * extV;
       if (zHit > res.depth || res.alpha < 0.35) {
         vec3 gN = normalize(T * (rel.x / max(extT, 0.1)) + B * (rel.y / max(extB, 0.1)) + V * (zSphere / max(extV, 0.1)));
-        vec3 bump = vec3(tuft2 - 0.5, micro - 0.45, vnoise3(p3Approx * 9.1 + 13.7) - 0.5);
-        vec3 nF = normalize(gN + 1.15 * bump);
+        vec3 bump = vec3(c2n - 0.5, c3 - 0.42, vnoise3(p3Approx * 11.5 + 13.7) - 0.5);
+        vec3 nF = normalize(gN + 1.55 * bump);
         float topFrac = sat(pPos.y / max(sp.h * 0.5, 0.5) * 0.5 + 0.5);
-        float outerFrac = sat(0.35 + 0.65 * zSphere);
-        vec3 padCol = sp.leafTint * (0.48 + 0.76 * tuft1 + 0.32 * tuft2 + 0.18 * micro);
-        // Sun-warmed olive-bronze upper needle tips vs deep blue-green underside
-        padCol = mix(padCol * vec3(0.75, 0.85, 0.95), padCol * vec3(1.32, 1.24, 0.84), sat(nF.y * 0.55 + 0.42) * (0.35 + 0.65 * topFrac));
+        float outerFrac = sat(0.30 + 0.70 * zSphere);
+        vec3 padCol = sp.leafTint * (0.42 + 0.78 * c1 + 0.38 * c2n + 0.24 * c3);
+        padCol = mix(padCol * vec3(0.70, 0.84, 0.96), padCol * vec3(1.38, 1.26, 0.80), sat(nF.y * 0.55 + 0.42) * (0.35 + 0.65 * topFrac));
 
         res.alpha = max(res.alpha, cov);
         res.depth = zHit;
         res.nLocal = nF;
         res.albedo = padCol;
-        res.ao = sat(0.24 + 0.76 * (0.55 * outerFrac + 0.45 * topFrac) * (0.65 + 0.35 * tuft1));
+        res.ao = sat(0.20 + 0.80 * (0.55 * outerFrac + 0.45 * topFrac) * (0.55 + 0.45 * c1));
         res.matId = 2;
       }
     }
@@ -568,7 +593,7 @@ void intersectJuniperOctahedral(vec3 o, vec3 v, JuniperSpec sp, float tauPhase, 
   vec3 oL = toLocal(o, sp);
   vec3 vL = dirToLocal(v, sp);
 
-  float bR = max(sp.crownR * 1.24, sp.h * 0.72);
+  float bR = max(sp.crownR * 1.28, sp.h * 0.74);
   float b = dot(oL, vL);
   float c = dot(oL, oL) - bR * bR;
   float disc = b * b - c;
@@ -577,7 +602,7 @@ void intersectJuniperOctahedral(vec3 o, vec3 v, JuniperSpec sp, float tauPhase, 
   float tNear = max(0.05, -b - sDisc);
   if (tNear >= best.t) return;
 
-  // Per-instance camera view direction in tree-local space (matches real octahedral impostor atlas selection, zero mid-crown cell seam!)
+  // Per-instance camera view direction in tree-local space
   vec3 viewLocal = normalize(oL);
   vec2 octUV = hemiOctEncode(viewLocal);
   float gMax = float(OCT_GRID - 1);
@@ -669,7 +694,7 @@ void intersectJuniperOctahedral(vec3 o, vec3 v, JuniperSpec sp, float tauPhase, 
   }
 }
 
-// --- Near Volumetric Reference Tracer (true 3D limbs + fine multi-octave volumetric juniper pads) ---
+// --- Near Volumetric Reference Tracer (true 3D limbs + fine multi-octave volumetric juniper sprays) ---
 void intersectLimb3D(vec3 oL, vec3 vL, vec3 a, vec3 b, float r0, float r1, bool isJin, JuniperSpec sp, inout TreeHit best) {
   vec3 axis = b - a;
   float L = length(axis);
@@ -690,21 +715,20 @@ void intersectLimb3D(vec3 oL, vec3 vL, vec3 a, vec3 b, float r0, float r1, bool 
 
   vec3 radial = normalize(ox + dx * t);
   float ang = atan(radial.z, radial.x);
-  // Twisted fibrous shredding juniper bark strips spiraling up trunk
-  vec2 barkUV = vec2(ang * 5.2 + y * 1.9, y * 1.4);
-  float furrow = 0.55 * vnoise(barkUV * 2.6) + 0.30 * vnoise(barkUV * 7.4) + 0.15 * vnoise(barkUV * 16.0);
+  vec2 barkUV = vec2(ang * 5.6 + y * 2.1, y * 1.5);
+  float furrow = 0.52 * vnoise(barkUV * 2.8) + 0.30 * vnoise(barkUV * 8.2) + 0.18 * vnoise(barkUV * 19.0);
   vec3 tang = normalize(cross(axis, radial));
-  float df = vnoise(barkUV * 2.6 + vec2(0.10, 0.0)) - vnoise(barkUV * 2.6 - vec2(0.10, 0.0));
-  vec3 nL = normalize(radial - k * axis + tang * df * 2.4);
+  float df = vnoise(barkUV * 2.8 + vec2(0.09, 0.0)) - vnoise(barkUV * 2.8 - vec2(0.09, 0.0));
+  vec3 nL = normalize(radial - k * axis + tang * df * 2.8);
 
-  vec3 barkC = mix(vec3(0.16, 0.095, 0.062), vec3(0.42, 0.36, 0.30), sp.age * 0.55 + 0.45 * furrow);
-  vec3 jinC = vec3(0.62, 0.58, 0.51) * (0.78 + 0.30 * furrow);
+  vec3 barkC = mix(vec3(0.15, 0.09, 0.058), vec3(0.44, 0.37, 0.30), sp.age * 0.55 + 0.45 * furrow);
+  vec3 jinC = vec3(0.64, 0.60, 0.52) * (0.76 + 0.32 * furrow);
 
   best.hit = true;
   best.t = t;
   best.norm = normalize(dirToWorld(nL, sp));
   best.albedo = isJin ? jinC : barkC;
-  best.ao = 0.42 + 0.58 * furrow;
+  best.ao = 0.38 + 0.62 * furrow;
   best.matId = 1;
   best.isRef = true;
   best.octWeights = vec3(1.0);
@@ -716,7 +740,7 @@ void intersectJuniperVolumetric(vec3 o, vec3 v, JuniperSpec sp, float tauPhase, 
   vec3 oL = toLocal(o, sp);
   vec3 vL = dirToLocal(v, sp);
 
-  float bR = max(sp.crownR * 1.26, sp.h * 0.74);
+  float bR = max(sp.crownR * 1.30, sp.h * 0.76);
   float b = dot(oL, vL);
   float c = dot(oL, oL) - bR * bR;
   float disc = b * b - c;
@@ -724,8 +748,8 @@ void intersectJuniperVolumetric(vec3 o, vec3 v, JuniperSpec sp, float tauPhase, 
   float sDisc = sqrt(disc);
   if (max(0.05, -b - sDisc) >= best.t) return;
 
-  int limbCount = sp.age > 0.42 ? 6 : 5;
-  for (int i = 0; i < 6; i++) {
+  int limbCount = sp.age > 0.42 ? 8 : 7;
+  for (int i = 0; i < 8; i++) {
     if (i >= limbCount) break;
     vec3 a, bP;
     float r0, r1;
@@ -734,14 +758,14 @@ void intersectJuniperVolumetric(vec3 o, vec3 v, JuniperSpec sp, float tauPhase, 
     intersectLimb3D(oL, vL, a, bP, r0, r1, isJin, sp, best);
   }
 
-  for (int i = 0; i < 9; i++) {
+  for (int i = 0; i < 11; i++) {
     vec3 pPos, pRad;
     juniperPad(i, sp, tauPhase, pPos, pRad);
     vec3 qO = (oL - pPos) / pRad;
     vec3 qV = vL / pRad;
     float qa = dot(qV, qV);
     float qb = dot(qO, qV);
-    float qd = qb * qb - qa * (dot(qO, qO) - 1.0);
+    float qd = qb * qb - qa * (dot(qO, qO) - 1.12);
     if (qd <= 0.0) continue;
     float mid = -qb / qa;
     float hs = sqrt(qd) / qa;
@@ -749,35 +773,37 @@ void intersectJuniperVolumetric(vec3 o, vec3 v, JuniperSpec sp, float tauPhase, 
     float t1 = min(best.t, mid + hs);
     if (t1 <= t0) continue;
 
-    int steps = shadowOnly ? 6 : 14;
+    int steps = shadowOnly ? 6 : 16;
     float dt = (t1 - t0) / float(steps);
     float at = t0 + 0.35 * dt;
-    for (int j = 0; j < 14; j++) {
+    for (int j = 0; j < 16; j++) {
       if (j >= steps || at >= t1) break;
       vec3 rEll = qO + at * qV;
-      float r2 = dot(rEll, rEll);
       vec3 p3 = oL + at * vL;
-      float azL = atan(rEll.z, rEll.x);
-      float fan = 0.5 + 0.5 * cos(azL * 5.0 + sp.seed * 19.0 + float(i) * 2.1 + rEll.y * 2.4);
-      float c1 = vnoise3(p3 * 3.4 + sp.seed * 17.0);
-      float c2 = vnoise3(p3 * 9.2 - sp.seed * 9.0);
-      float c3 = vnoise3(p3 * 22.0 + sp.seed * 23.0);
-      float density = 1.08 - r2 - 0.34 * (1.0 - fan) + (c1 - 0.45) * 1.05 + (c2 - 0.50) * 0.65 + (c3 - 0.50) * 0.32;
-      if (density > 0.38) {
+      float c1, c2, c3;
+      float density = evalJuniperSprayField(p3, rEll, i, sp, c1, c2, c3);
+      if (density > 0.46) {
         if (!shadowOnly) {
+          // Finite-difference needle-spray normal for crisp sunlit botanical facets!
+          float eps = 0.035;
+          float d1, d2, d3;
+          float gx = evalJuniperSprayField(p3 + vec3(eps, 0.0, 0.0), (p3 + vec3(eps, 0.0, 0.0) - pPos) / pRad, i, sp, d1, d2, d3) - density;
+          float gy = evalJuniperSprayField(p3 + vec3(0.0, eps, 0.0), (p3 + vec3(0.0, eps, 0.0) - pPos) / pRad, i, sp, d1, d2, d3) - density;
+          float gz = evalJuniperSprayField(p3 + vec3(0.0, 0.0, eps), (p3 + vec3(0.0, 0.0, eps) - pPos) / pRad, i, sp, d1, d2, d3) - density;
           vec3 gN = normalize(rEll / pRad);
-          vec3 microN = vec3(c2 - 0.5, c3 - 0.45, vnoise3(p3 * 9.4 + 11.3) - 0.5);
-          vec3 nL = normalize(gN + 1.25 * microN);
+          vec3 gradN = normalize(-vec3(gx, gy, gz) + 1e-4 * gN);
+          vec3 nL = normalize(mix(gN, gradN, 0.72));
+
           float topFrac = sat(pPos.y / max(sp.h * 0.5, 0.5) * 0.5 + 0.5);
-          float outer = sat(0.32 + 0.68 * sqrt(min(r2, 1.0)));
-          vec3 col = sp.leafTint * (0.46 + 0.78 * c1 + 0.32 * c2 + 0.20 * c3);
-          col = mix(col * vec3(0.75, 0.85, 0.95), col * vec3(1.34, 1.24, 0.82), sat(nL.y * 0.55 + 0.42) * (0.35 + 0.65 * topFrac));
+          float outer = sat(0.28 + 0.72 * sqrt(min(dot(rEll, rEll), 1.0)));
+          vec3 col = sp.leafTint * (0.40 + 0.80 * c1 + 0.40 * c2 + 0.26 * c3);
+          col = mix(col * vec3(0.68, 0.82, 0.96), col * vec3(1.40, 1.26, 0.78), sat(nL.y * 0.55 + 0.42) * (0.35 + 0.65 * topFrac));
 
           best.hit = true;
           best.t = at;
           best.norm = normalize(dirToWorld(nL, sp));
           best.albedo = col;
-          best.ao = sat(0.22 + 0.78 * (0.55 * outer + 0.45 * topFrac) * (0.65 + 0.35 * c1));
+          best.ao = sat(0.18 + 0.82 * (0.55 * outer + 0.45 * topFrac) * (0.52 + 0.48 * c1));
           best.matId = 2;
           best.isRef = true;
           best.octWeights = vec3(1.0);
@@ -801,7 +827,7 @@ void visitCell(vec3 o, vec3 v, vec2 id, float tauPhase, float pxScale, bool forc
   vec2 rel = sp.root.xz - o.xz;
   float vv = dot(v.xz, v.xz);
   float proj = dot(rel, v.xz) / max(vv, 1e-6);
-  float bR = max(sp.crownR * 1.28, sp.h * 0.74);
+  float bR = max(sp.crownR * 1.32, sp.h * 0.78);
   vec2 perp = rel - proj * v.xz;
   float ds = bR * bR - dot(perp, perp);
   if (ds < 0.0) return;
@@ -812,7 +838,7 @@ void visitCell(vec3 o, vec3 v, vec2 id, float tauPhase, float pxScale, bool forc
 
   float y0 = o.y + v.y * tStart;
   float y1 = o.y + v.y * tEnd;
-  if (min(y0, y1) > sp.root.y + sp.h * 1.18 || max(y0, y1) < sp.root.y - 0.5) return;
+  if (min(y0, y1) > sp.root.y + sp.h * 1.20 || max(y0, y1) < sp.root.y - 0.5) return;
 
   float camDist = length(sp.center - o);
   bool useVol = forceRef || (!forceOct && camDist < REF_DIST);
@@ -876,8 +902,9 @@ float juniperGroundAO(vec2 q) {
       JuniperSpec sp;
       if (!getJuniper(id + vec2(float(k), float(j)), sp)) continue;
       float d = length(q - sp.root.xz);
-      float rad = sp.crownR * 1.05;
-      ao = min(ao, mix(0.36, 1.0, band(0.14 * rad, rad, d)));
+      float rad = sp.crownR * 1.08;
+      // Tight dark root-collar crevice + broader canopy ground shade
+      ao = min(ao, mix(0.28, 1.0, band(0.10 * rad, rad, d)));
     }
   }
   return ao;
@@ -930,9 +957,9 @@ void main() {
   if (uLightMode == 3) sun = normalize(vec3(0.24, 0.19, 0.95));
   if (uLightMode == 1) sun = normalize(vec3(-0.62, 0.52, 0.58));
 
-  vec3 sunCol = vec3(2.15, 1.66, 1.12);
-  vec3 skyAmb = vec3(0.24, 0.38, 0.60);
-  vec3 bounceCol = vec3(0.36, 0.28, 0.19);
+  vec3 sunCol = vec3(2.22, 1.66, 1.08);
+  vec3 skyAmb = vec3(0.23, 0.38, 0.62);
+  vec3 bounceCol = vec3(0.36, 0.27, 0.18);
   if (uLight == 1) {
     sunCol = vec3(1.68, 1.64, 1.56);
     skyAmb = vec3(0.28, 0.42, 0.58);
@@ -957,7 +984,7 @@ void main() {
   float t = 0.0, lo = 0.0;
   bool hitTerrain = false;
   bool refMode = (uReference != 0);
-  float ceiling = 125.0;
+  float ceiling = 130.0;
   if (eye.y > ceiling) {
     t = v.y < 0.0 ? (eye.y - ceiling) / -v.y : FAR + 1.0;
   }
@@ -994,7 +1021,7 @@ void main() {
   if (hitTerrain) {
     vec2 q = terrainP.xz;
     float footprint = max(0.002, t * pxScale);
-    float e = max(0.016, footprint * 0.85);
+    float e = max(0.015, footprint * 0.85);
     vec2 dx = vec2(e, 0.0);
     float hx = height(q + dx) - height(q - dx);
     float hz = height(q + dx.yx) - height(q - dx.yx);
@@ -1004,13 +1031,15 @@ void main() {
     vec3 albedo = terrainMaterial(terrainP, terrainN, footprint, rough);
     float gAO = juniperGroundAO(q);
 
-    // Tactile rocky limestone micro-bump
-    float bFade = 1.0 - band(0.05, 0.35, footprint);
-    vec2 bp = q * 3.4;
-    terrainN = normalize(terrainN + bFade * 0.24 * vec3(
-        fbm(bp + vec2(0.12, 0.0)) - fbm(bp - vec2(0.12, 0.0)),
-        0.0,
-        fbm(bp + vec2(0.0, 0.12)) - fbm(bp - vec2(0.0, 0.12))));
+    // Crisp multi-scale rocky karst & gravel micro-bump (no smooth plastic look)
+    float bFade = 1.0 - band(0.04, 0.34, footprint);
+    vec2 bp1 = q * 3.8;
+    vec2 bp2 = q * 16.0;
+    vec3 bump1 = vec3(fbm(bp1 + vec2(0.12, 0.0)) - fbm(bp1 - vec2(0.12, 0.0)), 0.0,
+                      fbm(bp1 + vec2(0.0, 0.12)) - fbm(bp1 - vec2(0.0, 0.12)));
+    vec3 bump2 = vec3(vnoise(bp2 + vec2(0.25, 0.0)) - vnoise(bp2 - vec2(0.25, 0.0)), 0.0,
+                      vnoise(bp2 + vec2(0.0, 0.25)) - vnoise(bp2 - vec2(0.0, 0.25)));
+    terrainN = normalize(terrainN + bFade * (0.28 * bump1 + 0.16 * bump2));
 
     // Terrain self-shadow
     float vis = 1.0;
@@ -1030,14 +1059,15 @@ void main() {
     float ndl = max(dot(terrainN, sun), 0.0);
     vec3 halfV = normalize(sun - v);
     float spec = pow(max(dot(terrainN, halfV), 0.0), 22.0) * (1.0 - rough) * 0.28 * vis;
-    vec3 illum = skyAmb * (0.46 + 0.54 * terrainN.y) * gAO +
+    vec3 illum = skyAmb * (0.45 + 0.55 * terrainN.y) * gAO +
                  bounceCol * (0.52 - 0.48 * terrainN.y) +
                  sunCol * (ndl * vis + spec);
     color = albedo * illum;
 
+    // Crisp Mediterranean warm-to-azure canyon aerial perspective
     float haze = 1.0 - exp(-t / HAZE);
-    float canyonMist = (1.0 - exp(-t / 210.0)) * band(2.0, -14.0, terrainP.y) * 0.36;
-    vec3 fogCol = mix(vec3(0.55, 0.66, 0.78), skyColor(vec3(v.x, 0.05, v.z), sun, tauPhase, uLightMode) * 0.90, 0.58);
+    float canyonMist = (1.0 - exp(-t / 195.0)) * band(3.0, -14.0, terrainP.y) * 0.40;
+    vec3 fogCol = mix(vec3(0.52, 0.65, 0.80), skyColor(vec3(v.x, 0.05, v.z), sun, tauPhase, uLightMode) * 0.90, 0.55);
     if (uLightMode == 1) fogCol = vec3(dot(fogCol, vec3(0.2126, 0.7152, 0.0722)));
     color = mix(color, fogCol, sat(haze + canyonMist));
 
@@ -1075,11 +1105,10 @@ void main() {
   if (th.hit) {
     vec3 hitPos = eye + v * th.t;
     float ndl = max(dot(th.norm, sun), 0.0);
-    float wrapDiff = sat((dot(th.norm, sun) + 0.30) / 1.30);
-    float backScatter = pow(max(dot(v, sun), 0.0), 3.0) * (th.matId == 2 ? 0.58 : 0.08);
-    // Subtle sunlit waxy needle sheen
+    float wrapDiff = sat((dot(th.norm, sun) + 0.26) / 1.26);
+    float backScatter = pow(max(dot(v, sun), 0.0), 3.0) * (th.matId == 2 ? 0.62 : 0.08);
     vec3 halfV = normalize(sun - v);
-    float sheen = pow(max(dot(th.norm, halfV), 0.0), 14.0) * (th.matId == 2 ? 0.16 : 0.06);
+    float sheen = pow(max(dot(th.norm, halfV), 0.0), 16.0) * (th.matId == 2 ? 0.18 : 0.07);
 
     float shadow = 1.0;
     for (int j = 1; j <= 5; j++) {
@@ -1092,16 +1121,16 @@ void main() {
     }
     if (shadow > 0.25 && th.t < 110.0) {
       TreeHit selfSh = traceJunipers(hitPos + th.norm * 0.18 + sun * 0.25, sun, 22.0, tauPhase, pxScale, false, false, true);
-      if (selfSh.hit) shadow *= 0.36;
+      if (selfSh.hit) shadow *= 0.34;
     }
 
-    vec3 amb = skyAmb * (0.50 + 0.50 * th.norm.y) * th.ao + bounceCol * (0.48 - 0.34 * th.norm.y) * 0.80;
+    vec3 amb = skyAmb * (0.48 + 0.52 * th.norm.y) * th.ao + bounceCol * (0.48 - 0.34 * th.norm.y) * 0.80;
     float dTerm = (th.matId == 2) ? wrapDiff : ndl;
-    vec3 treeCol = th.albedo * (amb + shadow * sunCol * (0.10 + 0.90 * dTerm + backScatter) * (0.42 + 0.58 * th.ao))
+    vec3 treeCol = th.albedo * (amb + shadow * sunCol * (0.09 + 0.91 * dTerm + backScatter) * (0.40 + 0.60 * th.ao))
                    + shadow * sunCol * sheen * th.ao;
 
     float haze = 1.0 - exp(-th.t / HAZE);
-    vec3 fogCol = mix(vec3(0.55, 0.66, 0.78), skyColor(vec3(v.x, 0.05, v.z), sun, tauPhase, uLightMode) * 0.90, 0.58);
+    vec3 fogCol = mix(vec3(0.52, 0.65, 0.80), skyColor(vec3(v.x, 0.05, v.z), sun, tauPhase, uLightMode) * 0.90, 0.55);
     if (uLightMode == 1) fogCol = vec3(dot(fogCol, vec3(0.2126, 0.7152, 0.0722)));
     color = mix(treeCol, fogCol, haze);
 
