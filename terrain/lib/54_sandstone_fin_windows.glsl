@@ -4,7 +4,7 @@
 // Polynomial smin/smax and tetrahedral SDF normals adapted from Inigo Quilez (MIT, https://iquilezles.org/).
 // ACES fitted RRT/ODT transform by Stephen Hill, Baking Lab (MIT, https://github.com/TheRealMJP/BakingLab).
 // Sandstone fin maze SDF, inclined resistant bedding relief, through-going arch window CSG,
-// dual-sided SDF thickness probe, and diagnostics are original derivations.
+// dual-sided SDF thickness probe, angular desert talus, and diagnostics are original derivations.
 precision highp float;
 precision highp int;
 
@@ -56,6 +56,12 @@ float hash12(vec2 p) {
   vec3 a = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
   a += dot(a, a.yzx + 33.33);
   return fract((a.x + a.y) * a.z);
+}
+
+vec2 hash22(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.xx + p3.yz) * p3.zy);
 }
 
 float hash11(float p) {
@@ -116,65 +122,72 @@ vec3 finToWorld(float u, float v, float y) {
 
 // ============================================================================
 // Stratigraphic Bedding: Inclined Entrada/Navajo Resistant Sandstone Beds (~14 deg dip)
-// Authentic thick-vs-thin sedimentary units instead of uniform periodic stripes
 // ============================================================================
 float strataCoord(vec3 p) {
   float tilt = 0.23 * p.x + 0.085 * p.z;
-  float warp = 1.40 * sin(p.x * 0.028 + 0.4) + 0.90 * cos(p.z * 0.024 - 0.6);
+  float warp = 1.35 * sin(p.x * 0.028 + 0.4) + 0.88 * cos(p.z * 0.024 - 0.6);
   return p.y - tilt + warp;
 }
 
 float resistantBedRelief(float bz, vec2 xz) {
-  // Asymmetric geological bed packages: thick massive sandstone cliff units separated by
-  // recessed mudstone/shale partings and bold projecting resistant caprock ledges!
+  // Crisp angular sandstone ledges & recessed shale partings (high-contrast resistant horizons!)
   float r = 0.0;
-  // Thick-unit modulation (non-periodic sedimentary rhythm)
-  r += 0.36 * sin(bz * 0.44 + 0.5) + 0.24 * sin(bz * 1.12 - 0.7);
-  // Distinct resistant ledges at irregular stratigraphic horizons
-  r += 0.56 * exp(-sq((bz - 13.8) / 1.15)); // strong resistant caprock lintel bed!
-  r += 0.48 * exp(-sq((bz -  4.2) / 1.05)); // lower resistant slickrock bench
-  r += 0.44 * exp(-sq((bz - 21.5) / 1.10)); // upper tower cap bed
-  // Soft recessive Dewey Bridge mudstone undercuts (drive arch breach initiation!)
-  r -= 0.48 * exp(-sq((bz -  8.6) / 0.85));
-  r -= 0.38 * exp(-sq((bz - 17.6) / 0.75));
-  // Subtle eolian cross-bedding sandstone ribs
-  float crossPhase = bz * 3.8 + 0.75 * sin(xz.x * 0.22 + xz.y * 0.18);
-  r += 0.065 * sin(crossPhase);
+  r += 0.34 * sin(bz * 0.46 + 0.5) + 0.22 * sin(bz * 1.18 - 0.7);
+  // Protruding resistant caprock ledges with flat-stepped shelves
+  r += 0.62 * exp(-sq((bz - 13.6) / 0.92));
+  r += 0.50 * exp(-sq((bz -  4.2) / 0.88));
+  r += 0.48 * exp(-sq((bz - 20.8) / 0.90));
+  // Deeply undercut soft mudstone partings
+  r -= 0.52 * exp(-sq((bz -  8.4) / 0.68));
+  r -= 0.42 * exp(-sq((bz - 17.2) / 0.62));
+  // Subtle cross-bedded sandstone ribs
+  float crossPhase = bz * 4.2 + 0.75 * sin(xz.x * 0.22 + xz.y * 0.18);
+  r += 0.062 * sin(crossPhase);
   return r;
 }
 
-// Smooth wind-rippled desert sand floor, flat angular sandstone talus slabs & distant mesas
-float desertFloor(vec2 xz, out float mesaWeight) {
+// Low wind-scoured red slickrock sandstone pavement sheets emerging smoothly from corridor sand
+float desertFloor(vec2 xz, out float mesaWeight, out float slabMask) {
   float r = length(xz);
-  float dunes = 0.78 * fbm3(xz * 0.035 + vec2(2.1, -3.4))
-              + 0.22 * sin(xz.x * 0.14 + xz.y * 0.10)
-              + 0.24 * fbm3(xz * 0.11 - vec2(4.2, 1.7));
+  // Broad sweeping wind-drifted red desert sand dunes (zero corduroy stripes or round mounds!)
+  float dunes = 0.88 * fbm3(xz * 0.032 + vec2(2.1, -3.4))
+              + 0.28 * fbm3(xz * 0.095 - vec2(4.2, 1.7));
 
-  // Subtle flat-topped weathered slickrock ledges emerging through corridor sand (zero pointy humps!)
-  float slick = band(0.56, 0.68, fbm3(xz * 0.095 + vec2(-2.3, 5.1))) * 0.42 * (1.0 - band(38.0, 68.0, r));
-  float base = 0.25 + dunes + slick;
+  // Flat weathered Navajo slickrock bedrock benches peeking through the corridor sand
+  float slickRaw = fbm3(xz * 0.12 + vec2(-1.4, 3.8));
+  float slickZone = (1.0 - band(34.0, 58.0, r)) * band(0.56, 0.72, slickRaw);
+  float slabs = slickZone * (0.20 + 0.14 * fbm3(xz * 0.55));
+  slabMask = sat(slickZone * 1.15);
+
+  float base = 0.25 + dunes + slabs;
 
   // Distant terraced Colorado Plateau sandstone mesas & buttes (r > 94m)
-  float mMask = band(94.0, 175.0, r);
+  float mMask = band(92.0, 175.0, r);
   float rawM = fbm3(xz * 0.0068 + vec2(4.8, -2.3));
-  float tier1 = band(0.35, 0.46, rawM) * 28.0;
-  float tier2 = band(0.53, 0.63, rawM) * 32.0;
-  float tier3 = band(0.69, 0.77, rawM) * 20.0;
-  float corridorOpen = 1.0 - 0.48 * exp(-sq(xz.x / 120.0));
+  float tier1 = band(0.34, 0.44, rawM) * 28.0;
+  float tier2 = band(0.52, 0.61, rawM) * 34.0;
+  float tier3 = band(0.68, 0.76, rawM) * 22.0;
+  float corridorOpen = 1.0 - 0.44 * exp(-sq(xz.x / 120.0));
   float mesaH = mMask * (tier1 + tier2 + tier3) * (0.48 + 0.52 * corridorOpen);
   mesaWeight = sat(mMask * band(4.0, 22.0, mesaH));
   return base + mesaH;
 }
 
-// Natural eroded sandstone arch vault opening SDF (negative INSIDE open through-going window)
+// Fractured natural eroded sandstone arch vault opening SDF (negative INSIDE open through-going window)
+// Combines natural flat-bedded lintel crown, angled slab jambs, and undercut base so arches look carved
+// from real jointed Utah sandstone instead of smooth clay ovals!
 float archVaultSDF(float v, float y, float vCenter, float yCenter, float halfW, float halfH, float skew) {
   float dv = (v - vCenter) / max(halfW, 0.5);
   float dy = (y - yCenter) / max(halfH, 0.5);
-  float archTaper = 1.0 - 0.26 * band(-0.30, 0.85, dy) + skew * dy * 0.18;
-  float dvScaled = dv / max(archTaper, 0.50);
-  float p = (dy < 0.0) ? 2.45 : 2.05;
+  // Subtle diagonal tilt following the ~14 deg bedding dip + asymmetric undercut jamb
+  float dipSkew = 0.16 * dv;
+  float dyBed = dy - dipSkew;
+  float archTaper = 1.0 - 0.20 * band(-0.25, 0.85, dyBed) + skew * dyBed * 0.22;
+  float dvScaled = dv / max(archTaper, 0.48);
+  // Higher superellipse exponent (2.7..3.1) yields blocky-vaulted sandstone lintels & fractured jambs!
+  float p = (dyBed < 0.0) ? 2.9 : 2.6;
   float qx = pow(max(abs(dvScaled), 1e-5), p);
-  float qy = pow(max(abs(dy), 1e-5), p);
+  float qy = pow(max(abs(dyBed), 1e-5), p);
   float distNorm = pow(qx + qy, 1.0 / p) - 1.0;
   return distNorm * min(halfW, halfH);
 }
@@ -204,29 +217,38 @@ float evalFin(vec3 p, vec2 uv, float k,
     return abs(du) - maxPossibleHalfW;
   }
 
+  // Angular terraced sandstone fin crest profile (vertical joint notches + flat-bedded caprock steps!)
+  float notch = -1.65 * (1.0 - band(0.0, 0.16, abs(fract(v * 0.085 + seed * 3.1) - 0.5)));
   float baseH = 18.8 + 5.5 * sin(v * 0.062 + seed * TAU)
-              + 3.6 * cos(v * 0.135 - seed2 * TAU)
-              + 3.0 * (fbm3(vec2(v * 0.048, k * 3.7)) - 0.5);
+              + 3.4 * cos(v * 0.135 - seed2 * TAU)
+              + 3.0 * (fbm3(vec2(v * 0.048, k * 3.7)) - 0.5) + notch;
 
   if (abs(k - 0.0) < 0.5) {
-    // Hero Fin (k = 0): soaring sculpted twin sandstone spires flanking a lean natural arch bridge (y~15.5m)
-    // and breached side saddles so bright desert sky frames the jagged fin maze silhouette!
-    baseH = 15.6 + 8.4 * exp(-sq((v + 12.8) / 5.4))
-          + 8.2 * exp(-sq((v - 10.6) / 5.8))
-          - 0.8 * exp(-sq((v + 0.5) / 5.0))
-          - 4.5 * exp(-sq((v - 20.5) / 5.5))
-          + 1.8 * sin(v * 0.13 + 0.4);
+    // Hero Fin (k = 0): dramatic ASYMMETRIC Arches NP sandstone skyline!
+    // Tall terraced mesa-tower on right (v ~ +10), lean natural arch bridge across center (y ~ 14.5m),
+    // jagged secondary spire on left (v ~ -13.5), and open canyon breach on far right (v > +18)
+    // revealing receding parallel fins & distant desert mesas!
+    float rightTower = 9.2 * exp(-sq((v - 9.8) / 5.2));
+    float leftSpire  = 6.4 * exp(-sq((v + 13.6) / 4.6));
+    float farRightBreach = 13.5 * band(15.5, 22.5, v);
+    baseH = 14.8 + rightTower + leftSpire - farRightBreach
+          - 0.7 * exp(-sq((v + 0.6) / 4.6))
+          + 1.6 * sin(v * 0.14 + 0.5) + 0.85 * notch;
+    // Cap the tall right tower flat along a resistant sandstone bedding plane!
+    baseH = min(baseH, 23.2 + 0.18 * v);
   } else if (abs(k + 1.0) < 0.5) {
-    // Foreground Gateway Fin (k = -1): wide central breach framing dramatic foreground sandstone buttresses
-    float gapCenter = exp(-sq((v + 2.5) / 11.4));
-    baseH = 21.0 - 23.5 * gapCenter + 3.0 * sin(v * 0.10 + 1.2);
+    // Foreground Gateway Fin (k = -1): wide open corridor breach (v in [-14, +10]) so BOTH hero AND uSlide=3
+    // frame clean flanking foreground sandstone buttresses with zero edge crowding!
+    float gapCenter = exp(-sq((v + 1.8) / 13.5));
+    baseH = 21.0 - 24.5 * gapCenter + 2.8 * sin(v * 0.10 + 1.2) + 0.7 * notch;
   } else if (abs(k - 1.0) < 0.5) {
-    // Secondary Fin (k = +1): rises boldly behind the hero arch with its own sunlit through-window
-    baseH = 19.8 + 6.5 * exp(-sq((v - 2.2) / 8.5))
-          + 4.2 * sin(v * 0.088 - 0.6);
+    // Secondary Fin (k = +1): bold terraced sunlit fin rising behind the hero arch & right corridor gap
+    baseH = 20.4 + 6.8 * exp(-sq((v - 4.5) / 8.5))
+          + 4.5 * exp(-sq((v + 11.5) / 6.0))
+          + 3.2 * sin(v * 0.088 - 0.6) + 0.8 * notch;
   } else if (abs(k - 2.0) < 0.5) {
-    // Tertiary Fin (k = +2): distant breached blade visible through both aligned windows
-    baseH = 21.5 + 6.0 * cos(v * 0.072 + 0.9);
+    // Tertiary Fin (k = +2): tall distant breached fin visible through staggered windows & right gap
+    baseH = 22.8 + 5.8 * cos(v * 0.072 + 0.9) + 0.7 * notch;
   }
 
   baseH *= mazeFade;
@@ -240,47 +262,52 @@ float evalFin(vec3 p, vec2 uv, float k,
   float bedDisp = resistantBedRelief(bz, p.xz);
 
   float hFrac = sat(p.y / max(baseH, 4.0));
-  float taper = mix(2.85, 0.72, pow(max(hFrac, 1e-5), 0.70));
+  float taper = mix(2.85, 0.68, pow(max(hFrac, 1e-5), 0.72));
   if (abs(k - 0.0) < 0.5) {
-    taper *= mix(0.76, 0.94, band(4.0, 18.0, abs(v + 0.8)));
+    taper *= mix(0.75, 0.94, band(4.0, 18.0, abs(v + 0.8)));
   }
   float alongMod = 0.84 + 0.34 * fbm3(vec2(v * 0.085 + k * 5.1, p.y * 0.042));
-  // Crisp vertical tectonic fracture clefts scoring the sandstone fin walls
-  float jointCrack = -0.28 * (1.0 - band(0.0, 0.22, abs(fract(v * 0.115 + seed) - 0.5)));
+  // Sharp vertical tectonic fracture clefts scoring the sandstone fin walls
+  float jointCrack = -0.32 * (1.0 - band(0.0, 0.18, abs(fract(v * 0.115 + seed) - 0.5)));
   float halfW = max(0.28, taper * alongMod + bedDisp + jointCrack);
 
-  float rockRough = 0.15 * (fbm3(vec2(v * 0.45 + du * 0.32, bz * 0.55)) - 0.5);
+  float rockRough = 0.18 * (fbm3(vec2(v * 0.52 + du * 0.35, bz * 0.65)) - 0.5);
 
+  // Tighter smax bevel (0.34m) preserves crisp fractured sandstone crest ledges & overhanging beds!
   float dSide = abs(du) - halfW + rockRough;
-  float dTop  = p.y - baseH + 0.34 * bedDisp + rockRough;
-  float dFin  = smax(dSide, dTop, 0.68);
+  float dTop  = p.y - baseH + 0.42 * bedDisp + rockRough;
+  float dFin  = smax(dSide, dTop, 0.34);
 
   // ==========================================================================
-  // True 3D Through-Going Arch Windows
+  // True 3D Through-Going Arch Windows (staggered naturally, NOT rigid bullseye rings!)
   // ==========================================================================
   float dArch = 1e5;
-  float archRough = 0.18 * resistantBedRelief(bz, p.xz)
-                  + 0.22 * (fbm3(vec2(v * 0.40, p.y * 0.45 + k * 7.3)) - 0.5);
+  float archRough = 0.28 * resistantBedRelief(bz, p.xz)
+                  + 0.28 * (fbm3(vec2(v * 0.44, p.y * 0.50 + k * 7.3)) - 0.5);
 
   if (abs(k - 0.0) < 0.5) {
-    // Hero Primary Arch Window: sweeping 11.8m x 8.8m natural through-window leaving a dramatic ~2.5-3.5m arch bridge!
-    float a1 = archVaultSDF(v, p.y, -0.8, 8.6, 5.9, 4.5, 0.42) + archRough;
-    float a2 = archVaultSDF(v, p.y, 12.2, 10.2, 3.6, 3.2, -0.32) + archRough;
-    float a3 = archVaultSDF(v, p.y, -16.5, 9.0, 3.8, 3.3, 0.30) + archRough;
+    // Hero Primary Arch Window: monumental 12.2m x 8.6m fractured natural arch at v = -0.8, y = 8.4!
+    float a1 = archVaultSDF(v, p.y, -0.8, 8.4, 6.1, 4.3, 0.48) + archRough;
+    // Companion high perched window in the right tower (v = +10.4, y = 10.6)
+    float a2 = archVaultSDF(v, p.y, 10.4, 10.6, 3.2, 3.4, -0.35) + archRough;
+    // Left flank breach window (v = -16.8, y = 8.6)
+    float a3 = archVaultSDF(v, p.y, -16.8, 8.6, 3.9, 3.3, 0.32) + archRough;
     dArch = min(a1, min(a2, a3));
   } else if (abs(k - 1.0) < 0.5) {
-    // Secondary Fin (k = +1) aligned through-window
-    float a1 = archVaultSDF(v, p.y, 1.8, 9.4, 5.4, 4.2, -0.36) + archRough;
-    float a2 = archVaultSDF(v, p.y, -12.0, 8.8, 4.2, 3.4, 0.38) + archRough;
-    float a3 = archVaultSDF(v, p.y, 16.0, 10.6, 3.7, 3.1, -0.25) + archRough;
+    // Secondary Fin (k = +1): asymmetrically staggered window (v = +3.4, y = 9.8) so looking through
+    // Hero Fin's arch shows BOTH sunlit inclined-bedded sandstone fin behind AND sky/mesa through the staggered opening!
+    float a1 = archVaultSDF(v, p.y, 3.4, 9.8, 5.4, 4.4, -0.40) + archRough;
+    float a2 = archVaultSDF(v, p.y, -11.5, 8.8, 4.3, 3.5, 0.38) + archRough;
+    float a3 = archVaultSDF(v, p.y, 17.5, 10.2, 4.2, 3.6, -0.25) + archRough;
     dArch = min(a1, min(a2, a3));
   } else if (abs(k - 2.0) < 0.5) {
-    float a1 = archVaultSDF(v, p.y, 4.2, 10.6, 5.6, 4.3, 0.32) + archRough;
-    float a2 = archVaultSDF(v, p.y, -9.5, 9.5, 4.4, 3.6, -0.30) + archRough;
+    // Tertiary Fin (k = +2): high sky-window framed through secondary opening
+    float a1 = archVaultSDF(v, p.y, 6.2, 11.2, 5.8, 4.5, 0.30) + archRough;
+    float a2 = archVaultSDF(v, p.y, -8.5, 9.5, 4.4, 3.6, -0.30) + archRough;
     dArch = min(a1, a2);
   } else if (abs(k + 1.0) < 0.5) {
-    float a1 = archVaultSDF(v, p.y, 15.0, 8.8, 3.6, 3.1, 0.25) + archRough;
-    float a2 = archVaultSDF(v, p.y, -19.0, 9.0, 3.8, 3.3, -0.35) + archRough;
+    float a1 = archVaultSDF(v, p.y, 17.0, 8.8, 3.6, 3.1, 0.25) + archRough;
+    float a2 = archVaultSDF(v, p.y, -20.5, 9.0, 3.8, 3.3, -0.35) + archRough;
     dArch = min(a1, a2);
   } else {
     float cellV = floor((v + seed * 14.0) / 22.0);
@@ -291,7 +318,8 @@ float evalFin(vec3 p, vec2 uv, float k,
     dArch = archVaultSDF(v, p.y, vArch, yArch, wArch, hArch, (seed2 - 0.5) * 0.6) + archRough;
   }
 
-  float dBreached = smax(dFin, -dArch, 0.45);
+  // Tighter CSG arch bevel (0.28m) keeps fractured bedding ledges sharp right at the window rim!
+  float dBreached = smax(dFin, -dArch, 0.28);
 
   float archRim = 1.0 - band(0.0, 2.2, max(dArch, 0.0));
   float crestThin = band(0.65, 0.98, hFrac);
@@ -308,6 +336,7 @@ struct HitMeta {
   float thickEst;
   float archRim;
   float strataZ;
+  float slabMask;
 };
 
 float mapScene(vec3 p, bool needMeta, out HitMeta meta) {
@@ -317,9 +346,11 @@ float mapScene(vec3 p, bool needMeta, out HitMeta meta) {
   meta.thickEst = 8.0;
   meta.archRim = 0.0;
   meta.strataZ = strataCoord(p);
+  meta.slabMask = 0.0;
 
   float mesaW = 0.0;
-  float floorH = desertFloor(p.xz, mesaW);
+  float slabM = 0.0;
+  float floorH = desertFloor(p.xz, mesaW, slabM);
   float dFloor = (p.y - floorH) * 0.72;
 
   if (dot(p.xz, p.xz) > 98.0 * 98.0) {
@@ -349,10 +380,11 @@ float mapScene(vec3 p, bool needMeta, out HitMeta meta) {
     }
   }
 
-  float dCombined = smin(dFins, dFloor, 0.68);
+  float dCombined = smin(dFins, dFloor, 0.62);
 
   if (needMeta) {
-    if (dFins < dFloor + 0.35) {
+    meta.slabMask = slabM;
+    if (dFins < dFloor + 0.32) {
       meta.matType = 0.0;
       meta.finId = winK;
       meta.sideSign = winSide;
@@ -402,7 +434,7 @@ vec3 skyColor(vec3 v, vec3 sun, float phase, bool neutral) {
   float y = max(0.002, v.y);
   float s = max(dot(v, sun), 0.0);
 
-  vec3 zenith  = vec3(0.052, 0.195, 0.55);
+  vec3 zenith  = vec3(0.050, 0.190, 0.56);
   vec3 horizon = mix(vec3(0.68, 0.72, 0.79), vec3(0.95, 0.74, 0.50), pow(max(s, 1e-6), 2.4));
   vec3 col = mix(horizon, zenith, pow(max(sat(y), 1e-6), 0.45));
   col += vec3(0.42, 0.26, 0.11) * pow(max(s, 1e-6), 6.5) * (1.0 - 0.55 * sat(y));
@@ -465,14 +497,15 @@ void main() {
 
   vec3 eye, look;
   if (uView == 1 || (uView == 0 && uCamMode == 1)) {
-    eye  = finToWorld( -9.8, -5.0,  8.4);
-    look = finToWorld(  4.5,  0.4,  9.8);
+    eye  = finToWorld(-10.0, -4.6,  8.5);
+    look = finToWorld(  4.5,  1.2,  9.8);
   } else if (uView == 2) {
-    eye  = finToWorld( 24.4,  6.2,  8.8);
-    look = finToWorld( -5.0, -2.0,  9.6);
+    // Reverse: opposite corridor looking BACK through Fin +1's staggered window AND Hero Fin 0's arch!
+    eye  = finToWorld( 24.4,  7.4,  8.8);
+    look = finToWorld( -5.0, -1.6,  9.6);
   } else {
-    eye  = finToWorld(-24.2, -5.2,  7.4);
-    look = finToWorld(  4.5,  0.6, 10.6);
+    eye  = finToWorld(-24.8, -4.6,  7.4);
+    look = finToWorld(  4.5,  1.4, 10.4);
   }
   if (length(uEye - uTarget) > 0.001) {
     eye = uEye;
@@ -488,8 +521,6 @@ void main() {
   float fovScale = (uCamMode == 1 && uView == 0) ? 0.48 : 0.60;
   vec3 rd = normalize(fwd + fovScale * (uv.x * right + uv.y * up));
 
-  // Hero sun rakes obliquely from front-left across the inclined sandstone beds & fires sunbeams
-  // right through the arch windows onto the secondary fin behind!
   int lightMode = uLightMode;
   bool neutral = (lightMode == 1);
   vec3 sun;
@@ -516,8 +547,8 @@ void main() {
     t = (ceiling - eye.y) / rd.y;
   }
 
-  int maxSteps = uReference ? 260 : 185;
-  float stepMul = uReference ? 0.48 : 0.68;
+  int maxSteps = uReference ? 260 : 195;
+  float stepMul = uReference ? 0.48 : 0.65;
 
   for (int i = 0; i < 260; i++) {
     steps = i;
@@ -528,8 +559,8 @@ void main() {
       break;
     }
     float d = mapDist(p);
-    float hitEps = max(0.004, t * (uReference ? 0.00045 : 0.00085));
-    if (d <= hitEps) {
+    float hitEps = max(0.0035, t * (uReference ? 0.00042 : 0.00080));
+    if (d <= hitEps || (i == maxSteps - 1 && d < 0.22)) {
       if (d < 0.0) {
         float a = lo, b = t;
         for (int k = 0; k < 5; k++) {
@@ -538,6 +569,8 @@ void main() {
           else b = m;
         }
         t = b;
+      } else {
+        t += d;
       }
       hit = true;
       break;
@@ -555,7 +588,7 @@ void main() {
     HitMeta meta;
     mapScene(p, true, meta);
 
-    float normEps = max(0.007, footprint * (uReference ? 0.65 : 1.10));
+    float normEps = max(0.006, footprint * (uReference ? 0.60 : 1.00));
     vec3 N = calcNormal(p, normEps);
 
     float localThick = (meta.matType < 0.5)
@@ -563,59 +596,68 @@ void main() {
                      : 8.0;
     float thinness = sat(1.0 - (localThick - 0.50) / 3.3);
 
-    float fade1 = 1.0 - band(0.06, 0.48, footprint);
-    float fade2 = 1.0 - band(0.015, 0.16, footprint);
+    float fade1 = 1.0 - band(0.05, 0.44, footprint);
+    float fade2 = 1.0 - band(0.012, 0.14, footprint);
     float bz = meta.strataZ;
     if (meta.matType < 0.5 || meta.matType > 1.5) {
-      float crossPhase = bz * 6.8 + 1.8 * fbm3(p.xz * 0.32);
-      float lamD = cos(crossPhase) * 0.13 * fade1;
-      vec2 gp = vec2(dot(p.xz, FIN_ALONG) * 1.9, bz * 2.4);
+      // Crisp eolian cross-bedding laminations + angular sandstone fracture grain
+      float crossPhase = bz * 7.8 + 2.0 * fbm3(p.xz * 0.34);
+      float lamD = cos(crossPhase) * 0.14 * fade1;
+      vec2 gp = vec2(dot(p.xz, FIN_ALONG) * 2.2, bz * 2.8);
       float g0 = fbm3(gp);
-      float gx = fbm3(gp + vec2(0.07, 0.0)) - g0;
-      float gy = fbm3(gp + vec2(0.0, 0.07)) - g0;
-      N = normalize(N + vec3(gx * 0.30 * fade1, lamD + gy * 0.28 * fade1, -gx * 0.16 * fade1));
+      float gx = fbm3(gp + vec2(0.06, 0.0)) - g0;
+      float gy = fbm3(gp + vec2(0.0, 0.06)) - g0;
+      N = normalize(N + vec3(gx * 0.36 * fade1, lamD + gy * 0.32 * fade1, -gx * 0.20 * fade1));
     } else {
-      float ripPhase = dot(p.xz, vec2(0.85, 0.52)) * 5.8 + 2.4 * fbm3(p.xz * 0.35);
-      float ripD = cos(ripPhase) * 0.16 * fade1;
-      N = normalize(N + vec3(ripD * 0.85, 0.0, ripD * 0.52));
+      // Realistic fine wind-rippled desert sand (~0.18m wavelength, Nyquist-filtered, ZERO corduroy stripes!)
+      float ripFade = 1.0 - band(0.015, 0.12, footprint);
+      float ripPhase = dot(p.xz, vec2(0.84, 0.54)) * 34.0 + 3.2 * fbm3(p.xz * 0.65);
+      float ripD = cos(ripPhase) * 0.065 * ripFade * (1.0 - meta.slabMask);
+      // Broad soft wind-scour sand micro-variation + rough sandstone slab grain
+      vec2 sp = p.xz * 1.6;
+      float s0 = fbm3(sp);
+      float sx = fbm3(sp + vec2(0.08, 0.0)) - s0;
+      float sz = fbm3(sp + vec2(0.0, 0.08)) - s0;
+      float slabGrain = mix(0.14, 0.42, meta.slabMask) * fade1;
+      N = normalize(N + vec3(ripD * 0.84 + sx * slabGrain, 0.0, ripD * 0.54 + sz * slabGrain));
     }
 
-    // Authentic Colorado Plateau thick-unit sandstone stratigraphy (Navajo orange, Wingate red, buff caprock, dark shale!)
+    // Authentic Colorado Plateau thick-unit sandstone stratigraphy
     float unitWave = fbm3(vec2(bz * 0.19, dot(p.xz, FIN_ALONG) * 0.025))
                    + 0.16 * sin(bz * 0.52) + 0.08 * sin(bz * 1.45);
-    float resistLedge = exp(-sq((bz - 13.8) / 1.15)) + 0.85 * exp(-sq((bz - 4.2) / 1.10)) + 0.80 * exp(-sq((bz - 21.5) / 1.15));
-    float recessShale = exp(-sq((bz - 8.6) / 0.85)) + 0.85 * exp(-sq((bz - 17.6) / 0.78));
-    float fineCross   = 0.5 + 0.5 * sin(bz * 5.6 + 2.2 * fbm3(p.xz * 0.18));
+    float resistLedge = exp(-sq((bz - 13.6) / 1.02)) + 0.85 * exp(-sq((bz - 4.2) / 0.98)) + 0.80 * exp(-sq((bz - 20.8) / 1.02));
+    float recessShale = exp(-sq((bz - 8.4) / 0.78)) + 0.85 * exp(-sq((bz - 17.2) / 0.72));
+    float fineCross   = 0.5 + 0.5 * sin(bz * 6.2 + 2.2 * fbm3(p.xz * 0.20));
 
-    vec3 wingateRed   = vec3(0.34, 0.10, 0.048);
-    vec3 entradaCoral = vec3(0.62, 0.23, 0.098);
-    vec3 navajoOchre  = vec3(0.76, 0.42, 0.21);
-    vec3 buffCaprock  = vec3(0.79, 0.59, 0.38);
+    vec3 wingateRed   = vec3(0.32, 0.092, 0.044);
+    vec3 entradaCoral = vec3(0.60, 0.22, 0.092);
+    vec3 navajoOchre  = vec3(0.75, 0.41, 0.20);
+    vec3 buffCaprock  = vec3(0.79, 0.59, 0.37);
 
     vec3 finAlb = mix(wingateRed, entradaCoral, band(0.22, 0.62, unitWave));
     finAlb = mix(finAlb, navajoOchre, band(0.58, 0.90, unitWave));
-    finAlb = mix(finAlb, buffCaprock, sat(resistLedge) * 0.52);
-    finAlb = mix(finAlb, vec3(0.24, 0.072, 0.046), sat(recessShale) * 0.55);
-    finAlb *= 0.92 + 0.14 * (fineCross - 0.5) * fade1;
+    finAlb = mix(finAlb, buffCaprock, sat(resistLedge) * 0.54);
+    finAlb = mix(finAlb, vec3(0.22, 0.068, 0.044), sat(recessShale) * 0.58);
+    finAlb *= 0.91 + 0.16 * (fineCross - 0.5) * fade1;
 
-    // Thickness-sensitive patina + vertical manganese desert varnish streaks on massive fin cores
-    finAlb = mix(finAlb, vec3(0.80, 0.47, 0.24), thinness * 0.34);
+    // Thickness-sensitive patina + vertical dark manganese desert-varnish drapes on thick fin cores
+    finAlb = mix(finAlb, vec3(0.80, 0.48, 0.24), thinness * 0.36);
     float steep = 1.0 - band(0.45, 0.84, N.y);
-    float varnishStreak = band(0.44, 0.74, fbm3(vec2(dot(p.xz, FIN_ALONG) * 0.36, p.y * 0.032)));
+    float varnishStreak = band(0.40, 0.72, fbm3(vec2(dot(p.xz, FIN_ALONG) * 0.38, p.y * 0.028)));
     float varnishMask = steep * varnishStreak * (1.0 - 0.68 * thinness) * (1.0 - 0.65 * meta.archRim);
-    finAlb = mix(finAlb, vec3(0.085, 0.062, 0.060), varnishMask * 0.60);
+    finAlb = mix(finAlb, vec3(0.075, 0.056, 0.055), varnishMask * 0.64);
     finAlb = mix(finAlb, vec3(0.70, 0.46, 0.28), band(0.72, 0.94, N.y) * 0.45);
 
-    // Corridor wind-rippled red desert sand & weathered slickrock patches
-    float sandVar = fbm3(p.xz * 0.15 + vec2(3.2, -1.9));
-    vec3 sandCol = mix(vec3(0.54, 0.26, 0.13), vec3(0.72, 0.44, 0.25), sandVar);
-    float scree = band(0.42, 0.78, fbm3(p.xz * 0.95)) * (1.0 - band(1.0, 5.5, p.y));
-    sandCol = mix(sandCol, vec3(0.42, 0.19, 0.095), scree * 0.34);
+    // Corridor red desert sand + darker weathered red sandstone talus slabs
+    float sandVar = fbm3(p.xz * 0.14 + vec2(3.2, -1.9));
+    vec3 sandCol = mix(vec3(0.55, 0.27, 0.135), vec3(0.72, 0.45, 0.26), sandVar);
+    vec3 slabCol = mix(vec3(0.36, 0.145, 0.075), vec3(0.56, 0.26, 0.13), fbm3(p.xz * 1.4));
+    sandCol = mix(sandCol, slabCol, meta.slabMask * 0.82);
 
     vec3 albedo = (meta.matType < 0.5) ? finAlb
                 : (meta.matType > 1.5) ? mix(finAlb, vec3(0.58, 0.31, 0.17), 0.35)
                                        : sandCol;
-    float fineG = fbm3(p.xz * 4.2 + vec2(p.y * 2.4, 0.0));
+    float fineG = fbm3(p.xz * 4.6 + vec2(p.y * 2.6, 0.0));
     albedo *= 0.89 + 0.20 * (fineG - 0.5) * fade2;
 
     float wet = sat(uOpen);
@@ -646,7 +688,7 @@ void main() {
       ao += (da - mapDist(p + N * da)) * aoScale;
       aoScale *= 0.50;
     }
-    ao = sat(1.0 - ao * 0.56);
+    ao = sat(1.0 - ao * 0.58);
 
     float dapple = (lightMode == 1) ? 1.0 : cloudDapple(p.xz, phase);
     float nd = max(dot(N, sun), 0.0);
@@ -662,7 +704,7 @@ void main() {
                + bounceCol * (0.58 - 0.42 * N.y) * (0.50 + 0.50 * ao)
                + sunCol * nd * vis * dapple;
 
-    // Thickness-sensitive warm rim/edge radiance on thin breached arch bridges & blade crests
+    // Thickness-sensitive warm rim/edge radiance on thin breached arch spans & blade crests
     float backAlign = pow(max(sat(dot(rd, sun) * 0.55 + 0.45), 1e-6), 2.2);
     float viewRim = pow(max(1.0 - max(dot(N, -rd), 0.0), 1e-6), 2.3);
     float wrapSun = sat(dot(N, sun) * 0.45 + 0.55);

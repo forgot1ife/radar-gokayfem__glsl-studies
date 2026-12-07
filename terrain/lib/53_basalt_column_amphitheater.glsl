@@ -3,13 +3,13 @@
 // Hash without Sine adapted from David Hoskins (MIT, https://www.shadertoy.com/view/4djSRW).
 // Exact Voronoi border distance, polynomial smin, and tetrahedral SDF normals adapted from Inigo Quilez (MIT, https://iquilezles.org/).
 // ACES fitted RRT/ODT transform by Stephen Hill, Baking Lab (MIT, https://github.com/TheRealMJP/BakingLab).
-// Columnar basalt amphitheater SDF, extruded Voronoi prism solver, cross-joint fracture planes,
+// Columnar basalt amphitheater SDF, exact neighbor-prism Voronoi extruder, coherent cross-joint cleavage planes,
 // angular talus scree aprons, and diagnostics are original derivations.
 precision highp float;
 precision highp int;
 
 // Bare columnar basalt amphitheater with irregular polygonal cooling-joint prisms,
-// coherent broken cross-joint faces, angular talus aprons, and stepped volcanic ridges.
+// coherent broken cross-joint faces, angular talus aprons, and rugged stepped volcanic mesas.
 // World coordinates in metres; +Y up. See terrain/README.md.
 uniform vec2 uResolution;
 uniform float uTime;      // elapsed seconds (3.0s seamless atmospheric loop; hero sampled at t = 1.2)
@@ -27,14 +27,15 @@ out vec4 fragColor;
 const float PI  = 3.14159265359;
 const float TAU = 6.28318530718;
 
-const float FAR  = 520.0;
+const float FAR  = 540.0;
 const float HAZE = 360.0;
 
 // Curated survey cameras (world metres, +Y up)
 const vec3 EYE     = vec3(-15.0,  9.2, -23.5);
-const vec3 LOOK    = vec3(  4.5, 10.0,  26.0);
-const vec3 CLOSE   = vec3( -6.2,  6.2,  -6.5);
-const vec3 CLOOK   = vec3(  3.8,  8.6,  16.5);
+const vec3 LOOK    = vec3(  4.5, 10.2,  26.0);
+// Close / Macro frames crisp fractured foreground hexagonal prism heads, vertical striae & sunlit colonnade wall!
+const vec3 CLOSE   = vec3( -9.8,  7.4, -15.6);
+const vec3 CLOOK   = vec3(  2.5,  6.2,   6.0);
 const vec3 REVERSE = vec3( 14.5, 22.0,  45.5);
 const vec3 RLOOK   = vec3( -6.5,  4.8, -11.0);
 
@@ -133,20 +134,24 @@ float amphitheaterMacro(vec2 xz) {
   vec2 fgRight = xz - vec2(13.5, -5.0);
   float fgButtress = (1.0 - band(2.8, 13.0, length(fgRight * vec2(0.90, 1.05)))) * 7.8;
 
-  // Rugged stepped volcanic trap-basalt plateau ridges on distant horizon (r > 70m)
-  float farMask = band(58.0, 135.0, r);
-  float rawM = fbm4(xz * 0.0075 + vec2(3.4, -2.1));
-  float crag = ridge(xz * 0.018 - vec2(1.8, 4.7));
-  float subCrag = ridge(xz * 0.042 + vec2(5.1, -3.2));
-  // Crisp stepped lava-flow escarpment benches + craggy volcanic peak silhouette
-  float trap1 = band(0.30, 0.39, rawM) * 18.0;
-  float trap2 = band(0.49, 0.57, rawM) * 20.0;
-  float trap3 = band(0.65, 0.73, rawM) * 14.0;
-  float farMesa = farMask * (trap1 + trap2 + trap3 + (14.0 * crag + 5.5 * subCrag) * band(0.24, 0.62, rawM));
+  // Rugged Icelandic trap-basalt table-mountain horizon ridges (craggy stepped lava mesas, zero smooth domes!)
+  float farMask = band(62.0, 145.0, r);
+  float rawM = fbm4(xz * 0.0085 + vec2(3.4, -2.1));
+  float crag1 = ridge(xz * 0.017 - vec2(1.8, 4.7));
+  float crag2 = ridge(xz * 0.038 + vec2(5.1, -3.2));
+  float crag3 = ridge(xz * 0.082 - vec2(7.4, 2.1));
+  // Sharp stepped volcanic lava-flow trap benches + craggy basalt spine
+  float rawHeight = 44.0 * band(0.24, 0.76, rawM) + 18.0 * crag1 * band(0.22, 0.68, rawM)
+                  + 6.5 * crag2 + 2.5 * crag3;
+  // Quantize into crisp flat-topped lava trap benches with steep escarpment risers
+  float trapStep = 9.5;
+  float trapH = floor(rawHeight / trapStep) * trapStep
+              + trapStep * band(0.18, 0.52, fract(rawHeight / trapStep));
+  float farMesa = farMask * mix(rawHeight, trapH, 0.62);
 
   float valleyFloor = -0.30 + 1.05 * fbm3(xz * 0.048) + 0.30 * sin(xz.x * 0.07 + xz.y * 0.05);
   float colEnvelope = amphMask * (lowerBench + mainWall + upperTier) + max(fgProm, fgButtress);
-  return max(valleyFloor + colEnvelope, valleyFloor + farMesa * (0.38 + 0.62 * amphMask));
+  return max(valleyFloor + colEnvelope, valleyFloor + farMesa * (0.42 + 0.58 * amphMask));
 }
 
 // Faceted angular basalt talus blocks (flat-topped shattered prism slabs)
@@ -229,10 +234,10 @@ vec4 columnSpec(vec2 cellId, vec2 cellWorldXZ) {
   float h = mix(macroH, quantized + (rnd.y - 0.35) * 1.65, 0.72 * colExposure);
 
   vec2 inward = normalize(AMP_CENTER - cellWorldXZ + vec2(0.001));
-  vec2 randTilt = (hash22(cellId + 91.7) - 0.5) * 0.30;
-  vec2 tilt = inward * (0.12 + 0.12 * slumpZone) + randTilt;
+  vec2 randTilt = (hash22(cellId + 91.7) - 0.5) * 0.28;
+  vec2 tilt = inward * (0.11 + 0.11 * slumpZone) + randTilt;
 
-  float bowl = (rnd3 - 0.48) * 0.16;
+  float bowl = (rnd3 - 0.48) * 0.14;
   return vec4(h, tilt.x, tilt.y, bowl);
 }
 
@@ -258,9 +263,18 @@ vec2 cellSite(vec2 cellId) {
   return cellId + vec2(hexRow, 0.0) + 0.23 + 0.54 * j;
 }
 
+// Coherent broken cross-joint top cleavage plane for any cell
+float columnTopPlane(vec2 pXZ, vec2 centerXZ, vec2 cellId, vec4 spec) {
+  vec2 loc = pXZ - centerXZ;
+  float r2 = dot(loc, loc);
+  float stepDir = dot(loc, normalize(spec.yz + vec2(0.01)));
+  float stepLedge = 0.024 * band(-0.18, 0.18, stepDir - 0.10 * (hash12(cellId + 19.0) - 0.5));
+  return spec.x + dot(loc, spec.yz) + spec.w * r2 + stepLedge;
+}
+
 // ============================================================================
 // Exact 3D Extruded Polygonal Basalt Prism + Angular Talus SDF
-// Consistent geometry across primary, normal, AO, and shadow passes (zero self-shadow contour artifacts!)
+// Uses exact neighbor top-plane evaluation (ZERO ghost-box inflation or overlap!)
 // ============================================================================
 struct HitInfo {
   vec2 cellId;
@@ -285,8 +299,8 @@ float mapScene(vec3 p, bool needMeta, out HitInfo info) {
 
   // Far rugged stepped volcanic plateau ridges (> 78m)
   if (distOrigin > 78.0) {
-    float farH = amphitheaterMacro(p.xz) + 1.35 * ridge(p.xz * 0.068);
-    float dFar = (p.y - farH) * 0.65;
+    float farH = amphitheaterMacro(p.xz) + 1.65 * ridge(p.xz * 0.062);
+    float dFar = (p.y - farH) * 0.62;
     if (dTalus < dFar) {
       info.isTalus = 1.0;
       return dTalus;
@@ -321,23 +335,18 @@ float mapScene(vec3 p, bool needMeta, out HitInfo info) {
 
   vec2 centerXZ = fromColLatticeApprox(bestSite, bestSite * COL_PITCH);
   vec4 spec0 = columnSpec(bestId, centerXZ);
-  vec2 localXZ = p.xz - centerXZ;
-  float rLocal2 = dot(localXZ, localXZ);
-
-  // Clean coherent broken cross-joint top plane: tilted cleavage + ball-and-socket dish + subtle conchoidal ledge
-  // Evaluated consistently everywhere inside the amphitheater so shadow & AO rays match primary hit 100%!
-  float stepDir = dot(localXZ, normalize(spec0.yz + vec2(0.01)));
-  float stepLedge = 0.028 * band(-0.18, 0.18, stepDir - 0.10 * (hash12(bestId + 19.0) - 0.5));
-  float topPlane = spec0.x + dot(localXZ, spec0.yz) + spec0.w * rLocal2 + stepLedge;
+  float topPlane = columnTopPlane(p.xz, centerXZ, bestId, spec0);
 
   // Subtle horizontal chisel-mark striae along prism vertical faces
   float cellPhase = hash12(bestId + 12.3) * TAU;
-  float striae = 0.013 * sin(p.y * 4.2 + cellPhase) + 0.007 * sin(p.y * 9.5 - cellPhase * 1.4);
+  float striae = 0.012 * sin(p.y * 4.2 + cellPhase) + 0.006 * sin(p.y * 9.5 - cellPhase * 1.4);
 
-  // Pass 2: exact Voronoi polygonal border distance (Quilez) + conservative neighbor prism bound
+  // Pass 2: exact Voronoi polygonal border distance (Quilez) + EXACT neighbor prism distance!
+  // Evaluating each neighbor's true top plane eliminates mid-air ghost walls & top-face contour artifacts!
   float dBorder = 1e9;
   float dNeighborMin = 1e9;
-  float jointHalfW = 0.030 + 0.018 * band(-1.0, 0.15, p.y - spec0.x);
+  float jointHalfW = 0.030 + 0.016 * band(-1.0, 0.15, p.y - spec0.x);
+  float bevelR = 0.045;
 
   for (int j = -1; j <= 1; j++) {
     for (int i = -1; i <= 1; i++) {
@@ -353,14 +362,14 @@ float mapScene(vec3 p, bool needMeta, out HitInfo info) {
 
         vec2 nXZ = fromColLatticeApprox(s, s * COL_PITCH);
         vec4 nSpec = columnSpec(id, nXZ);
-        float nTopBound = nSpec.x + 0.30;
-        vec2 qN = vec2(max(dPlane + jointHalfW - 0.035, 0.0), max(p.y - nTopBound, 0.0));
+        // Exact neighbor top height at the shared boundary point (conservative, zero fake inflation!)
+        float nTop = columnTopPlane(p.xz, nXZ, id, nSpec);
+        vec2 qN = vec2(dPlane + jointHalfW, max(p.y - nTop, 0.0));
         dNeighborMin = min(dNeighborMin, length(qN));
       }
     }
   }
 
-  float bevelR = 0.048;
   float dPrism2D = (jointHalfW + striae) - dBorder;
   float dTop = p.y - topPlane;
   vec2 q0 = vec2(dPrism2D + bevelR, dTop + bevelR);
@@ -369,8 +378,8 @@ float mapScene(vec3 p, bool needMeta, out HitInfo info) {
   float dCols = min(dThisCol, dNeighborMin);
 
   if (distOrigin > 64.0) {
-    float farH = amphitheaterMacro(p.xz) + 1.35 * ridge(p.xz * 0.068);
-    float dFar = (p.y - farH) * 0.65;
+    float farH = amphitheaterMacro(p.xz) + 1.65 * ridge(p.xz * 0.062);
+    float dFar = (p.y - farH) * 0.62;
     float blend = band(64.0, 78.0, distOrigin);
     dCols = mix(dCols, dFar, blend);
     info.isFar = blend;
@@ -382,7 +391,7 @@ float mapScene(vec3 p, bool needMeta, out HitInfo info) {
     info.cellId = bestId;
     info.edgeDist = dBorder;
     info.colTopH = topPlane;
-    info.fractureVal = sat(0.45 + 8.0 * stepLedge + 7.0 * striae + 0.65 * length(spec0.yz));
+    info.fractureVal = sat(0.45 + 8.0 * striae + 0.72 * length(spec0.yz) + 1.6 * abs(spec0.w));
     info.isTalus = (dTalus < dCols + 0.02) ? 1.0 : 0.0;
   }
   return dFinal;
@@ -411,9 +420,9 @@ vec3 skyColor(vec3 v, vec3 sun, float phase, bool neutral) {
   float y = max(0.002, v.y);
   float s = max(dot(v, sun), 0.0);
 
-  vec3 zenith  = vec3(0.075, 0.20, 0.46);
+  vec3 zenith  = vec3(0.070, 0.195, 0.46);
   vec3 horizon = mix(vec3(0.54, 0.65, 0.76), vec3(0.92, 0.74, 0.54), pow(max(s, 1e-6), 2.8));
-  vec3 col = mix(horizon, zenith, pow(max(sat(y), 1e-6), 0.49));
+  vec3 col = mix(horizon, zenith, pow(max(sat(y), 1e-6), 0.48));
   col += vec3(0.40, 0.25, 0.12) * pow(max(s, 1e-6), 6.0) * (1.0 - 0.55 * sat(y));
 
   float ang = TAU * phase;
@@ -494,7 +503,7 @@ void main() {
   eye += uSlide * right;
 
   vec2 uv = (2.0 * gl_FragCoord.xy - uResolution) / max(1.0, uResolution.y);
-  float fovScale = (uCamMode == 1 && uView == 0) ? 0.44 : 0.56;
+  float fovScale = (uCamMode == 1 && uView == 0) ? 0.45 : 0.56;
   vec3 rd = normalize(fwd + fovScale * (uv.x * right + uv.y * up));
 
   int lightMode = uLightMode;
@@ -516,15 +525,15 @@ void main() {
   float lo = 0.0;
   bool hit = false;
   int steps = 0;
-  float ceiling = 78.0;
+  float ceiling = 84.0;
   if (eye.y > ceiling && rd.y >= 0.0) {
     t = FAR + 1.0;
   } else if (eye.y > ceiling && rd.y < 0.0) {
     t = (ceiling - eye.y) / rd.y;
   }
 
-  int maxSteps = uReference ? 260 : 185;
-  float stepMul = uReference ? 0.48 : 0.65;
+  int maxSteps = uReference ? 260 : 195;
+  float stepMul = uReference ? 0.48 : 0.62;
 
   for (int i = 0; i < 260; i++) {
     steps = i;
@@ -535,8 +544,9 @@ void main() {
       break;
     }
     float d = mapDist(p);
-    float hitEps = max(0.0035, t * (uReference ? 0.00045 : 0.00080));
-    if (d <= hitEps || (i == maxSteps - 1 && d < 0.25)) {
+    float hitEps = max(0.0025, t * (uReference ? 0.00038 : 0.00068));
+    if (d <= hitEps || (i == maxSteps - 1 && d < 0.22)) {
+      // Refine exact surface intersection with 5-step bisection whenever crossing or grazing close
       if (d < 0.0) {
         float a = lo, b = t;
         for (int k = 0; k < 5; k++) {
@@ -545,6 +555,9 @@ void main() {
           else b = m;
         }
         t = b;
+      } else {
+        // Snap remaining tiny positive hitEps cleanly onto surface along ray
+        t += d;
       }
       hit = true;
       break;
@@ -562,52 +575,55 @@ void main() {
     HitInfo info;
     mapScene(p, true, info);
 
-    float normEps = max(0.006, footprint * (uReference ? 0.65 : 1.05));
+    float normEps = max(0.005, footprint * (uReference ? 0.60 : 0.95));
     vec3 N = calcNormal(p, normEps);
 
     float isTopFace = band(0.56, 0.86, N.y) * (1.0 - info.isTalus) * (1.0 - info.isFar);
 
-    // Nyquist-filtered basalt cleavage & volcanic micro-grain normal perturbation
+    // Nyquist-filtered basalt cleavage & crystalline volcanic micro-grain normal perturbation
     float fade1 = 1.0 - band(0.05, 0.42, footprint);
     float fade2 = 1.0 - band(0.015, 0.14, footprint);
-    vec2 gPos = p.xz * 2.8 + vec2(p.y * 1.45, -p.y * 0.95);
+    vec2 gPos = p.xz * 3.1 + vec2(p.y * 1.65, -p.y * 1.15);
     float g0 = fbm3(gPos);
-    float gx = fbm3(gPos + vec2(0.07, 0.0)) - g0;
-    float gz = fbm3(gPos + vec2(0.0, 0.07)) - g0;
-    float grainScale = mix(0.22, 0.34, info.isTalus) * fade1;
+    float gx = fbm3(gPos + vec2(0.06, 0.0)) - g0;
+    float gz = fbm3(gPos + vec2(0.0, 0.06)) - g0;
+    // Fine basaltic cleavage facets + hackle micro-texture on broken tops & vertical prism walls
+    float grainScale = mix(0.24, 0.38, info.isTalus) * fade1;
     N = normalize(N + vec3(gx, 0.0, gz) * grainScale);
 
     float cellTone = hash12(info.cellId + vec2(17.4, 5.2));
     float cellWarm = hash12(info.cellId + vec2(-23.1, 41.8));
-    float fineGrain = fbm3(p.xz * 6.5 + vec2(p.y * 3.2, 0.0));
+    float fineGrain = fbm3(p.xz * 7.2 + vec2(p.y * 3.6, 0.0));
 
-    // Fresh fractured dark charcoal-slate basalt with warm iron-oxide weathering along cooling seams
-    vec3 freshBasalt = mix(vec3(0.050, 0.056, 0.068), vec3(0.118, 0.124, 0.132), cellTone * 0.65 + fineGrain * 0.35);
-    vec3 warmOxide   = vec3(0.30, 0.155, 0.075);
-    vec3 seamPatina  = vec3(0.19, 0.15, 0.105);
-    vec3 topDust     = mix(vec3(0.155, 0.162, 0.158), vec3(0.24, 0.215, 0.172), fbm3(p.xz * 0.48));
+    // Fresh fractured dark obsidian-charcoal basalt with rich warm iron-oxide weathering along cooling seams
+    vec3 freshBasalt = mix(vec3(0.044, 0.050, 0.062), vec3(0.115, 0.122, 0.130), cellTone * 0.65 + fineGrain * 0.35);
+    vec3 warmOxide   = vec3(0.32, 0.158, 0.072);
+    vec3 seamPatina  = vec3(0.20, 0.155, 0.105);
+    vec3 topDust     = mix(vec3(0.145, 0.152, 0.148), vec3(0.245, 0.22, 0.175), fbm3(p.xz * 0.52));
 
     float jointMask = 1.0 - band(0.02, 0.16, info.edgeDist + footprint * 0.5);
-    float oxidePatch = band(0.38, 0.76, fbm3(vec2(p.x * 0.18 + p.z * 0.14, p.y * 0.12)))
+    float oxidePatch = band(0.36, 0.74, fbm3(vec2(p.x * 0.18 + p.z * 0.14, p.y * 0.12)))
                      * (0.35 + 0.65 * cellWarm);
     vec3 prismCol = freshBasalt;
-    prismCol = mix(prismCol, warmOxide, oxidePatch * 0.40);
-    prismCol = mix(prismCol, seamPatina, jointMask * 0.42);
-    prismCol *= 0.60 + 0.40 * band(0.01, 0.09, info.edgeDist + footprint * 0.35);
-    prismCol = mix(prismCol, topDust, isTopFace * 0.56);
+    prismCol = mix(prismCol, warmOxide, oxidePatch * 0.42);
+    prismCol = mix(prismCol, seamPatina, jointMask * 0.44);
+    prismCol *= 0.58 + 0.42 * band(0.01, 0.09, info.edgeDist + footprint * 0.35);
+    prismCol = mix(prismCol, topDust, isTopFace * 0.58);
 
-    float crust = band(0.58, 0.84, fbm3(p.xz * 0.65 + 7.2)) * isTopFace * band(4.0, 22.0, p.y);
-    prismCol = mix(prismCol, vec3(0.24, 0.215, 0.11), crust * 0.34);
+    // Subtle olive-ochre volcanic crust lichen on high weathered flat prism crowns
+    float crust = band(0.56, 0.82, fbm3(p.xz * 0.72 + 7.2)) * isTopFace * band(3.5, 22.0, p.y);
+    prismCol = mix(prismCol, vec3(0.24, 0.22, 0.11), crust * 0.36);
 
-    // Angular dark volcanic talus apron
-    float clastVar = fbm3(p.xz * 1.35 - vec2(3.1, 6.4));
-    vec3 talusCol = mix(vec3(0.072, 0.076, 0.082), vec3(0.19, 0.165, 0.135), clastVar);
+    // Angular dark volcanic talus apron (contrasting dark fractured chunks + warm volcanic ash silt)
+    float clastVar = fbm3(p.xz * 1.45 - vec2(3.1, 6.4));
+    vec3 talusCol = mix(vec3(0.062, 0.066, 0.074), vec3(0.185, 0.160, 0.130), clastVar);
     float fineSilt = band(0.55, 0.86, N.y) * band(0.32, 0.72, fbm3(p.xz * 0.42));
-    talusCol = mix(talusCol, vec3(0.20, 0.17, 0.138), fineSilt * 0.40);
+    talusCol = mix(talusCol, vec3(0.195, 0.165, 0.132), fineSilt * 0.42);
 
-    // Distant volcanic plateau ridges: dark slate-basalt trap strata + cold highland scree
-    float farTrap = 0.5 + 0.5 * sin(p.y * 0.55 + fbm3(p.xz * 0.025) * 3.0);
-    vec3 farCol = mix(vec3(0.068, 0.075, 0.086), vec3(0.145, 0.142, 0.136), farTrap);
+    // Rugged stepped distant volcanic trap-basalt horizon ridges (layered dark lava flows + cold scree)
+    float farTrap = band(0.35, 0.72, fract(p.y / 9.5));
+    float farCrag = ridge(p.xz * 0.065);
+    vec3 farCol = mix(vec3(0.055, 0.062, 0.075), vec3(0.145, 0.140, 0.132), farTrap * 0.65 + farCrag * 0.35);
 
     vec3 albedo = mix(prismCol, talusCol, info.isTalus);
     albedo = mix(albedo, farCol, info.isFar);
@@ -651,7 +667,7 @@ void main() {
                 : (lightMode == 2) ? vec3(2.85, 1.72, 0.95)
                 : (lightMode == 3) ? vec3(2.45, 1.62, 0.98)
                 : (uLight == 1)    ? vec3(1.95, 1.88, 1.76)
-                                   : vec3(2.50, 1.84, 1.24);
+                                   : vec3(2.55, 1.86, 1.24);
     vec3 skyAmb = neutral ? vec3(0.36) : vec3(0.22, 0.34, 0.55);
     vec3 bounceCol = neutral ? vec3(0.18) : vec3(0.24, 0.19, 0.14);
 
@@ -701,7 +717,7 @@ void main() {
   }
 
   if (uDebug == 0) {
-    color = aces(color * 1.12);
+    color = aces(color * 1.14);
   }
 
   vec3 outCol = pow(max(color, 0.0), vec3(1.0 / 2.2));

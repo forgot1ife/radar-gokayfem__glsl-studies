@@ -3,14 +3,14 @@
 // Hash without Sine adapted from David Hoskins (MIT, https://www.shadertoy.com/view/4djSRW).
 // Polynomial smin/smax and tetrahedral SDF normals adapted from Inigo Quilez (MIT, https://iquilezles.org/).
 // ACES fitted RRT/ODT transform by Stephen Hill, Baking Lab (MIT, https://github.com/TheRealMJP/BakingLab).
-// Conjugate solution-widened limestone joint network, 3D grike slot SDF, rillenkarren fluting,
-// stratified karst escarpment geometry, and joint-connectivity diagnostics are original derivations.
+// Conjugate solution-widened limestone joint network with en-echelon bridges, 3D stratified grike slot SDF,
+// rillenkarren fluting, Malham-style karst scar cliff & scree apron, and joint-connectivity diagnostics are original derivations.
 precision highp float;
 precision highp int;
 
 // Limestone pavement: solution-widened conjugate joint networks separating pale tabular clints,
 // deep real 3D grikes with stratified vertical walls, fluted exposed rillenkarren ridges,
-// stepped Malham-Cove / Burren limestone scars, and upland karst valley horizon.
+// a curving Malham-Cove / Burren stratified limestone scar cliff with scree apron, and upland karst fells.
 // World coordinates in metres; +Y up. See terrain/README.md.
 uniform vec2 uResolution;
 uniform float uTime;      // elapsed seconds (3.0s seamless atmospheric loop; hero sampled at t = 1.2)
@@ -28,16 +28,16 @@ out vec4 fragColor;
 const float PI  = 3.14159265359;
 const float TAU = 6.28318530718;
 
-const float FAR  = 560.0;
+const float FAR  = 580.0;
 const float HAZE = 400.0;
 
 // Curated survey cameras (world metres, +Y up)
-const vec3 EYE     = vec3( -4.2,  3.75, -15.5);
-const vec3 LOOK    = vec3(  2.8,  2.9,   28.0);
-const vec3 CLOSE   = vec3( -1.8,  2.30,  -5.6);
-const vec3 CLOOK   = vec3(  1.1,  0.60,   4.8);
-const vec2 REV_XZ  = vec2( 16.5, 33.5);
-const vec3 RLOOK   = vec3( -4.0,  1.8,  -12.0);
+const vec3 EYE     = vec3( -3.6,  3.80, -15.5);
+const vec3 LOOK    = vec3(  3.2,  3.4,   28.0);
+const vec3 CLOSE   = vec3( -1.6,  2.35,  -5.6);
+const vec3 CLOOK   = vec3(  1.2,  0.65,   4.8);
+const vec2 REV_XZ  = vec2( 16.0, 32.0);
+const vec3 RLOOK   = vec3( -4.5,  1.8,  -12.0);
 
 float sat(float x) { return clamp(x, 0.0, 1.0); }
 float sq(float x) { return x * x; }
@@ -107,11 +107,13 @@ float ridge(vec2 p) {
 
 // ============================================================================
 // Conjugate Solution-Widened Joint Network (World Metres)
+// Includes organic tectonic stress curvature, staggered T-junctioned cross-joints,
+// en-echelon bridge clints (breaking railway-track repetition!), and tertiary spurs.
 // ============================================================================
-const vec2 DIR_A = vec2( 0.9063, -0.4226);
-const vec2 DIR_B = vec2( 0.2924,  0.9563);
-const float PITCH_A = 2.65;
-const float PITCH_B = 2.25;
+const vec2 DIR_A = vec2( 0.8829, -0.4695); // ~28 deg oblique master joints
+const vec2 DIR_B = vec2( 0.3420,  0.9397); // ~82 deg conjugate cross-joints
+const float PITCH_A = 2.75;
+const float PITCH_B = 2.35;
 
 struct JointData {
   float dNet;
@@ -126,143 +128,173 @@ struct JointData {
 
 JointData evalJointNetwork(vec2 xz) {
   JointData jd;
+  // Multi-scale smooth tectonic joint curvature (prevents straight mechanical grid lines!)
   vec2 warp = vec2(
-    0.62 * sin(xz.y * 0.056 + 0.3) + 0.28 * cos(xz.x * 0.088 - 0.8),
-    0.56 * cos(xz.x * 0.052 - 0.5) + 0.26 * sin(xz.y * 0.082 + 1.1)
+    0.95 * sin(xz.y * 0.045 + 0.3) + 0.42 * cos(xz.x * 0.075 - 0.8) + 0.35 * (fbm3(xz * 0.055) - 0.5),
+    0.85 * cos(xz.x * 0.042 - 0.5) + 0.38 * sin(xz.y * 0.072 + 1.1) + 0.35 * (fbm3(xz * 0.055 + 7.3) - 0.5)
   );
   vec2 q = xz + warp;
 
-  // Set A: Persistent master joints
+  // --- Set A: Persistent master joints with occasional en-echelon bridge gaps ---
   float uA = dot(q, DIR_A) / PITCH_A;
   float cellA = floor(uA);
   float fracA = uA - cellA;
-  float offA0 = 0.16 * (hash11(cellA * 17.3 + 2.1) - 0.5);
-  float offA1 = 0.16 * (hash11((cellA + 1.0) * 17.3 + 2.1) - 0.5);
+  float offA0 = 0.22 * (hash11(cellA * 17.3 + 2.1) - 0.5);
+  float offA1 = 0.22 * (hash11((cellA + 1.0) * 17.3 + 2.1) - 0.5);
   float dA0 = abs(fracA - offA0) * PITCH_A;
   float dA1 = abs((1.0 - fracA) + offA1) * PITCH_A;
   float dA = min(dA0, dA1);
   float nearMasterId = (dA0 < dA1) ? cellA : (cellA + 1.0);
-  float solWaveA = 0.042 * sin(dot(q, DIR_B) * 1.45 + nearMasterId * 3.7)
-                 + 0.022 * (vnoise(xz * 1.35 + nearMasterId) - 0.5);
+  float solWaveA = 0.048 * sin(dot(q, DIR_B) * 1.35 + nearMasterId * 3.7)
+                 + 0.026 * (vnoise(xz * 1.25 + nearMasterId) - 0.5);
   dA = max(0.0, dA + solWaveA);
 
-  // Set B: Staggered cross-joints T-junctioning against master joints
-  float staggerB = hash11(cellA * 31.7 + 9.4) * 0.80;
+  // En-echelon rock bridges: ~14% of master-joint spans between cross-joints pinch into hairline/bridged clints,
+  // breaking up infinite parallel railway-track lines cleanly!
+  float segAlongA = floor(dot(q, DIR_B) / (PITCH_B * 1.65) + hash11(nearMasterId * 9.7));
+  float bridgeSeed = hash12(vec2(nearMasterId * 3.1 + 1.7, segAlongA * 5.3 - 2.9));
+  // Keep central hero master joints strongly continuous while allowing natural rock bridges across the wider field
+  float masterPersist = mix(1.0, band(0.10, 0.24, bridgeSeed), band(2.2, 6.0, abs(nearMasterId + 0.5)));
+
+  // --- Set B: Staggered cross-joints T-junctioning against master joints ---
+  float staggerB = hash11(cellA * 31.7 + 9.4) * 0.84;
   float uB = dot(q, DIR_B) / PITCH_B + staggerB;
   float cellB = floor(uB);
   float fracB = uB - cellB;
-  float offB0 = 0.16 * (hash12(vec2(cellA, cellB)) - 0.5);
-  float offB1 = 0.16 * (hash12(vec2(cellA, cellB + 1.0)) - 0.5);
+  float offB0 = 0.20 * (hash12(vec2(cellA, cellB)) - 0.5);
+  float offB1 = 0.20 * (hash12(vec2(cellA, cellB + 1.0)) - 0.5);
   float dB0 = abs(fracB - offB0) * PITCH_B;
   float dB1 = abs((1.0 - fracB) + offB1) * PITCH_B;
   float dB = min(dB0, dB1);
   float nearCrossId = (dB0 < dB1) ? cellB : (cellB + 1.0);
-  float solWaveB = 0.036 * sin(dot(q, DIR_A) * 1.65 + nearCrossId * 5.1);
+  float solWaveB = 0.040 * sin(dot(q, DIR_A) * 1.55 + nearCrossId * 5.1);
   dB = max(0.0, dB + solWaveB);
 
   float crossSeed = hash12(vec2(cellA * 1.3 + 4.1, nearCrossId * 2.7 - 1.9));
-  float crossActive = band(0.18, 0.36, crossSeed);
+  float crossActive = band(0.20, 0.38, crossSeed);
 
-  // Set C: Tertiary oblique split fractures
+  // --- Set C: Tertiary oblique split fractures on ~40% of larger clints ---
   float spurSeed = hash12(vec2(cellA + 19.2, cellB - 7.3));
   float dC = 9.0;
-  if (spurSeed > 0.62) {
+  if (spurSeed > 0.58) {
     vec2 localC = vec2(fracA - 0.5, fracB - 0.5);
-    float angC = (spurSeed - 0.80) * 1.5;
-    float dLine = abs(localC.x * cos(angC) + localC.y * sin(angC)) * 2.25;
-    dC = dLine + 0.035 * sin(xz.x * 2.2 - xz.y * 1.8);
+    float angC = (spurSeed - 0.78) * 1.7;
+    float dLine = abs(localC.x * cos(angC) + localC.y * sin(angC)) * 2.35;
+    dC = dLine + 0.038 * sin(xz.x * 2.1 - xz.y * 1.7);
   }
 
-  float karstFlow = 0.78 + 0.50 * fbm3(xz * 0.072 + vec2(3.1, -2.4));
-  float wA = (0.15 + 0.095 * hash11(nearMasterId * 11.3 + 6.7)) * karstFlow;
-  float wB = (0.09 + 0.072 * crossSeed) * crossActive * karstFlow;
-  float wC = 0.052 * band(0.62, 0.76, spurSeed);
+  float karstFlow = 0.76 + 0.54 * fbm3(xz * 0.068 + vec2(3.1, -2.4));
+  float wA = (0.145 + 0.105 * hash11(nearMasterId * 11.3 + 6.7)) * karstFlow * masterPersist;
+  float wB = (0.095 + 0.080 * crossSeed) * crossActive * karstFlow;
+  float wC = 0.055 * band(0.58, 0.74, spurSeed);
 
-  float jNode = (1.0 - band(0.08, 0.56, max(dA, dB))) * crossActive;
+  float jNode = (1.0 - band(0.08, 0.58, max(dA, dB))) * crossActive * masterPersist;
 
-  float slotA = dA - wA;
-  float slotB = (crossActive > 0.05) ? (dB - wB) : 8.0;
-  float slotC = (spurSeed > 0.62) ? (dC - wC) : 8.0;
+  float slotA = (masterPersist > 0.08) ? (dA - wA) : 8.0;
+  float slotB = (crossActive > 0.05)   ? (dB - wB) : 8.0;
+  float slotC = (spurSeed > 0.58)      ? (dC - wC) : 8.0;
 
-  float dSlot = smin(slotA, slotB, 0.22);
-  dSlot = smin(dSlot, slotC, 0.13);
+  float dSlot = smin(slotA, slotB, 0.24);
+  dSlot = smin(dSlot, slotC, 0.14);
 
-  float depthA = (1.48 + 0.68 * hash11(nearMasterId * 5.7 + 1.2)) * (0.85 + 0.25 * karstFlow);
-  float depthB = (1.05 + 0.60 * crossSeed) * crossActive;
-  float depthC = 0.66 * band(0.62, 0.76, spurSeed);
+  float depthA = (1.50 + 0.70 * hash11(nearMasterId * 5.7 + 1.2)) * (0.85 + 0.25 * karstFlow) * masterPersist;
+  float depthB = (1.05 + 0.62 * crossSeed) * crossActive;
+  float depthC = 0.68 * band(0.58, 0.74, spurSeed);
 
   float winDepth = depthA;
   if (slotB < slotA - 0.02) winDepth = mix(depthA, depthB, band(0.0, 0.25, slotA - slotB));
   if (slotC < min(slotA, slotB) - 0.02) winDepth = depthC;
-  winDepth += 0.36 * jNode;
+  winDepth += 0.38 * jNode;
 
   jd.dNet = dSlot;
-  jd.dMaster = dA;
+  jd.dMaster = dA + (1.0 - masterPersist) * 5.0;
   jd.dCross = dB + (1.0 - crossActive) * 5.0;
   jd.dSpur = dC;
   jd.junction = jNode;
   jd.depth = winDepth;
   jd.clintId = vec2(cellA, cellB);
-  jd.fluteCoord = dot(q, DIR_A) * 0.72 + dot(q, DIR_B) * 0.28;
+
+  // Per-clint natural drainage flute orientation (draining across each clint's local slope toward nearest grike!)
+  float clintAng = (hash12(jd.clintId + vec2(31.4, -8.2)) - 0.5) * 0.55;
+  vec2 fluteDir = mat2(cos(clintAng), -sin(clintAng), sin(clintAng), cos(clintAng))
+                * normalize(DIR_A * 0.78 + DIR_B * 0.22);
+  jd.fluteCoord = dot(q, fluteDir);
   return jd;
 }
 
 // ============================================================================
-// Asymmetric Malham Cove / Burren Stratified Karst Escarpment & Valley
+// Photographic Malham Cove / Burren Karst Escarpment, Scree Apron & Upland Fells
+// Replaces flat stadium-bleacher tiers with ONE monumental curved fractured limestone
+// cliff promontory + angular scree apron on the right, opening to a sweeping glaciated
+// karst valley & textured Yorkshire Dales moorland fells!
 // ============================================================================
 float strataHeight(vec3 p) {
-  float gentleDip = 0.028 * p.x + 0.018 * p.z;
-  float warp = 0.42 * sin(p.x * 0.024 + 0.5) * cos(p.z * 0.022 - 0.4);
+  float gentleDip = 0.026 * p.x + 0.016 * p.z;
+  float warp = 0.44 * sin(p.x * 0.022 + 0.5) * cos(p.z * 0.020 - 0.4);
   return p.y - gentleDip + warp;
 }
 
-float macroPavementH(vec2 xz, out float pavementMask, out float scarMask, out float moorMask) {
-  float baseSlope = 0.028 * xz.x + 0.022 * xz.y + 0.36 * fbm3(xz * 0.026 + vec2(1.4, -2.1));
+float macroPavementH(vec2 xz, out float pavementMask, out float scarMask, out float screeMask, out float moorMask) {
+  // Broad glaciated foreground limestone pavement bench gently rising right-ward
+  float baseSlope = 0.026 * xz.x + 0.018 * xz.y + 0.34 * fbm3(xz * 0.026 + vec2(1.4, -2.1));
 
-  // Asymmetric curved limestone escarpment on right/far-center opening to a glaciated upland karst valley on left!
-  float valleyNotch = exp(-sq((xz.x + 26.0) / 26.0)) * 30.0;
-  float headlandCurve = 12.0 * sin(xz.x * 0.036 - 0.4) + 7.5 * (fbm3(xz * 0.022 + vec2(2.3, -1.7)) - 0.5);
-  float gullyCut = 5.8 * (ridge(xz * 0.055 + vec2(1.4, 3.2)) - 0.5);
-  float scarDist = (xz.y - 30.0) + 0.46 * (xz.x - 4.0) - valleyNotch + headlandCurve + gullyCut;
+  // Sweeping Malham-style curved limestone scar headland on the right-middle-distance!
+  // Curves from (x=+42, z=+16) across (x=+10, z=+36) and tapers into an open glaciated valley on the left (x < -12)
+  float headlandArc = (xz.y - 36.0) + 0.52 * (xz.x - 4.0)
+                    - exp(-sq((xz.x + 28.0) / 28.0)) * 34.0
+                    + 9.5 * sin(xz.x * 0.042 - 0.5)
+                    + 7.5 * (fbm3(xz * 0.026 + vec2(2.3, -1.7)) - 0.5)
+                    + 4.5 * (ridge(xz * 0.052 + vec2(1.4, 3.2)) - 0.5);
 
-  // Rugged irregular stepped Carboniferous limestone scar tiers
-  float tier1 = band( 0.0,  5.0, scarDist) * (4.4 + 1.5 * fbm3(xz * 0.045));
-  float tier2 = band(16.0, 23.0, scarDist) * (5.8 + 2.2 * fbm3(xz * 0.038 + 4.1));
-  float tier3 = band(38.0, 47.0, scarDist) * (7.0 + 2.6 * fbm3(xz * 0.032 - 2.7));
+  // One monumental stratified limestone cliff amphitheater (14-20m tall on right, tapering cleanly into valley!)
+  float rightPresence = band(-26.0, 14.0, xz.x + 0.35 * xz.y);
+  float cliffHeight = (13.5 + 7.5 * fbm3(xz * 0.028 + vec2(3.1, -2.2))) * (0.28 + 0.72 * rightPresence);
+  // Crisp natural cliff profile with a single mid-cliff bedding ledge (not 3 repeating stadium walls!)
+  float lowerCliff = band(0.0, 5.2, headlandArc) * (cliffHeight * 0.58);
+  float upperCliff = band(7.5, 13.5, headlandArc) * (cliffHeight * 0.42);
 
-  // Secondary lower limestone step on foreground-right
-  float fgStepDist = (xz.x - 9.2) + 0.24 * xz.y + 3.2 * sin(xz.y * 0.085 + 0.4) + 2.0 * (fbm3(xz * 0.08) - 0.5);
-  float fgStep = band(0.0, 2.0, fgStepDist) * 1.25 * (1.0 - band(16.0, 30.0, scarDist));
+  // Sweeping angular limestone scree apron banking smoothly against the foot of the scar cliff!
+  float screeZone = band(-10.5, 1.5, headlandArc) * (1.0 - band(1.5, 6.5, headlandArc));
+  float screeChutes = 0.65 + 0.55 * fbm3(vec2(xz.x * 0.14, xz.y * 0.06));
+  float screeApron = band(-10.0, 2.5, headlandArc) * (1.0 - band(3.0, 9.0, headlandArc))
+                   * 3.2 * screeChutes * (0.35 + 0.65 * rightPresence)
+                   + screeZone * 0.28 * ridge(xz * 0.65);
 
-  // Smooth rolling Pennine / Burren karst moorland hills on horizon (zero artificial step-stripes!)
+  // Subtle secondary stepped limestone pavement bench on foreground-right
+  float fgStepDist = (xz.x - 10.2) + 0.24 * xz.y + 3.0 * sin(xz.y * 0.085 + 0.4) + 1.8 * (fbm3(xz * 0.08) - 0.5);
+  float fgStep = band(0.0, 2.2, fgStepDist) * 1.15 * (1.0 - band(-4.0, 8.0, headlandArc));
+
+  // Textured Yorkshire Dales / Burren upland karst fells on distant horizon (r > 78m)
   float r = length(xz);
-  float farMask = band(74.0, 155.0, r);
-  float farNoise = fbm4(xz * 0.0062 + vec2(4.6, -2.8));
-  float farRidge = ridge(xz * 0.011 - vec2(3.1, 1.9));
-  float valleyDip = 0.42 + 0.58 * (1.0 - exp(-sq((xz.x + 26.0) / 58.0)));
-  float hillProfile = (12.0 + 36.0 * farNoise + 11.0 * farRidge) * valleyDip;
-  // Just TWO natural broad limestone bench breaks on the distant fellside
-  hillProfile += 4.2 * band(24.0, 27.5, hillProfile) + 4.8 * band(40.0, 44.0, hillProfile);
-  float farHills = farMask * hillProfile;
+  float farMask = band(72.0, 165.0, r);
+  float fellMacro = fbm4(xz * 0.0068 + vec2(4.6, -2.8));
+  float fellSpine = ridge(xz * 0.014 - vec2(3.1, 1.9));
+  float fellCrag  = ridge(xz * 0.036 + vec2(7.2, -4.4));
+  // Glaciated U-shaped upland valley opening on left-center (x ~ -24), framed by rugged fell shoulders!
+  float valleyDip = 0.36 + 0.64 * (1.0 - exp(-sq((xz.x + 22.0) / 52.0)));
+  float fellH = (12.0 + 36.0 * fellMacro + 15.0 * fellSpine * band(0.28, 0.72, fellMacro) + 3.8 * fellCrag) * valleyDip;
+  // One subtle discontinuous upper upland crag bench (natural limestone outcrop shelf on fellside)
+  float fellShelf = 3.2 * band(28.0, 31.5, fellH) * band(0.38, 0.72, fbm3(xz * 0.018));
+  float farHills = farMask * (fellH + fellShelf);
 
-  float riser1 = band(-0.4, 2.2, scarDist) * (1.0 - band(3.0, 5.8, scarDist));
-  float riser2 = band(15.5, 19.0, scarDist) * (1.0 - band(20.0, 24.0, scarDist));
-  float riser3 = band(37.5, 42.0, scarDist) * (1.0 - band(43.0, 48.0, scarDist));
-  scarMask = sat(riser1 + riser2 + riser3);
+  float riserLower = band(-0.3, 2.2, headlandArc) * (1.0 - band(3.2, 6.2, headlandArc));
+  float riserUpper = band( 7.0, 10.0, headlandArc) * (1.0 - band(11.0, 14.5, headlandArc));
+  scarMask = sat((riserLower + riserUpper) * (0.40 + 0.60 * rightPresence));
+  screeMask = sat(screeZone * 1.35 * (0.35 + 0.65 * rightPresence));
 
-  float distFade = 1.0 - band(68.0, 96.0, r);
-  pavementMask = sat(distFade * (1.0 - scarMask * 0.90));
-  moorMask = sat(band(44.0, 88.0, r) * (1.0 - scarMask * 0.85));
+  float distFade = 1.0 - band(64.0, 94.0, r);
+  float cliffBlock = band(-1.5, 4.5, headlandArc) * (1.0 - band(13.5, 20.0, headlandArc)) * (0.40 + 0.60 * rightPresence);
+  pavementMask = sat(distFade * (1.0 - scarMask * 0.92) * (1.0 - screeMask * 0.85) * (1.0 - cliffBlock));
+  moorMask = sat(band(48.0, 95.0, r) * (1.0 - scarMask * 0.85));
 
-  return baseSlope + tier1 + tier2 + tier3 + fgStep + farHills;
+  return baseSlope + lowerCliff + upperCliff + screeApron + fgStep + farHills;
 }
 
 // ============================================================================
 // Exact 3D Limestone Pavement SDF
-// Consistent geometry across primary, normal, AO, and shadow passes!
 // ============================================================================
 struct KarstInfo {
-  float matType;
+  float matType;    // 0 = clint top, 1 = vertical grike wall, 2 = grike floor, 3 = scar / scree / moorland
   float dMaster;
   float dCross;
   float dSpur;
@@ -271,6 +303,7 @@ struct KarstInfo {
   float strataZ;
   float grikeDepth;
   float scarMask;
+  float screeMask;
   float moorMask;
   vec2  clintId;
 };
@@ -285,21 +318,27 @@ float mapScene(vec3 p, bool needMeta, out KarstInfo info) {
   info.strataZ = strataHeight(p);
   info.grikeDepth = 0.0;
   info.scarMask = 0.0;
+  info.screeMask = 0.0;
   info.moorMask = 0.0;
   info.clintId = vec2(0.0);
 
   float paveMask = 0.0;
   float scarMask = 0.0;
+  float screeMask = 0.0;
   float moorMask = 0.0;
-  float baseH = macroPavementH(p.xz, paveMask, scarMask, moorMask);
+  float baseH = macroPavementH(p.xz, paveMask, scarMask, screeMask, moorMask);
 
   float sz = info.strataZ;
-  float bedStep = 0.24 * sin(sz * 3.6) + 0.11 * sin(sz * 8.0 + 1.1);
-  float scarJoint = -0.28 * (1.0 - band(0.0, 0.18, abs(fract(dot(p.xz, DIR_A) * 0.16) - 0.5)));
-  float dFar = (p.y - (baseH + scarMask * (bedStep + scarJoint))) * 0.68;
+  // Smooth Lipschitz-safe horizontal limestone bedding ledges + broad vertical buttress undulations on scar cliff
+  // Conservative heightfield slope factor (0.22 on steep scar cliff, 0.58 on gentle fells -> zero contour slicing!)
+  float bedStep = 0.16 * sin(sz * 3.2) + 0.07 * sin(sz * 6.8 + 1.1);
+  float buttress = 0.30 * sin(dot(p.xz, DIR_A) * 0.44 + 1.6 * fbm3(p.xz * 0.04));
+  float farSlopeFactor = mix(0.42, 0.20, sat(scarMask + screeMask * 0.6));
+  float dFar = (p.y - (baseH + scarMask * (bedStep + buttress))) * farSlopeFactor;
 
   if (needMeta) {
     info.scarMask = scarMask;
+    info.screeMask = screeMask;
     info.moorMask = moorMask;
   }
 
@@ -309,35 +348,35 @@ float mapScene(vec3 p, bool needMeta, out KarstInfo info) {
 
   JointData jd = evalJointNetwork(p.xz);
 
-  float clintStep = (hash12(jd.clintId + vec2(4.7, 13.1)) - 0.5) * 0.13;
-  float rimRoll = 0.075 * band(0.0, 0.38, max(jd.dNet, 0.0));
+  float clintStep = (hash12(jd.clintId + vec2(4.7, 13.1)) - 0.5) * 0.14;
+  float rimRoll = 0.075 * band(0.0, 0.36, max(jd.dNet, 0.0));
 
-  // Smooth distance-weighted Rillenkarren dissolution flutes (evaluated consistently in all passes!)
+  // Crisp directional Rillenkarren / Rundkarren dissolution flutes
   float fluteFade = 1.0 - band(32.0, 56.0, length(p.xz));
   float fluteCarve = 0.0;
   float fluteCrest = 0.55;
   if (fluteFade > 0.01) {
-    float drainCoord = jd.fluteCoord + 0.14 * sin(p.x * 1.2 - p.z * 0.9);
-    float f1 = abs(sin(drainCoord * 17.5 + 0.70 * fbm3(p.xz * 0.95)));
-    float f2 = abs(sin(drainCoord * 36.0 - 0.95 * vnoise(p.xz * 2.6)));
+    float drainCoord = jd.fluteCoord + 0.14 * sin(p.x * 1.1 - p.z * 0.9);
+    float f1 = abs(sin(drainCoord * 18.0 + 0.72 * fbm3(p.xz * 0.95)));
+    float f2 = abs(sin(drainCoord * 36.5 - 0.92 * vnoise(p.xz * 2.6)));
     float ridge1 = pow(max(f1, 1e-5), 0.52);
     float ridge2 = pow(max(f2, 1e-5), 0.62);
-    float edgeZone = 0.35 + 0.85 * (1.0 - band(0.04, 0.62, max(jd.dNet, 0.0)));
+    float edgeZone = 0.38 + 0.85 * (1.0 - band(0.04, 0.62, max(jd.dNet, 0.0)));
     float patchMod = 0.55 + 0.45 * fbm3(p.xz * 0.55 + vec2(2.1, -3.7));
-    fluteCarve = (0.040 * (1.0 - ridge1) + 0.015 * (1.0 - ridge2)) * edgeZone * patchMod * fluteFade;
+    fluteCarve = (0.042 * (1.0 - ridge1) + 0.016 * (1.0 - ridge2)) * edgeZone * patchMod * fluteFade;
     fluteCrest = sat(mix(0.55, ridge1 * 0.72 + ridge2 * 0.28, sat(edgeZone * 0.85 * fluteFade)));
   }
 
   float clintTop = baseH + clintStep + rimRoll - fluteCarve;
   float depthBelowRim = max(0.0, clintTop - p.y);
 
-  // True 3D grike slot with funnel-dissolved upper lip & subtle stratified bedding ledges
+  // True 3D grike slot with funnel-dissolved upper lip & horizontal bedding stratification ledges
   float funnelFlare = 0.095 * exp(-depthBelowRim * 4.2);
   float depthTaper  = -0.045 * min(depthBelowRim, 2.2);
   float wallStrata  = 0.024 * sin(sz * 6.8) + 0.012 * sin(sz * 14.0 + 0.7);
   float dSlot3D = -(jd.dNet - funnelFlare - depthTaper - wallStrata);
 
-  float rimBevel = 0.068;
+  float rimBevel = 0.066;
   float dTop = p.y - clintTop;
   float dClint = smax(dTop, dSlot3D, rimBevel);
 
@@ -387,30 +426,31 @@ vec3 calcNormal(vec3 p, float eps) {
 }
 
 // ============================================================================
-// Seamless 3.0s Crisp Yorkshire Dales / Burren Atlantic Sky
+// Seamless 3.0s Crisp Yorkshire Dales / Burren Atlantic Sky with Sculpted Cumulus
 // ============================================================================
 vec3 skyColor(vec3 v, vec3 sun, float phase, bool neutral) {
   float y = max(0.002, v.y);
   float s = max(dot(v, sun), 0.0);
 
-  vec3 zenith  = vec3(0.065, 0.205, 0.50);
+  vec3 zenith  = vec3(0.062, 0.195, 0.49);
   vec3 horizon = mix(vec3(0.58, 0.70, 0.80), vec3(0.92, 0.80, 0.64), pow(max(s, 1e-6), 2.8));
-  vec3 col = mix(horizon, zenith, pow(max(sat(y), 1e-6), 0.46));
+  vec3 col = mix(horizon, zenith, pow(max(sat(y), 1e-6), 0.45));
   col += vec3(0.36, 0.25, 0.13) * pow(max(s, 1e-6), 6.5) * (1.0 - 0.55 * sat(y));
 
+  // Rich luminous Atlantic cumulus clouds framed visibly across the upper sky!
   float ang = TAU * phase;
-  vec2 drift = vec2(cos(ang) * 0.45, sin(ang) * 0.36);
-  vec2 q = v.xz / (y + 0.062);
-  q = R2 * q * vec2(0.72, 1.32) + vec2(11.0, 5.0) + drift;
-  float c0 = fbm4(q * 0.72);
-  float c1 = fbm3(q * 2.25 - drift * 1.3);
+  vec2 drift = vec2(cos(ang) * 0.42, sin(ang) * 0.32);
+  vec2 q = v.xz / (y + 0.14);
+  q = R2 * q * vec2(0.75, 1.18) + vec2(4.2, -2.5) + drift;
+  float c0 = fbm4(q * 0.82);
+  float c1 = fbm3(q * 2.45 - drift * 1.2);
   float cloud = 0.66 * c0 + 0.34 * c1;
-  float vapor = band(0.42, 0.70, cloud) * band(0.012, 0.16, y);
+  float vapor = band(0.40, 0.68, cloud) * band(0.015, 0.14, y);
 
   vec3 cDark = mix(vec3(0.36, 0.44, 0.54), vec3(0.58, 0.59, 0.62), pow(max(s, 1e-6), 2.5));
-  vec3 cLit  = vec3(1.12, 1.06, 0.96);
-  float litMask = band(0.44, 0.68, cloud) * (0.48 + 0.52 * pow(max(s, 1e-6), 2.0));
-  col = mix(col, mix(cDark, cLit, litMask), vapor * 0.84);
+  vec3 cLit  = vec3(1.14, 1.08, 0.98);
+  float litMask = band(0.42, 0.66, cloud) * (0.50 + 0.50 * pow(max(s, 1e-6), 1.8));
+  col = mix(col, mix(cDark, cLit, litMask), vapor * 0.86);
 
   float sunGain = neutral ? 0.18 : 1.0;
   col += sunGain * (vec3(0.42, 0.30, 0.15) * pow(max(s, 1e-6), 24.0)
@@ -462,9 +502,9 @@ void main() {
     eye = CLOSE;
     look = CLOOK;
   } else if (uView == 2) {
-    float pm, sm, mm;
-    float revGround = macroPavementH(REV_XZ, pm, sm, mm);
-    eye = vec3(REV_XZ.x, revGround + 4.4, REV_XZ.y);
+    float pm, sm, scm, mm;
+    float revGround = macroPavementH(REV_XZ, pm, sm, scm, mm);
+    eye = vec3(REV_XZ.x, revGround + 4.8, REV_XZ.y);
     look = RLOOK;
   }
   if (length(uEye - uTarget) > 0.001) {
@@ -500,17 +540,17 @@ void main() {
   float lo = 0.0;
   bool hit = false;
   int steps = 0;
-  float ceiling = 86.0;
+  float ceiling = 90.0;
   if (eye.y > ceiling && rd.y >= 0.0) {
     t = FAR + 1.0;
   } else if (eye.y > ceiling && rd.y < 0.0) {
     t = (ceiling - eye.y) / rd.y;
   }
 
-  int maxSteps = uReference ? 280 : 210;
-  float stepMul = uReference ? 0.45 : 0.60;
+  int maxSteps = uReference ? 290 : 235;
+  float stepMul = uReference ? 0.44 : 0.52;
 
-  for (int i = 0; i < 280; i++) {
+  for (int i = 0; i < 290; i++) {
     steps = i;
     if (i >= maxSteps || t > FAR) break;
     vec3 p = eye + t * rd;
@@ -519,7 +559,7 @@ void main() {
       break;
     }
     float d = mapDist(p);
-    float hitEps = max(0.004, t * (uReference ? 0.00045 : 0.00095));
+    float hitEps = max(0.0035, t * (uReference ? 0.00042 : 0.00088));
     if (d <= hitEps || (i == maxSteps - 1 && d < 0.30)) {
       if (d < 0.0) {
         float a = lo, b = t;
@@ -529,6 +569,8 @@ void main() {
           else b = m;
         }
         t = b;
+      } else {
+        t += d;
       }
       hit = true;
       break;
@@ -549,29 +591,43 @@ void main() {
     float normEps = max(0.005, footprint * (uReference ? 0.58 : 0.95));
     vec3 N = calcNormal(p, normEps);
 
+    // Multi-scale Nyquist-filtered karst limestone & distant upland fell micro-normals
     float fade1 = 1.0 - band(0.05, 0.38, footprint);
     float fade2 = 1.0 - band(0.012, 0.12, footprint);
     vec2 gPos = p.xz * 4.2 + vec2(p.y * 2.2, -p.y * 1.4);
     float g0 = fbm3(gPos);
     float gx = fbm3(gPos + vec2(0.06, 0.0)) - g0;
     float gz = fbm3(gPos + vec2(0.0, 0.06)) - g0;
-    float pitScale = (info.matType < 0.5) ? 0.18 : (info.matType < 1.5 ? 0.28 : 0.32);
+    float pitScale = (info.matType < 0.5) ? 0.18 : (info.matType < 1.5 ? 0.28 : 0.34);
     N = normalize(N + vec3(gx, 0.0, gz) * pitScale * fade1);
+
+    // Subtle macro rock/heather/scree normal breakup on distant fells (eliminates airbrushed plastic hill look!)
+    if (info.matType > 2.5) {
+      vec2 fp = p.xz * 0.16;
+      float f0 = fbm3(fp);
+      float fx = fbm3(fp + vec2(0.15, 0.0)) - f0;
+      float fz = fbm3(fp + vec2(0.0, 0.15)) - f0;
+      float fellBump = band(0.02, 0.45, info.moorMask + info.screeMask) * (1.0 - band(0.4, 2.2, footprint));
+      N = normalize(N + vec3(fx, 0.0, fz) * 0.65 * fellBump);
+    }
 
     float sz = info.strataZ;
     float fineG = fbm3(p.xz * 7.2 + vec2(p.y * 3.4, 0.0));
     float clintVar = hash12(info.clintId + vec2(8.3, 21.7));
+    float clintCool = hash12(info.clintId + vec2(-14.2, 5.9));
 
-    // 1) Bare weathered pale silver-ivory Carboniferous limestone clints
-    vec3 paleLimestone = mix(vec3(0.46, 0.47, 0.44), vec3(0.66, 0.65, 0.60), clintVar * 0.45 + 0.55 * fbm3(p.xz * 0.42));
-    vec3 runnelTint = vec3(0.30, 0.31, 0.31);
-    vec3 clintCol = mix(runnelTint, paleLimestone, 0.45 + 0.55 * info.fluteCrest);
+    // 1) Bare weathered pale silver-ivory & blue-grey Carboniferous limestone clints
+    vec3 coolLimestone = vec3(0.42, 0.45, 0.46);
+    vec3 warmLimestone = vec3(0.67, 0.65, 0.59);
+    vec3 paleLimestone = mix(coolLimestone, warmLimestone, clintVar * 0.48 + 0.52 * fbm3(p.xz * 0.40));
+    vec3 runnelTint = mix(vec3(0.27, 0.29, 0.30), vec3(0.32, 0.32, 0.30), clintCool);
+    vec3 clintCol = mix(runnelTint, paleLimestone, 0.44 + 0.56 * info.fluteCrest);
     float vein = 1.0 - band(0.0, 0.055, abs(fbm3(p.xz * 1.35 + vec2(4.2, -7.1)) - 0.52));
     clintCol = mix(clintCol, vec3(0.76, 0.75, 0.70), vein * 0.30 * fade1);
-    float lichen = band(0.64, 0.86, fbm3(p.xz * 1.15 - vec2(5.1, 2.8))) * band(0.75, 0.96, N.y);
-    clintCol = mix(clintCol, vec3(0.42, 0.41, 0.28), lichen * 0.28);
+    float lichen = band(0.60, 0.84, fbm3(p.xz * 1.15 - vec2(5.1, 2.8))) * band(0.75, 0.96, N.y);
+    clintCol = mix(clintCol, vec3(0.40, 0.39, 0.25), lichen * 0.32);
     float rimDamp = 1.0 - band(0.04, 0.32, min(info.dMaster, info.dCross));
-    clintCol *= mix(1.0, 0.82, rimDamp * 0.50);
+    clintCol *= mix(1.0, 0.80, rimDamp * 0.52);
 
     // 2) Vertical stratified grike wall
     float bedTone = 0.5 + 0.5 * sin(sz * 6.8);
@@ -584,36 +640,48 @@ void main() {
     float mossPatch = band(0.28, 0.68, fbm3(p.xz * 2.8 + vec2(1.9, -4.2)));
     vec3 humusCol = mix(vec3(0.068, 0.064, 0.056), vec3(0.14, 0.13, 0.11), fineG);
     vec3 creviceMoss = mix(vec3(0.052, 0.148, 0.040), vec3(0.115, 0.225, 0.062), fbm3(p.xz * 6.5));
-    vec3 floorCol = mix(humusCol, creviceMoss, mossPatch * 0.76);
+    vec3 floorCol = mix(humusCol, creviceMoss, mossPatch * 0.78);
 
-    // 4) Middle-distance stratified limestone scars & Yorkshire/Burren emerald-olive moorland hills
-    float scarBed = 0.5 + 0.5 * sin(sz * 3.6);
-    float scarPart = exp(-sq((mod(sz + 0.2, 1.55) - 0.78) / 0.14));
-    vec3 scarRock = mix(vec3(0.36, 0.37, 0.36), vec3(0.58, 0.58, 0.53), scarBed);
-    scarRock = mix(scarRock, vec3(0.16, 0.17, 0.17), scarPart * 0.60);
-    float cliffStreak = band(0.42, 0.74, fbm3(vec2(p.x * 0.22 + p.z * 0.14, p.y * 0.06)));
-    scarRock *= 1.0 - 0.34 * cliffStreak * (1.0 - band(0.50, 0.85, N.y));
+    // 4) Malham-style curved stratified limestone scar cliff, angular limestone scree apron & textured moorland fells!
+    float scarBed = 0.5 + 0.5 * sin(sz * 3.2);
+    float scarPart = exp(-sq((mod(sz + 0.2, 1.75) - 0.88) / 0.14));
+    vec3 scarRock = mix(vec3(0.32, 0.34, 0.34), vec3(0.56, 0.55, 0.50), scarBed);
+    scarRock = mix(scarRock, vec3(0.13, 0.14, 0.15), scarPart * 0.68);
+    // Authentic Malham Cove dark rainwater & algae vertical seepage streaks + weathered grey rock variation
+    float cliffStreak = band(0.32, 0.70, fbm3(vec2(p.x * 0.26 + p.z * 0.18, p.y * 0.040)));
+    float cliffWeather = fbm4(vec2(p.x * 0.12, p.y * 0.18 + p.z * 0.08));
+    float cliffJoint = 1.0 - band(0.0, 0.16, abs(fract(dot(p.xz, DIR_A) * 0.15 + 0.3 * fbm3(p.xz * 0.08)) - 0.5));
+    scarRock *= (0.76 + 0.32 * cliffWeather);
+    scarRock *= 1.0 - 0.45 * cliffStreak * (1.0 - band(0.45, 0.82, N.y));
+    scarRock *= 1.0 - 0.34 * cliffJoint * info.scarMask;
 
-    // Natural Yorkshire Dales / Burren upland grass & heather moorland (zero artificial hillside stripes!)
-    float moorPatch = fbm4(p.xz * 0.022 + vec2(3.1, -1.9));
-    vec3 moorGreen  = vec3(0.095, 0.165, 0.055);
-    vec3 moorOlive  = vec3(0.18, 0.20, 0.082);
-    vec3 moorHeather = vec3(0.20, 0.15, 0.095);
-    vec3 uplandTurf = mix(moorGreen, moorOlive, band(0.25, 0.65, moorPatch));
-    uplandTurf = mix(uplandTurf, moorHeather, band(0.62, 0.88, moorPatch) * 0.65);
+    // Angular grey-buff limestone scree apron banking against the cliff foot
+    float screeGrain = fbm4(p.xz * 0.85 + vec2(2.1, -3.7));
+    vec3 screeCol = mix(vec3(0.28, 0.29, 0.28), vec3(0.54, 0.53, 0.49), screeGrain);
 
-    // Steep scar risers stay bare stratified limestone; gentle benches & distant hillsides are lush Yorkshire/Burren moorland
-    // with discontinuous natural pale limestone crags only where slope gets truly steep (N.y < 0.64)!
-    float steepRock = 1.0 - band(0.46, 0.66, N.y);
-    float cragExposure = band(0.44, 0.72, fbm3(p.xz * 0.032 + vec2(-3.1, 4.7)));
-    float distantTurf = info.moorMask * (1.0 - steepRock * (0.45 + 0.55 * cragExposure));
-    float benchGrass = band(0.68, 0.88, N.y) * band(26.0, 52.0, length(p.xz));
-    float screeRamp = band(0.44, 0.74, fbm3(p.xz * 0.065 + vec2(-2.4, 5.1))) * (1.0 - steepRock);
-    float turfWeight = sat(max(distantTurf, benchGrass) * (1.0 - info.scarMask * (0.90 - 0.42 * screeRamp)));
-    // Soften high-frequency horizontal stripes on distant moorland hills so hills look authentically grassy & rocky
-    vec3 distRock = mix(vec3(0.32, 0.34, 0.33), vec3(0.50, 0.50, 0.47), fbm3(p.xz * 0.09));
-    vec3 rockChoice = mix(scarRock, distRock, band(75.0, 140.0, length(p.xz)));
-    vec3 farCol = mix(rockChoice, uplandTurf, turfWeight);
+    // Richly textured Yorkshire Dales / Burren upland fells (emerald pasture, dark olive-russet heather, peat & limestone crags!)
+    float fellMacroTex = fbm4(p.xz * 0.025 + vec2(3.1, -1.9));
+    float fellMidTex   = fbm3(p.xz * 0.11 - vec2(5.4, 2.7));
+    float fellMicroTex = fbm3(p.xz * 0.38 + vec2(1.2, -6.3));
+    vec3 fellGrass   = vec3(0.105, 0.175, 0.058);
+    vec3 fellOlive   = vec3(0.195, 0.215, 0.082);
+    vec3 fellHeather = vec3(0.165, 0.118, 0.085); // rich dark purple-brown heather & peat moorland
+    vec3 fellBracken = vec3(0.26, 0.18, 0.088);
+    vec3 uplandTurf = mix(fellGrass, fellOlive, band(0.24, 0.62, fellMacroTex));
+    uplandTurf = mix(uplandTurf, fellHeather, band(0.52, 0.82, fellMidTex) * 0.72);
+    uplandTurf = mix(uplandTurf, fellBracken, band(0.64, 0.88, fellMacroTex * 0.5 + fellMicroTex * 0.5) * 0.45);
+    uplandTurf *= 0.82 + 0.36 * fellMicroTex;
+
+    // Discontinuous grey limestone crag outcrops breaking through steeper upland fell shoulders!
+    float steepRock = 1.0 - band(0.48, 0.72, N.y);
+    float cragPatch = band(0.42, 0.72, fbm3(p.xz * 0.036 + vec2(-3.1, 4.7)));
+    vec3 distRock = mix(vec3(0.32, 0.34, 0.34), vec3(0.55, 0.54, 0.50), fellMicroTex);
+    vec3 fellSurface = mix(uplandTurf, distRock, sat(steepRock * (0.45 + 0.55 * cragPatch)));
+
+    // Combine scar cliff, angular scree apron, grassy upper scar crown, and distant textured fells
+    float scarTopGrass = band(0.72, 0.90, N.y) * (1.0 - info.scarMask) * band(28.0, 52.0, length(p.xz));
+    vec3 farCol = mix(scarRock, screeCol, info.screeMask * (1.0 - info.scarMask * 0.7));
+    farCol = mix(farCol, fellSurface, sat(max(info.moorMask, scarTopGrass * 0.88) * (1.0 - info.scarMask * 0.92)));
 
     vec3 albedo = (info.matType < 0.5) ? clintCol
                 : (info.matType < 1.5) ? wallCol
@@ -624,7 +692,7 @@ void main() {
     float wet = sat(uOpen);
     albedo *= mix(1.0, 0.64, wet * (0.60 + 0.40 * band(0.3, 0.9, N.y)));
 
-    // Consistent soft raymarched shadows (prompt.md H.4) with tight grike-wall occlusion
+    // Consistent soft raymarched shadows (prompt.md H.4)
     float vis = 1.0;
     float shT = 0.035;
     vec3 shOrigin = p + N * 0.025;
@@ -640,7 +708,6 @@ void main() {
       shT += clamp(h * 0.50, 0.028 + 0.020 * shT, 0.52 + 0.18 * shT);
     }
     vis = sat(vis);
-    // Clean geometric shadow clamp deep inside narrow vertical grikes (prevents any sub-pixel rim leak)
     vis *= 1.0 - band(0.38, 1.05, info.grikeDepth) * (1.0 - band(0.45, 0.80, sun.y));
 
     // 4-tap consistent SDF cavity AO
@@ -701,7 +768,8 @@ void main() {
       vec3 clintC = mix(vec3(0.36, 0.68, 0.92), vec3(0.92, 0.97, 1.0), info.fluteCrest * 0.65);
       vec3 wallC  = vec3(0.24, 0.20, 0.74);
       vec3 floorC = vec3(0.16, 0.76, 0.42);
-      vec3 scarC  = mix(vec3(0.86, 0.56, 0.22), vec3(0.28, 0.58, 0.38), info.moorMask * 0.65);
+      vec3 scarC  = mix(vec3(0.86, 0.56, 0.22), vec3(0.76, 0.34, 0.46), info.screeMask * 0.75);
+      scarC = mix(scarC, vec3(0.28, 0.58, 0.38), info.moorMask * 0.75);
       vec3 zone = (info.matType < 0.5) ? clintC
                 : (info.matType < 1.5) ? wallC
                 : (info.matType < 2.5) ? floorC
