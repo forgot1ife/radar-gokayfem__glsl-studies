@@ -169,7 +169,10 @@ ArchHit evalArchKeystones(vec3 p) {
         );
 
         float dEll = sdEllipsoid(q, rad);
-        float facet = 0.0028 * sin(q.x * 54.0 + fi) * cos(q.y * 50.0 - fi * 2.0);
+        // Natural river-stone faceted cleavage & sedimentary flattening (eliminates smooth egg look!)
+        float facet = 0.0046 * sin(q.x * 56.0 + fi * 1.3) * cos(q.y * 48.0 - fi * 2.1)
+                    + 0.0034 * sin((q.x + q.z) * 44.0 + fi * 3.1)
+                    + 0.0020 * (vnoise2(q.xy * 78.0 + vec2(fi * 5.7, 2.3)) - 0.5);
         float dGrain = dEll + facet;
 
         if (dGrain < res.d) {
@@ -265,7 +268,9 @@ PackHit evalWholePebbles(vec3 p, float freq, int zone) {
                     float archAng = (zone == 0) ? atan(-0.42 * cW.x) : (rnd.y - 0.5) * 1.2;
                     q.xy = rot2(-archAng + (rnd.z - 0.5) * 0.5) * q.xy;
                     vec3 eRad = vec3(rPeb * 1.12, rPeb * 0.88, rPeb * 0.98);
-                    float d = sdEllipsoid(q, eRad);
+                    // Subtle faceted stone angularity on every packed river pebble
+                    float rockFacet = 0.0026 * sin(q.x * 62.0 + rnd.x * 9.0) * cos(q.y * 58.0 + rnd.y * 7.0);
+                    float d = sdEllipsoid(q, eRad) + rockFacet;
 
                     if (d < d1) {
                         d2 = d1;
@@ -480,7 +485,8 @@ MapRes mapHero(vec3 p) {
                 best.centerW = pk.centerW;
                 best.crevice = pk.crevice;
             }
-            float dConeCore = max(max(p.y - (pileH - 0.055), 0.055 - p.y), rXZ - 0.24);
+            // Keep inner backing strictly deep inside pile apex so ZERO flat core shows at pile rim!
+            float dConeCore = max(max(p.y - (pileH - 0.072), 0.068 - p.y), rXZ - 0.18);
             if (dConeCore < best.d) {
                 best.d = dConeCore;
                 best.mat = 5;
@@ -488,6 +494,32 @@ MapRes mapHero(vec3 p) {
         } else if (dPileBound - 0.02 < best.d) {
             best.d = dPileBound - 0.02;
             best.mat = 4;
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // 6. Scattered Stray Bounced Pebbles Across the Catch Tray Floor
+    // -------------------------------------------------------------------------
+    if (p.y > 0.045 && p.y < 0.12 && abs(p.x) < 0.86 && abs(p.z) < 0.39) {
+        for (int i = 0; i < 12; i++) {
+            float fi = float(i);
+            float ang = fi * 2.39996 + 0.4;
+            float dist = 0.36 + 0.36 * hash11(fi * 11.7 + 2.3);
+            vec2 sXZ = vec2(cos(ang) * dist * 1.25, sin(ang) * dist * 0.72);
+            if (abs(sXZ.x) > 0.84 || abs(sXZ.y) > 0.35) continue;
+            float rS = 0.016 + 0.008 * hash11(fi * 7.3);
+            vec3 cW = vec3(sXZ.x, 0.056 + rS * 0.75, sXZ.y);
+            vec3 q = p - cW;
+            q.xz = rot2(fi * 1.7) * q.xz;
+            float dS = sdEllipsoid(q, vec3(rS * 1.2, rS * 0.78, rS));
+            if (dS < best.d) {
+                best.d = dS;
+                best.mat = 4;
+                best.aux = 0.5;
+                best.cellId = vec3(fi * 19.1, 4.7, 8.3);
+                best.centerW = cW;
+                best.crevice = 1.0;
+            }
         }
     }
 
@@ -747,33 +779,47 @@ void main() {
                     ? hash33(vec3(m.aux * 3.1 + 1.7, m.aux * 7.3 + 2.1, m.aux * 5.9))
                     : hash33(m.cellId);
 
-                // Clean SDF surface normal + subtle stone micro-grain relief
-                float mX = fbm2((p.xy - m.centerW.xy) * 65.0 + rnd.xy * 12.0) - 0.5;
-                float mY = fbm2((p.yz - m.centerW.yz) * 65.0 + rnd.yz * 12.0) - 0.5;
-                vec3 gN = normalize(N + vec3(mX, mY, mX * 0.5) * 0.16);
+                // Tactile rocky stone normal: multi-scale mineral grain + sedimentary micro-pitting
+                vec3 loc = p - m.centerW;
+                float mX = fbm2(loc.xy * 75.0 + rnd.xy * 14.0) - 0.5;
+                float mY = fbm2(loc.yz * 75.0 + rnd.yz * 14.0) - 0.5;
+                float grit = (vnoise2(loc.xz * 190.0 + rnd.zx * 23.0) - 0.5) * 0.65;
+                vec3 gN = normalize(N + vec3(mX + grit, mY - grit * 0.6, mX * 0.5 + grit * 0.5) * 0.28);
 
                 vec3 albedo = mineralGrainColor(rnd, isArch);
-                float mineralTex = fbm2(p.xy * 28.0 + rnd.xy * 15.0);
-                albedo *= mix(0.84, 1.14, mineralTex);
+                // Sedimentary stratification + fine mineral crystal speckling inside every stone
+                float strata = 0.5 + 0.5 * sin(dot(loc, normalize(rnd - 0.5 + vec3(0.01))) * 95.0 + fbm2(loc.xy * 36.0) * 3.0);
+                float speck = vnoise2(loc.xy * 185.0 + rnd.xy * 31.0);
+                float mineralTex = fbm2(p.xy * 32.0 + rnd.xy * 15.0);
+                albedo *= mix(0.82, 1.15, mineralTex) * mix(0.90, 1.10, strata);
+                albedo = mix(albedo, albedo * vec3(0.58, 0.55, 0.52), smoothstep(0.76, 0.92, speck) * 0.45);
+                // Hairline quartz mineral veins on ~30% of stones
+                if (rnd.z > 0.70) {
+                    float vein = smoothstep(0.0045, 0.0008, abs(loc.x * 0.7 - loc.y * 0.6 + 0.008 * sin(loc.z * 70.0)));
+                    albedo = mix(albedo, vec3(0.88, 0.85, 0.78), vein * 0.55);
+                }
 
                 if (isArch) {
-                    float contactWear = smoothstep(0.75, 0.30, ao);
-                    albedo = mix(albedo, vec3(0.86, 0.78, 0.66), contactWear * 0.20);
+                    // Subtle chalky mineral-abrasion contact powder right at jammed stone-to-stone & wall friction cusps!
+                    float contactWear = smoothstep(0.72, 0.24, ao);
+                    albedo = mix(albedo, vec3(0.84, 0.76, 0.64), contactWear * 0.26);
                 }
 
                 if (uLightMode == 1) {
-                    albedo = vec3(mix(isArch ? 0.54 : 0.40, isArch ? 0.76 : 0.62, rnd.y));
+                    albedo = vec3(mix(isArch ? 0.54 : 0.40, isArch ? 0.76 : 0.62, rnd.y) * mix(0.90, 1.10, strata));
                 }
 
-                float rough = mix(0.42, 0.66, rnd.z);
-                float totalAO = ao * mix(0.55, 1.04, m.crevice);
+                float rough = mix(0.52, 0.76, rnd.z);
+                float totalAO = ao * mix(0.50, 1.04, m.crevice);
 
                 float diffK = orenNayar(gN, V, keyDir, rough) * shKey;
                 float diffF = orenNayar(gN, V, fillDir, rough);
                 float diffR = orenNayar(gN, V, rimDir, rough);
 
                 vec3 Hk = normalize(keyDir + V);
-                float specK = ggxD(max(dot(gN, Hk), 0.0), rough * 0.80) * fresnelSchlick(max(dot(Hk, V), 0.0), 0.045) * 0.28 * shKey;
+                float specK = ggxD(max(dot(gN, Hk), 0.0), rough * 0.78) * fresnelSchlick(max(dot(Hk, V), 0.0), 0.045) * 0.24 * shKey;
+                // Subtle quartz micro-facet glints on crushed rock grains
+                float glint = pow(max(dot(gN, Hk), 0.0), 64.0) * smoothstep(0.68, 0.95, speck) * 0.55 * shKey;
 
                 float wrapK = max(0.0, (dot(N, keyDir) + 0.42) / 1.42);
                 vec3 bounceTint = (uLightMode == 1) ? vec3(0.42) : vec3(0.68, 0.46, 0.26);
@@ -788,7 +834,7 @@ void main() {
                     rimCol * diffR / PI * 0.40 +
                     envD
                 );
-                col += multiBounce + keyCol * specK + envS;
+                col += multiBounce + keyCol * (specK + glint) + envS;
 
                 if (uLightMode == 3) {
                     float rimF = pow(1.0 - max(dot(N, V), 0.0), 3.0);
@@ -802,19 +848,26 @@ void main() {
                 float metallic;
                 float rough;
                 if (m.mat == 1) {
-                    float brush = fbm2(vec2(p.x * 8.0 + p.z * 8.0, p.y * 42.0));
-                    baseCol = mix(vec3(0.14, 0.16, 0.185), vec3(0.22, 0.245, 0.275), brush);
-                    float innerDust = smoothstep(0.06, -0.02, abs(p.x) - hopperInnerHalfX(p.y)) * smoothstep(THROAT_Y - 0.1, THROAT_Y + 0.3, p.y);
-                    baseCol = mix(baseCol, vec3(0.38, 0.33, 0.27), innerDust * 0.28);
-                    metallic = mix(0.76, 0.35, innerDust * 0.5);
-                    rough = mix(0.34, 0.54, brush);
-                    if (uLightMode == 1) baseCol = vec3(mix(0.20, 0.30, brush));
+                    // Vertical grain-abrasion brush tracks along inner hopper walls + brushed gunmetal frame
+                    float brush = fbm2(vec2(p.x * 10.0 + p.z * 10.0, p.y * 55.0));
+                    float vScratch = vnoise2(vec2(p.x * 95.0, p.y * 8.0));
+                    baseCol = mix(vec3(0.13, 0.15, 0.175), vec3(0.22, 0.245, 0.275), brush * 0.7 + vScratch * 0.3);
+                    float innerDust = smoothstep(0.08, -0.02, abs(p.x) - hopperInnerHalfX(p.y)) * smoothstep(THROAT_Y - 0.14, THROAT_Y + 0.35, p.y);
+                    // Subtle warm sandstone dust trail on the rear back-wall directly behind the open throat
+                    float throatGlow = smoothstep(0.36, 0.0, abs(p.x)) * smoothstep(0.32, 0.0, abs(p.y - THROAT_Y));
+                    baseCol = mix(baseCol, vec3(0.40, 0.34, 0.27), (innerDust * 0.30 + throatGlow * 0.14));
+                    metallic = mix(0.78, 0.36, innerDust * 0.5);
+                    rough = mix(0.32, 0.52, brush);
+                    if (uLightMode == 1) baseCol = vec3(mix(0.19, 0.29, brush));
                 } else {
-                    float brush = vnoise2(p.xy * 55.0);
-                    baseCol = mix(vec3(0.70, 0.53, 0.25), vec3(0.82, 0.65, 0.34), brush);
+                    // Machined satin brass cutaway trim with engraved millimeter scale ticks near throat!
+                    float brush = vnoise2(p.xy * 65.0);
+                    baseCol = mix(vec3(0.68, 0.51, 0.23), vec3(0.82, 0.64, 0.33), brush);
+                    float tick = smoothstep(0.006, 0.001, abs(fract(p.y * 12.0) - 0.5) / 12.0) * step(p.y, THROAT_Y + 0.72) * step(THROAT_Y - 0.04, p.y);
+                    baseCol = mix(baseCol, vec3(0.24, 0.18, 0.09), tick * 0.55);
                     metallic = 0.88;
-                    rough = 0.26;
-                    if (uLightMode == 1) baseCol = vec3(0.60);
+                    rough = 0.25;
+                    if (uLightMode == 1) baseCol = vec3(mix(0.58, 0.28, tick * 0.55));
                 }
 
                 vec3 F0 = mix(vec3(0.04), baseCol, metallic);

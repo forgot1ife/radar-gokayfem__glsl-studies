@@ -298,10 +298,11 @@ ChainHit evalFilingChains(vec3 p) {
                 }
             }
 
-            // Granular packed base heap of clumped filings piled tightly around each pole shoe
-            float heapR = 0.24 + 0.04 * fbm2(vec2(phi * 3.0, rPole * 9.0));
-            float heapJag = 0.012 * (fbm2(q.xz * 38.0 + sideSign * 7.0) - 0.5);
-            float dBaseHeap = length(vec3(q.x, q.y * 1.35 + 0.04, q.z)) - heapR + heapJag;
+            // Granular packed base heap of clumped filings piled tightly on top of each pole shoe
+            // (trimmed slightly tighter so the chamfered machined pole blocks & N/S collars read clearly!)
+            float heapR = 0.195 + 0.032 * fbm2(vec2(phi * 3.0, rPole * 9.0));
+            float heapJag = 0.011 * (fbm2(q.xz * 42.0 + sideSign * 7.0) - 0.5);
+            float dBaseHeap = length(vec3(q.x, q.y * 1.42 + 0.02, q.z)) - heapR + heapJag;
             if (dBaseHeap < res.d) {
                 res.d = dBaseHeap;
                 res.chainId = 999.0 + sideSign;
@@ -312,52 +313,55 @@ ChainHit evalFilingChains(vec3 p) {
     }
 
     // -------------------------------------------------------------------------
-    // C. Outer Aligned Iron-Filing Streaks Lying Flat on the Ceramic Deck
+    // C. Outer Crisp Needle-Like Iron-Filing Chains Aligned on the Ceramic Deck
     // -------------------------------------------------------------------------
-    // Outside the pole crowns, loose dark iron shavings align tangent to horizontal dipole lines!
-    if (p.y < 0.048 && p.y > -0.01) {
+    // Two staggered fine-density grids of razor-crisp metallic iron-shaving needle clusters
+    // aligned strictly tangent to horizontal dipole lines (no chunky rounded worms!)
+    if (p.y < 0.038 && p.y > -0.01) {
         float dToPoles = min(length(p.xz - vec2(-POLE_X, 0.0)), length(p.xz - vec2(POLE_X, 0.0)));
         float outerR = length(p.xz);
-        if (dToPoles > 0.24 && outerR < 1.72) {
-            // Compute local 2D dipole field tangent on the ceramic plate
-            vec3 B = evalDipoleB(vec3(p.x, 0.03, p.z));
-            vec2 bDir = normalize(B.xz + vec2(1e-5));
-            vec2 bPerp = vec2(-bDir.y, bDir.x);
+        if (dToPoles > 0.25 && outerR < 1.78) {
+            for (int lay = 0; lay < 2; lay++) {
+                float freq = (lay == 0) ? 14.5 : 22.0;
+                vec2 shift = (lay == 0) ? vec2(0.0) : vec2(0.37, 0.61);
+                vec2 sp = p.xz * freq + shift;
+                vec2 ip = floor(sp);
 
-            // Evaluate 3x3 cell grid of aligned iron-shaving needle clusters
-            float freq = 10.5;
-            vec2 sp = p.xz * freq;
-            vec2 ip = floor(sp);
+                for (int dz = -1; dz <= 1; dz++) {
+                    for (int dx = -1; dx <= 1; dx++) {
+                        vec2 cid = ip + vec2(float(dx), float(dz));
+                        vec3 rnd = hash33(vec3(cid, 31.7 + float(lay) * 43.1));
+                        vec2 cXZ = (cid - shift + 0.14 + 0.72 * rnd.xy) / freq;
+                        float cDist = length(cXZ);
+                        // Keep outer filings clear of the exposed pole shoes and center ruler bar
+                        float cPoleD = min(length(cXZ - vec2(-POLE_X, 0.0)), length(cXZ - vec2(POLE_X, 0.0)));
+                        if (cPoleD < 0.27) continue;
+                        if (abs(cXZ.x) < POLE_X - 0.15 && abs(cXZ.y - 0.29) < 0.045) continue;
+                        if (rnd.z > smoothstep(1.80, 0.50, cDist) * (lay == 0 ? 0.90 : 0.72)) continue;
 
-            for (int dz = -1; dz <= 1; dz++) {
-                for (int dx = -1; dx <= 1; dx++) {
-                    vec2 cid = ip + vec2(float(dx), float(dz));
-                    vec3 rnd = hash33(vec3(cid, 31.7));
-                    // Radial field density falloff: sparser further from poles
-                    float cDist = length((cid + 0.5) / freq);
-                    if (rnd.z > smoothstep(1.75, 0.55, cDist) * 0.92) continue;
+                        vec3 Bc = evalDipoleB(vec3(cXZ.x, 0.03, cXZ.y));
+                        vec2 tDir = normalize(Bc.xz + vec2(1e-5));
+                        float twitch = 0.075 * sin(TAU * phase + rnd.x * TAU);
+                        tDir = rot2(twitch) * tDir;
 
-                    vec2 cXZ = (cid + 0.16 + 0.68 * rnd.xy) / freq;
-                    vec3 Bc = evalDipoleB(vec3(cXZ.x, 0.03, cXZ.y));
-                    vec2 tDir = normalize(Bc.xz + vec2(1e-5));
-                    // Slight magnetic twitch with uTime
-                    float twitch = 0.08 * sin(TAU * phase + rnd.x * TAU);
-                    tDir = rot2(twitch) * tDir;
+                        float halfLen = ((lay == 0 ? 0.030 : 0.018) + 0.022 * rnd.x) * smoothstep(1.82, 0.55, cDist);
+                        // Slim, crisp tapered needle radius (2x finer than before!)
+                        float along = dot(p.xz - cXZ, tDir);
+                        float uTip = clamp(abs(along) / max(halfLen, 0.005), 0.0, 1.0);
+                        float rad = (lay == 0 ? 0.0044 : 0.0030) * (1.0 - 0.45 * uTip) + 0.0022 * rnd.y;
 
-                    float halfLen = (0.032 + 0.028 * rnd.x) * smoothstep(1.78, 0.65, cDist);
-                    float rad = 0.0068 + 0.0042 * rnd.y;
+                        vec3 a = vec3(cXZ.x - tDir.x * halfLen, rad * 0.78, cXZ.y - tDir.y * halfLen);
+                        vec3 b = vec3(cXZ.x + tDir.x * halfLen, rad * 0.78, cXZ.y + tDir.y * halfLen);
+                        float dNeedle = sdCapsule(p, a, b, rad);
+                        // Fine granular bead modulation along each needle chain
+                        dNeedle -= 0.0014 * sin(along * 190.0 + rnd.z * 20.0);
 
-                    vec3 a = vec3(cXZ - tDir * halfLen, 0.0).xzy + vec3(0.0, rad * 0.72, 0.0);
-                    vec3 b = vec3(cXZ + tDir * halfLen, 0.0).xzy + vec3(0.0, rad * 0.72, 0.0);
-                    float dNeedle = sdCapsule(p, a, b, rad);
-                    // Slight beaded micro-granularity along each flat filing streak
-                    dNeedle -= 0.0022 * sin(dot(p.xz, tDir) * 140.0 + rnd.z * 20.0);
-
-                    if (dNeedle < res.d) {
-                        res.d = dNeedle;
-                        res.chainId = cid.x * 17.3 + cid.y * 31.9;
-                        res.arcU = dot(p.xz - cXZ, tDir) * 20.0;
-                        res.isLoose = 1.0;
+                        if (dNeedle < res.d) {
+                            res.d = dNeedle;
+                            res.chainId = cid.x * 17.3 + cid.y * 31.9 + float(lay) * 113.0;
+                            res.arcU = along * 25.0;
+                            res.isLoose = 1.0;
+                        }
                     }
                 }
             }
@@ -393,21 +397,21 @@ MapRes mapHero(vec3 p) {
     best.arcU = 0.0;
     best.isLoose = 0.0;
 
-    // 1. Twin Exposed Bipolar Magnet Pole Shoes Emerging Through the Ceramic Plate
+    // 1. Twin Exposed Bipolar Magnet Pole Shoes Emerging Clearly Through the Ceramic Plate
     {
         vec3 pL = p - vec3(-POLE_X, 0.06, 0.0);
         vec3 pR = p - vec3( POLE_X, 0.06, 0.0);
 
-        // Chamfered steel pole tops
-        float dShoeL = sdBox(pL - vec3(0.0, 0.035, 0.0), vec3(0.145, 0.045, 0.175)) - 0.012;
-        float dShoeR = sdBox(pR - vec3(0.0, 0.035, 0.0), vec3(0.145, 0.045, 0.175)) - 0.012;
+        // Chamfered brushed-steel pole shoes (slightly broader & prouder so pole blocks read clearly!)
+        float dShoeL = sdBox(pL - vec3(0.0, 0.042, 0.0), vec3(0.165, 0.048, 0.195)) - 0.012;
+        float dShoeR = sdBox(pR - vec3(0.0, 0.042, 0.0), vec3(0.165, 0.048, 0.195)) - 0.012;
         float dShoes = min(dShoeL, dShoeR);
         best.d = dShoes;
         best.mat = 1;
 
-        // Polarity collar rings recessed around the base of each pole shoe (N = oxide crimson, S = steel blue)
-        float dCollarL = sdBox(pL - vec3(0.0, -0.025, 0.0), vec3(0.178, 0.038, 0.208)) - 0.008;
-        float dCollarR = sdBox(pR - vec3(0.0, -0.025, 0.0), vec3(0.178, 0.038, 0.208)) - 0.008;
+        // Visible anodized N (oxide crimson) & S (cobalt steel) polarity collars framing each pole shoe
+        float dCollarL = sdBox(pL - vec3(0.0, -0.018, 0.0), vec3(0.215, 0.042, 0.245)) - 0.008;
+        float dCollarR = sdBox(pR - vec3(0.0, -0.018, 0.0), vec3(0.215, 0.042, 0.245)) - 0.008;
         if (dCollarL < best.d) {
             best.d = dCollarL;
             best.mat = 2;
@@ -417,8 +421,8 @@ MapRes mapHero(vec3 p) {
             best.mat = 3;
         }
 
-        // Subtle recessed brushed-brass calibration ruler bar embedded flush between the poles
-        float dBar = sdBox(p - vec3(0.0, 0.004, 0.28), vec3(POLE_X - 0.18, 0.006, 0.028)) - 0.002;
+        // Precision brushed-steel calibration ruler bar embedded cleanly between the two poles
+        float dBar = sdBox(p - vec3(0.0, 0.005, 0.29), vec3(POLE_X - 0.19, 0.006, 0.026)) - 0.002;
         if (dBar < best.d) {
             best.d = dBar;
             best.mat = 1;
@@ -458,12 +462,12 @@ vec3 calcNormal(vec3 p, float eps) {
 
 float calcSoftShadow(vec3 ro, vec3 rd, float tMax, float k) {
     float res = 1.0;
-    float t = 0.015;
-    for (int i = 0; i < 42; i++) {
+    float t = 0.014;
+    for (int i = 0; i < 56; i++) {
         float h = mapHeroDist(ro + rd * t);
-        if (h < 0.0006) return 0.0;
+        if (h < 0.0005) return 0.0;
         res = min(res, k * h / t);
-        t += clamp(h * 0.65, 0.010, 0.14);
+        t += clamp(h * 0.52, 0.006, 0.09);
         if (t > tMax) break;
     }
     return clamp(res, 0.0, 1.0);
@@ -718,15 +722,15 @@ void main() {
                 vec3 shardDir = normalize(bestRel + vec3(1e-5));
                 vec3 gN = normalize(N + (randFacet * 0.34 + shardDir * 0.24) * detailFade);
 
-                // Dark gunmetal / cold-rolled iron filing metallic albedo with inter-shaving crevice darkening
-                vec3 ironDark = vec3(0.075, 0.082, 0.098);
-                vec3 ironBright = vec3(0.24, 0.26, 0.30);
-                vec3 baseCol = mix(ironDark, ironBright, hFlake.x * 0.75 + 0.25 * hash11(m.chainId));
-                if (hFlake.y > 0.86) baseCol = mix(baseCol, vec3(0.26, 0.18, 0.13), 0.45);
-                float shardAO = mix(1.0, mix(0.48, 1.05, flakeEdge), detailFade);
+                // Deep gunmetal-graphite iron filing metallic albedo (richer contrast against bright ceramic deck!)
+                vec3 ironDark = vec3(0.048, 0.054, 0.066);
+                vec3 ironBright = vec3(0.18, 0.20, 0.24);
+                vec3 baseCol = mix(ironDark, ironBright, hFlake.x * 0.72 + 0.28 * hash11(m.chainId));
+                if (hFlake.y > 0.88) baseCol = mix(baseCol, vec3(0.20, 0.14, 0.10), 0.35);
+                float shardAO = mix(1.0, mix(0.42, 1.05, flakeEdge), detailFade);
 
                 if (uLightMode == 1) {
-                    baseCol = vec3(mix(0.10, 0.27, hFlake.x));
+                    baseCol = vec3(mix(0.075, 0.22, hFlake.x));
                 }
 
                 float metallic = 0.86;

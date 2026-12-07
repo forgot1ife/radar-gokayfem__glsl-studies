@@ -348,13 +348,25 @@ MapRes mapHero(vec3 p) {
         vec3 bHalf = vec3(BLOCK_HALF_XZ.x, max(0.02, 0.5 * (topY - 0.062)), BLOCK_HALF_XZ.y);
         float dBlock = sdBox(p - bCenter, bHalf) - 0.006;
 
-        // Subtle organic granular relief on cutaway walls (only when close to block surface)
-        if (dBlock < 0.04 && dBlock > -0.04) {
-            float granBump = (fbm2(vec2(p.x + p.z, p.y) * 28.0) - 0.5) * 0.0085
-                           + (vnoise2(vec2(p.x * 1.3 - p.z, p.y) * 65.0) - 0.5) * 0.0035;
-            // Stratified slight horizontal fluvial bedding lines in the sub-armor profile
-            float bedding = 0.003 * sin(p.y * 46.0 + fbm2(p.xz * 3.5) * 2.5);
+        // Subtle organic granular relief + embedded 3D pea-gravel bumps on the vertical cutaway faces!
+        if (dBlock < 0.045 && dBlock > -0.045) {
+            float granBump = (fbm2(vec2(p.x + p.z, p.y) * 32.0) - 0.5) * 0.0085
+                           + (vnoise2(vec2(p.x * 1.3 - p.z, p.y) * 72.0) - 0.5) * 0.0038;
+            // Stratified horizontal alluvial bedding laminae in sub-armor cross-section
+            float bedding = 0.0038 * sin(p.y * 48.0 + fbm2(p.xz * 3.8) * 2.6);
             dBlock += granBump + bedding;
+
+            // Discrete protruding 3D pea-gravel clasts embedded along the front (+Z) cutaway wall
+            if (p.z > BLOCK_HALF_XZ.y - 0.045 && p.y > 0.09 && p.y < topY - 0.025 && abs(p.x) < BLOCK_HALF_XZ.x - 0.04) {
+                vec2 pCell = floor(vec2(p.x, p.y) * 18.0);
+                vec3 pRnd = hash33(vec3(pCell, 51.3));
+                if (pRnd.z > 0.58) {
+                    vec2 pC = (pCell + 0.22 + 0.56 * pRnd.xy) / 18.0;
+                    float pRad = 0.014 + 0.010 * pRnd.x;
+                    float dPea = sdEllipsoid(p - vec3(pC.x, pC.y, BLOCK_HALF_XZ.y - 0.002), vec3(pRad * 1.25, pRad * 0.82, pRad * 0.85));
+                    dBlock = min(dBlock, dPea);
+                }
+            }
         }
 
         if (dBlock < best.d) {
@@ -518,13 +530,21 @@ vec3 evalRiverCobbleAlbedo(vec3 cid, vec3 lp) {
         // Pale milky quartz cobble
         col = mix(vec3(0.66, 0.64, 0.58), vec3(0.80, 0.77, 0.70), rnd.y);
     } else {
-        // Speckled salt-and-pepper granodiorite cobble
-        float speck = vnoise2(lp.xz * 95.0 + rnd.xy * 19.0);
-        col = mix(vec3(0.22, 0.22, 0.24), vec3(0.74, 0.70, 0.64), smoothstep(0.36, 0.64, speck));
+        // Fine crystalline salt-and-pepper granodiorite cobble (multi-scale quartz + feldspar + dark biotite!)
+        float c1 = vnoise2(lp.xz * 240.0 + rnd.xy * 19.0);
+        float c2 = vnoise2(lp.xy * 360.0 + rnd.yz * 27.0);
+        float c3 = fbm2(lp.xz * 85.0 + rnd.zx * 13.0);
+        vec3 feldspar = mix(vec3(0.66, 0.61, 0.54), vec3(0.76, 0.72, 0.66), c3);
+        vec3 biotite = vec3(0.16, 0.17, 0.19);
+        vec3 quartz = vec3(0.82, 0.81, 0.78);
+        col = mix(feldspar, biotite, smoothstep(0.62, 0.78, c1));
+        col = mix(col, quartz, smoothstep(0.72, 0.86, c2) * 0.55);
     }
 
-    float mineralNoise = fbm2(lp.xz * 35.0 + rnd.yz * 11.0);
-    col *= mix(0.86, 1.12, mineralNoise);
+    // Natural mineral grain mottling + subtle dark algal/silt biofilm tint near cobble underside
+    float mineralNoise = fbm2(lp.xz * 42.0 + rnd.yz * 11.0);
+    float microGrit = vnoise2(lp.xz * 180.0 + rnd.xy * 33.0);
+    col *= mix(0.84, 1.12, mineralNoise) * mix(0.92, 1.08, microGrit);
     return col;
 }
 
@@ -719,14 +739,17 @@ void main() {
                 float specK = ggxD(max(dot(gN, Hk), 0.0), rough) * fresnelSchlick(max(dot(Hk, V), 0.0), f0) * mix(0.30, 0.85, wetness) * shKey;
                 float specR = ggxD(max(dot(gN, Hr), 0.0), rough + 0.08) * fresnelSchlick(max(dot(Hr, V), 0.0), f0) * 0.35;
 
-                // Animated shallow-stream caustics dancing on submerged downstream cobble flanks
+                // Animated shallow-stream caustics & smooth physical capillary waterline meniscus
+                // (eliminates hard waterline step seams across wet cobbles!)
+                float waterMask = smoothstep(-0.008, 0.020, subDepth) * smoothstep(0.18, 0.45, N.y) * (1.0 - openVal);
+                float meniscus = exp(-subDepth * subDepth * 14000.0) * smoothstep(0.15, 0.45, N.y) * (1.0 - openVal);
                 float caust = 0.0;
-                if (subDepth > 0.0 && onTop) {
-                    caust = evalWaterCaustic(p.xz) * smoothstep(0.0, 0.025, subDepth) * shKey * (1.0 - openVal);
+                if (waterMask > 0.01) {
+                    caust = evalWaterCaustic(p.xz) * waterMask * shKey;
                 }
 
                 vec3 envD = evalStudioEnv(gN, uLightMode) * 0.36 * totalAO;
-                vec3 envS = evalStudioEnv(reflect(-V, gN), uLightMode) * fresnelSchlick(max(dot(gN, V), 0.0), f0) * mix(0.24, 0.72, wetness) * totalAO;
+                vec3 envS = evalStudioEnv(reflect(-V, gN), uLightMode) * fresnelSchlick(max(dot(gN, V), 0.0), f0) * mix(0.24, 0.64, wetness) * totalAO;
 
                 col = albedo * totalAO * (
                     keyCol * diffK / PI +
@@ -735,21 +758,25 @@ void main() {
                     envD
                 );
                 col += keyCol * specK + rimCol * specR + envS;
-                vec3 caustTint = (uLightMode == 1) ? vec3(0.45) : vec3(0.45, 0.62, 0.68);
-                col += caustTint * caust * 0.55;
+                vec3 caustTint = (uLightMode == 1) ? vec3(0.42) : vec3(0.45, 0.62, 0.68);
+                col += caustTint * caust * 0.52;
 
-                // Clearcoat flowing water sheen over submerged top surfaces
-                if (subDepth > 0.0 && onTop && openVal < 0.9) {
+                // Smooth clearcoat flowing water sheen + subtle bright capillary meniscus glint at waterline
+                if (waterMask > 0.005 || meniscus > 0.02) {
                     float phase = fract(uTime / 3.0);
                     float wFlowX = sin(p.x * 22.0 - TAU * phase * 2.0 + p.z * 5.0) * 0.08;
                     float wFlowZ = cos(p.z * 26.0 + p.x * 10.0 - TAU * phase * 2.0) * 0.06;
                     vec3 wN = normalize(vec3(wFlowX, 1.0, wFlowZ));
                     float wFres = fresnelSchlick(max(dot(wN, V), 0.0), 0.028);
-                    float wSpec = ggxD(max(dot(wN, Hk), 0.0), 0.075) * wFres * 0.42 * shKey;
-                    // Subtle Beer-Lambert shallow river tint
-                    vec3 absorb = exp(-vec3(2.8, 1.6, 1.2) * max(subDepth, 0.0));
-                    if (uLightMode != 1) col *= mix(vec3(1.0), absorb, 0.45);
-                    col += evalStudioEnv(reflect(-V, wN), uLightMode) * wFres * 0.45 * (1.0 - openVal) + keyCol * wSpec * (1.0 - openVal);
+                    float wSpec = ggxD(max(dot(wN, Hk), 0.0), 0.085) * wFres * 0.38 * shKey;
+                    // Smooth Beer-Lambert shallow river absorption
+                    vec3 absorb = exp(-vec3(2.4, 1.4, 1.1) * max(subDepth, 0.0));
+                    if (uLightMode != 1) col *= mix(vec3(1.0), absorb, 0.42 * waterMask);
+                    vec3 waterAdd = evalStudioEnv(reflect(-V, wN), uLightMode) * wFres * 0.42 + keyCol * wSpec;
+                    col += waterAdd * waterMask;
+                    // Subtle capillary meniscus rim highlight right where water clings to emergent stones
+                    vec3 menCol = (uLightMode == 1) ? vec3(0.30) : vec3(0.32, 0.38, 0.42);
+                    col += menCol * meniscus * (0.28 + 0.55 * shKey) * wFres * 3.0;
                 }
             } else if (m.mat == 2) {
                 // -------------------------------------------------------------

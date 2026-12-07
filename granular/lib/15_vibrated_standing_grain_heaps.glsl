@@ -204,15 +204,15 @@ BeadHit evalGranularBeads(vec3 p, float dishY, float heapH) {
         return res;
     }
 
-    float freq = 34.0; // fine ~15mm visual beads (~0.0145 radius), crisp in both Hero & 2.5x Macro!
-    float rBase = 0.48 / freq;
+    float freq = 34.0; // fine ~15mm visual beads (~0.0148 radius), crisp in both Hero & 2.5x Macro!
+    float rBase = 0.50 / freq;
     float d1 = 1e5;
     float d2 = 1e5;
 
     // Evaluate surface-hugging whole beads when near the heap surface or bare shaker floor
     float surfY = dishY + heapH;
-    if (abs(p.y - surfY) < 0.068 || (heapH < 0.012 && p.y < dishY + 0.055)) {
-        // Two-sublattice BCC packing for crisp contiguous bead slopes
+    if (abs(p.y - surfY) < 0.075 || (heapH < 0.025 && p.y < dishY + 0.065)) {
+        // Two-sublattice BCC packing for solid, contiguous whole-sphere aprons (zero exposed flat core!)
         for (int sub = 0; sub < 2; sub++) {
             vec3 subOff = (sub == 0) ? vec3(0.0) : vec3(0.5, 0.5, 0.5);
             vec3 sp = vec3(p.x, p.y - dishY, p.z) * freq + subOff;
@@ -223,21 +223,21 @@ BeadHit evalGranularBeads(vec3 p, float dishY, float heapH) {
                     for (int x = -1; x <= 1; x++) {
                         vec3 cid = ip + vec3(float(x), float(y), float(z));
                         vec3 rnd = hash33(cid + vec3(float(sub) * 53.1, float(sub) * 17.7, 3.1));
-                        vec3 cLocal = (cid - subOff + 0.24 + 0.52 * rnd) / freq;
+                        vec3 cLocal = (cid - subOff + 0.26 + 0.48 * rnd) / freq;
                         if (length(cLocal.xz) > DISH_R_IN - rBase) continue;
 
                         float cHeapH = evalStandingHeaps(cLocal.xz).height;
-                        float rBead = rBase * (0.86 + 0.24 * rnd.x);
+                        float rBead = rBase * (0.88 + 0.20 * rnd.x);
 
-                        if (cHeapH < 0.006) {
+                        if (cHeapH < 0.008) {
                             // Bare swept metal trough: only sparse scattered individual dancing beads!
                             if (sub == 1 || cid.y != 0.0 || rnd.z > 0.14) continue;
                             float phase = fract(uTime / 3.0);
                             float bounce = 0.012 * abs(sin(TAU * phase * 2.0 + rnd.y * TAU));
                             cLocal.y = rBead + bounce;
                         } else {
-                            // Inside standing grain heap: whole beads up to crest surface
-                            if (cLocal.y < rBead * 0.7 || cLocal.y > cHeapH - rBead * 0.15) continue;
+                            // Inside standing grain heap: extend cleanly down to dish floor so apron is 100% solid beads!
+                            if (cLocal.y < rBead * 0.52 || cLocal.y > cHeapH - rBead * 0.08) continue;
                         }
 
                         vec3 cW = vec3(cLocal.x, dishY + cLocal.y, cLocal.z);
@@ -379,11 +379,10 @@ MapRes mapHero(vec3 p) {
     if (rXZ < DISH_R_IN + 0.03 && p.y > dishY - 0.015 && p.y < dishY + 0.52) {
         HeapEval he = evalStandingHeaps(p.xz);
 
-        // Dense inner packed core recessed ~1.1 bead diameters beneath the heap surface so there are
-        // zero hollow gaps while every visible surface grain is an intact 3D sphere!
-        if (he.height > 0.018) {
-            float dCoreY = p.y - (dishY + he.height - 0.022);
-            float dCore = max(dCoreY * 0.72, rXZ - (DISH_R_IN - 0.012));
+        // Dense inner packed core recessed well beneath outer bead shell (zero peeking at heap base!)
+        if (he.height > 0.036) {
+            float dCoreY = p.y - (dishY + he.height - 0.032);
+            float dCore = max(dCoreY * 0.72, rXZ - (DISH_R_IN - 0.020));
             if (dCore < best.d) {
                 best.d = dCore;
                 best.mat = 5;
@@ -638,42 +637,50 @@ void main() {
 
             if (m.mat == 4) {
                 // -------------------------------------------------------------
-                // Golden-Amber / Bronze-Glass & Mustard Standing Micro-Beads
+                // Luminous Amber-Glass & Natural Mustard/Bronze Standing Micro-Beads
                 // -------------------------------------------------------------
                 vec3 hCell = hash33(m.cellId);
                 vec3 sphN = normalize(p - m.centerW + vec3(1e-6));
+                // Subtle natural seed/glass micro-variation so spheres never look like uniform plastic BBs
+                vec3 locB = (p - m.centerW) * 260.0;
+                float seedTex = fbm2(locB.xy + hCell.xy * 17.0) - 0.5;
+                vec3 gN = normalize(sphN + vec3(seedTex, -seedTex * 0.6, seedTex * 0.4) * 0.075);
 
-                // Rich warm golden-ochre / amber glass-bead palette (striking contrast against dark anodized shaker floor!)
-                vec3 g1 = vec3(0.76, 0.54, 0.18);
-                vec3 g2 = vec3(0.90, 0.68, 0.28);
-                vec3 g3 = vec3(0.58, 0.34, 0.12);
-                vec3 albedo = mix(g1, g2, hCell.x);
-                if (hCell.y < 0.20) albedo = mix(albedo, g3, 0.55);
-                // Slightly brighter sheen on airborne ballistic hopping grains catching light
+                // Rich amber-honey / toasted-mustard / bronze-ochre granular bead palette
+                vec3 gHoney = vec3(0.84, 0.58, 0.17);
+                vec3 gPale  = vec3(0.92, 0.74, 0.34);
+                vec3 gAmber = vec3(0.62, 0.32, 0.09);
+                vec3 gUmber = vec3(0.42, 0.21, 0.07);
+                vec3 albedo = mix(gHoney, gPale, hCell.x);
+                if (hCell.y < 0.26) albedo = mix(albedo, gAmber, 0.68);
+                else if (hCell.y > 0.90) albedo = mix(albedo, gUmber, 0.55);
+                albedo *= 0.90 + 0.20 * (seedTex + 0.5);
                 if (m.aux > 0.5) albedo *= 1.12;
 
                 if (uLightMode == 1) {
-                    albedo = vec3(mix(0.52, 0.78, hCell.x));
+                    albedo = vec3(mix(0.48, 0.78, hCell.x));
                 }
 
-                float rough = mix(0.20, 0.34, hCell.z);
-                float totalAO = ao * mix(0.56, 1.04, m.crevice);
+                float rough = mix(0.14, 0.30, hCell.z);
+                float totalAO = ao * mix(0.52, 1.04, m.crevice);
 
-                float diffK = orenNayar(sphN, V, keyDir, rough + 0.18) * shKey;
-                float diffF = orenNayar(sphN, V, fillDir, rough + 0.18);
-                float diffR = orenNayar(sphN, V, rimDir, rough + 0.18);
+                float diffK = orenNayar(gN, V, keyDir, rough + 0.16) * shKey;
+                float diffF = orenNayar(gN, V, fillDir, rough + 0.16);
+                float diffR = orenNayar(gN, V, rimDir, rough + 0.16);
 
                 vec3 Hk = normalize(keyDir + V);
                 vec3 Hr = normalize(rimDir + V);
-                float specK = ggxD(max(dot(sphN, Hk), 0.0), rough) * fresnelSchlick(max(dot(Hk, V), 0.0), 0.055) * 0.52 * shKey;
-                float specR = ggxD(max(dot(sphN, Hr), 0.0), rough + 0.06) * fresnelSchlick(max(dot(Hr, V), 0.0), 0.055) * 0.30;
+                float specK = ggxD(max(dot(gN, Hk), 0.0), rough) * fresnelSchlick(max(dot(Hk, V), 0.0), 0.062) * 0.62 * shKey;
+                float specR = ggxD(max(dot(gN, Hr), 0.0), rough + 0.05) * fresnelSchlick(max(dot(Hr, V), 0.0), 0.062) * 0.34;
 
-                float wrapK = max(0.0, (dot(sphN, keyDir) + 0.42) / 1.42);
-                vec3 bounceTint = (uLightMode == 1) ? vec3(0.40) : vec3(0.82, 0.52, 0.16);
-                vec3 multiBounce = bounceTint * albedo * (0.22 * wrapK * (0.4 + 0.6 * shKey) + 0.14 * ao);
+                // Subtle translucent amber internal glow on sunlit & backlit bead rims!
+                float wrapK = max(0.0, (dot(gN, keyDir) + 0.45) / 1.45);
+                float rimFres = pow(1.0 - max(dot(gN, V), 0.0), 2.8);
+                vec3 bounceTint = (uLightMode == 1) ? vec3(0.40) : vec3(0.88, 0.52, 0.13);
+                vec3 multiBounce = bounceTint * albedo * (0.24 * wrapK * (0.4 + 0.6 * shKey) + 0.14 * ao + 0.16 * rimFres * shKey);
 
-                vec3 envD = evalStudioEnv(sphN, uLightMode) * 0.38 * totalAO;
-                vec3 envS = evalStudioEnv(reflect(-V, sphN), uLightMode) * fresnelSchlick(max(dot(sphN, V), 0.0), 0.055) * 0.34 * totalAO;
+                vec3 envD = evalStudioEnv(gN, uLightMode) * 0.38 * totalAO;
+                vec3 envS = evalStudioEnv(reflect(-V, gN), uLightMode) * fresnelSchlick(max(dot(gN, V), 0.0), 0.062) * 0.38 * totalAO;
 
                 col = albedo * totalAO * (
                     keyCol * diffK / PI +
@@ -684,8 +691,7 @@ void main() {
                 col += multiBounce + keyCol * specK + rimCol * specR + envS;
 
                 if (uLightMode == 3) {
-                    float rimF = pow(1.0 - max(dot(sphN, V), 0.0), 2.8);
-                    col += vec3(1.0, 0.78, 0.38) * rimF * 0.48 * totalAO;
+                    col += vec3(1.0, 0.76, 0.32) * rimFres * 0.55 * totalAO;
                 }
             } else if (m.mat == 5) {
                 // Densely packed inner golden bead core directly under surface spheres
@@ -713,6 +719,13 @@ void main() {
                         vec2 radDir = normalize(p.xz + vec2(1e-5));
                         float ringSlope = cos(r * 420.0) * 0.018;
                         sN = normalize(vec3(radDir.x * ringSlope, 1.0, radDir.y * ringSlope));
+                    }
+                    // Precision degree index engravings around the top anodized shaker rim!
+                    if (r > DISH_R_IN + 0.005 && p.y > getDishVibY() + DISH_RIM_H - 0.025) {
+                        float ang = atan(p.z, p.x);
+                        float tickAng = abs(fract(ang * 36.0 / TAU + 0.5) - 0.5);
+                        float tickMask = smoothstep(0.08, 0.02, tickAng) * smoothstep(DISH_R_IN + 0.01, DISH_R_IN + 0.03, r) * smoothstep(DISH_R_OUT - 0.01, DISH_R_OUT - 0.03, r);
+                        baseCol = mix(baseCol, vec3(0.46, 0.48, 0.52), tickMask * 0.55);
                     }
                     if (uLightMode == 1) baseCol = vec3(mix(0.16, 0.24, lathe));
                 } else if (m.mat == 2) {
@@ -750,6 +763,15 @@ void main() {
                     envD
                 );
                 col += keyCol * specK + rimCol * specR + envS;
+
+                // Warm golden reflected bounce cast from the standing amber heaps onto adjacent bare metal valleys!
+                if (m.mat == 1 && N.y > 0.85 && length(p.xz) < DISH_R_IN) {
+                    float nearHeap = evalStandingHeaps(p.xz + normalize(p.xz + vec2(1e-4)) * 0.08).height
+                                   + evalStandingHeaps(p.xz - normalize(p.xz + vec2(1e-4)) * 0.08).height;
+                    float warmProx = clamp((1.0 - ao) * 1.4 + nearHeap * 2.2, 0.0, 1.0);
+                    vec3 goldBounce = (uLightMode == 1) ? vec3(0.10) : vec3(0.28, 0.17, 0.04);
+                    col += goldBounce * warmProx * (0.28 + 0.45 * shKey);
+                }
             }
         }
     }

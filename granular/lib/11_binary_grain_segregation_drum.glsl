@@ -223,7 +223,9 @@ GrainResult evalBeadZone(vec3 dp, float freq, float fillRad, bool wantFine, int 
 
     float rWorldBase = fillRad / freq;
 
-    // Two-sublattice BCC random close packing (~64% packing density) so beads touch tightly
+    // Two-sublattice BCC random close packing with tightened jitter to avoid sphere-sphere intersections
+    float jitterAmp = wantFine ? 0.28 : 0.34;
+    float jitterBase = 0.5 - 0.5 * jitterAmp;
     for (int sub = 0; sub < 2; sub++) {
         vec3 subOff = (sub == 0) ? vec3(0.0) : vec3(0.5, 0.5, 0.5);
         vec3 spSub = q * freq + subOff;
@@ -235,8 +237,8 @@ GrainResult evalBeadZone(vec3 dp, float freq, float fillRad, bool wantFine, int 
                 for (int x = -1; x <= 1; x++) {
                     vec3 cid = ipSub + vec3(float(x), float(y), float(z));
                     vec3 rnd = hash33(cid + seedOff);
-                    vec3 cLat = (cid - subOff + 0.30 + 0.40 * rnd) / freq;
-                    float rSphere = rWorldBase * (0.90 + 0.20 * rnd.x);
+                    vec3 cLat = (cid - subOff + jitterBase + jitterAmp * rnd) / freq;
+                    float rSphere = rWorldBase * (0.91 + 0.16 * rnd.x);
 
                     // Map cell center back to drum-local world coordinates
                     vec3 cDrum;
@@ -344,7 +346,7 @@ MapRes mapGranularBed(vec3 p) {
 
     // 1. Fixed rotating bed layer
     if (dSurfDepth > shearT - 0.07) {
-        GrainResult gc = evalBeadZone(dp, 10.6, 0.455, false, 0, drumAng, cutZ);
+        GrainResult gc = evalBeadZone(dp, 10.6, 0.448, false, 0, drumAng, cutZ);
         if (gc.d < bestD) {
             bestD = gc.d;
             res.aux = 0.0;
@@ -354,7 +356,7 @@ MapRes mapGranularBed(vec3 p) {
         }
         float fp = evalFineProb(dp, drumAng);
         if (fp > 0.15) {
-            GrainResult gf = evalBeadZone(dp, 24.5, 0.445, true, 0, drumAng, cutZ);
+            GrainResult gf = evalBeadZone(dp, 25.0, 0.422, true, 0, drumAng, cutZ);
             if (gf.d < bestD) {
                 bestD = gf.d;
                 res.aux = 1.0;
@@ -367,7 +369,7 @@ MapRes mapGranularBed(vec3 p) {
 
     // 2. Active cascading avalanche layer
     if (dSurfDepth < shearT + 0.08 && dSurfDepth > -0.06) {
-        GrainResult gca = evalBeadZone(dp, 10.6, 0.455, false, 1, drumAng, cutZ);
+        GrainResult gca = evalBeadZone(dp, 10.6, 0.448, false, 1, drumAng, cutZ);
         if (gca.d < bestD) {
             bestD = gca.d;
             res.aux = 0.0;
@@ -377,7 +379,7 @@ MapRes mapGranularBed(vec3 p) {
         }
         float fp = evalFineProb(dp, drumAng);
         if (fp > 0.15) {
-            GrainResult gfa = evalBeadZone(dp, 24.5, 0.445, true, 1, drumAng, cutZ);
+            GrainResult gfa = evalBeadZone(dp, 25.0, 0.422, true, 1, drumAng, cutZ);
             if (gfa.d < bestD) {
                 bestD = gfa.d;
                 res.aux = 1.0;
@@ -449,6 +451,31 @@ MapRes mapHero(vec3 p) {
 
     best.d = dDrumBody;
     best.mat = 1;
+
+    // Central machined brass/steel drive hub boss & rotating cross-key on the inner back drum plate
+    {
+        float dHub = sdCappedCylinderZ(dp - vec3(0.0, 0.0, -DRUM_HALF_Z + 0.056), 0.14, 0.022) - 0.005;
+        float dHubCap = sdCappedCylinderZ(dp - vec3(0.0, 0.0, -DRUM_HALF_Z + 0.076), 0.062, 0.012) - 0.003;
+        if (dHub < best.d) {
+            best.d = dHub;
+            best.mat = 1;
+        }
+        if (dHubCap < best.d) {
+            best.d = dHubCap;
+            best.mat = 2;
+        }
+        // Subtle inner drum radial baffle ribs (3 low profile ribs rotating on back plate)
+        vec2 rpB = rot2(-drumAng) * dp.xy;
+        float rAng = atan(rpB.y, rpB.x);
+        float sec3 = TAU / 3.0;
+        float a3 = mod(rAng + sec3 * 0.5, sec3) - sec3 * 0.5;
+        vec2 ribXY = vec2(rXY - 0.54, a3 * max(rXY, 0.15));
+        float dRib = sdBox(vec3(ribXY.x, ribXY.y, dp.z - (-DRUM_HALF_Z + 0.048)), vec3(0.36, 0.012, 0.008)) - 0.002;
+        if (dRib < best.d) {
+            best.d = dRib;
+            best.mat = 1;
+        }
+    }
 
     // 2. Rotating brass indexing bolts (12 around front flange) + brass pointer lug
     if (abs(rXY - (DRUM_R_IN + 0.068)) < 0.095 && abs(dp.z - (DRUM_HALF_Z + 0.014)) < 0.075) {
@@ -749,37 +776,41 @@ void main() {
             vec3 dp = p - vec3(0.0, DRUM_CY, 0.0);
 
             if (m.mat == 4) {
-                // Intact whole 3D binary beads: exact spherical normal from bead center!
+                // Intact whole 3D binary beads: exact spherical normal + tactile micro-ceramic / basalt grain
                 bool isFine = (m.aux > 0.5);
                 vec3 hCell = hash33(m.cellId);
                 vec3 sphN = normalize(dp - m.beadCenter + vec3(1e-6));
-                // Subtle micro-ceramic surface roughness perturbation
-                float mTex = fbm2((dp.xy - m.beadCenter.xy) * 140.0 + hCell.xy * 19.0) - 0.5;
-                vec3 gN = normalize(sphN + vec3(mTex, -mTex * 0.7, mTex * 0.4) * (isFine ? 0.12 : 0.08));
+                vec3 locRel = (dp - m.beadCenter) * (isFine ? 220.0 : 120.0);
+                float mTex = fbm2(locRel.xy + hCell.xy * 19.0) - 0.5;
+                float mPore = vnoise2(locRel.xz * 2.4 + hCell.yz * 27.0) - 0.5;
+                vec3 gN = normalize(sphN + vec3(mTex + mPore * 0.4, -mTex * 0.7, mPore * 0.6) * (isFine ? 0.16 : 0.11));
 
                 vec3 albedo;
                 float rough;
                 float f0;
                 if (isFine) {
-                    // Segregated fine core: dark basalt-indigo / magnetite beads
-                    vec3 cDark = vec3(0.075, 0.095, 0.14);
-                    vec3 cMid = vec3(0.145, 0.18, 0.245);
-                    vec3 cSpeck = vec3(0.28, 0.32, 0.40);
+                    // Segregated fine core: dark basalt-indigo / magnetite mineral beads with subtle specular variance
+                    vec3 cDark = vec3(0.068, 0.088, 0.132);
+                    vec3 cMid = vec3(0.145, 0.185, 0.255);
+                    vec3 cSpeck = vec3(0.30, 0.34, 0.42);
                     albedo = mix(cDark, cMid, hCell.x);
-                    if (hCell.y > 0.84) albedo = mix(albedo, cSpeck, 0.55);
-                    rough = mix(0.28, 0.44, hCell.z);
-                    f0 = 0.055;
+                    if (hCell.y > 0.84) albedo = mix(albedo, cSpeck, 0.58);
+                    albedo *= 0.90 + 0.20 * (mTex + 0.5);
+                    rough = mix(0.24, 0.42, hCell.z);
+                    f0 = 0.065;
                 } else {
-                    // Outer coarse ring & cascading top beads: warm terracotta / burnt-ochre ceramic spheres
-                    vec3 t1 = vec3(0.68, 0.28, 0.12);
-                    vec3 t2 = vec3(0.84, 0.46, 0.20);
-                    vec3 t3 = vec3(0.54, 0.20, 0.09);
+                    // Outer coarse ring & cascading top beads: kiln-fired terracotta / burnt-amber ceramic spheres
+                    vec3 t1 = vec3(0.68, 0.27, 0.11);
+                    vec3 t2 = vec3(0.84, 0.45, 0.19);
+                    vec3 t3 = vec3(0.52, 0.19, 0.085);
                     vec3 tCream = vec3(0.86, 0.66, 0.44);
                     albedo = mix(t1, t2, hCell.x);
-                    if (hCell.y < 0.18) albedo = mix(albedo, t3, 0.62);
-                    else if (hCell.y > 0.88) albedo = mix(albedo, tCream, 0.45);
-                    rough = mix(0.22, 0.36, hCell.z);
-                    f0 = 0.05;
+                    if (hCell.y < 0.20) albedo = mix(albedo, t3, 0.65);
+                    else if (hCell.y > 0.88) albedo = mix(albedo, tCream, 0.48);
+                    // Subtle kiln-speckle mineral mottling on ceramic glaze
+                    albedo *= mix(0.88, 1.10, mTex + 0.5);
+                    rough = mix(0.20, 0.36, hCell.z);
+                    f0 = 0.052;
                 }
 
                 if (uLightMode == 1) {
@@ -828,11 +859,22 @@ void main() {
                 float rough;
 
                 if (m.mat == 1) {
-                    float brushed = vnoise2(vec2(atan(dp.y, dp.x) * 18.0, length(dp.xy) * 65.0 + dp.z * 40.0));
-                    baseCol = mix(vec3(0.15, 0.165, 0.185), vec3(0.22, 0.24, 0.265), brushed);
-                    metallic = 0.78;
-                    rough = mix(0.32, 0.44, brushed);
-                    if (uLightMode == 1) baseCol = vec3(mix(0.20, 0.28, brushed));
+                    // Precision concentric-turned anodized aluminum drum housing + inner wall dust trail!
+                    float rDrum = length(dp.xy);
+                    float lathe = 0.5 + 0.5 * sin(rDrum * 240.0) * 0.45 + 0.55 * vnoise2(vec2(atan(dp.y, dp.x) * 18.0, rDrum * 70.0 + dp.z * 40.0));
+                    baseCol = mix(vec3(0.135, 0.15, 0.172), vec3(0.21, 0.23, 0.258), lathe);
+                    metallic = 0.80;
+                    rough = mix(0.28, 0.42, lathe);
+
+                    // Faint warm terracotta abrasion dust veil on the inner drum cavity walls just above the avalanche slope!
+                    if (rDrum < DRUM_R_IN + 0.012 && dp.z < DRUM_HALF_Z - 0.025) {
+                        float dAboveSurf = bedSurfaceSigned(dp.xy);
+                        float dustBand = smoothstep(0.42, 0.02, max(dAboveSurf, 0.0)) * smoothstep(0.25, 0.85, fbm2(dp.xy * 7.5 + vec2(getDrumAngle() * 2.0, 1.3)));
+                        baseCol = mix(baseCol, vec3(0.40, 0.26, 0.17), dustBand * 0.30);
+                        metallic *= (1.0 - dustBand * 0.45);
+                        rough = mix(rough, 0.72, dustBand * 0.45);
+                    }
+                    if (uLightMode == 1) baseCol = vec3(mix(0.19, 0.28, lathe));
                 } else if (m.mat == 2) {
                     baseCol = vec3(0.76, 0.58, 0.28);
                     metallic = 0.90;
@@ -869,6 +911,15 @@ void main() {
                     envD
                 );
                 col += keyCol * specK + rimCol * specR + envS;
+
+                // Subtle diagonal acrylic viewing-window specular glint across the empty upper drum cavity
+                // (never obscures the granular beads; anchors the transparent front plate visually!)
+                if (m.mat == 1 && length(dp.xy) < DRUM_R_IN - 0.02 && dp.z < -DRUM_HALF_Z + 0.10) {
+                    float glintBand = smoothstep(0.28, 0.0, abs(dp.x * 0.72 - dp.y * 0.68 + 0.16));
+                    float glintEdge = smoothstep(0.75, 0.94, length(dp.xy)) * 0.45;
+                    vec3 glassTint = (uLightMode == 1) ? vec3(0.12) : vec3(0.13, 0.15, 0.18);
+                    col += glassTint * (glintBand * 0.42 + glintEdge * 0.35);
+                }
             }
         }
     }
