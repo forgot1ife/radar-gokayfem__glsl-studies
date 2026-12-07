@@ -962,6 +962,25 @@ void main() {
       }
     }
 
+    // Both branches converge on one lit exposed-silt sample as film thickness
+    // goes to zero. The transition follows bed elevation in metres on either
+    // side of the moving camera, and retains spatial detail in the sediment.
+    float filmWidth = mix(0.15, 0.26, vnoise(q * 0.57));
+    float contactWeight = 1.0 - band(0.0, isWater ? filmWidth : filmWidth * 0.64, abs(sub));
+    if (contactWeight > 0.0) {
+      float eBed = max(0.035, footprint);
+      vec2 tap = vec2(eBed, 0.0);
+      vec3 siltNormal = normalize(vec3(substrate(q - tap) - substrate(q + tap), 2.0 * eBed,
+                                       substrate(q - tap.yx) - substrate(q + tap.yx)));
+      float shade = willowGroundShadow(vec3(q.x, sub, q.y), sun);
+      float detail = 1.0 - band(0.025, 0.30, footprint);
+      vec3 silt = riverSedimentBed(q, sub, detail);
+      vec3 siltLight = skyAmb * (0.48 + 0.52 * siltNormal.y)
+                     + bounceCol * (0.52 - 0.48 * siltNormal.y)
+                     + sunCol * max(0.0, dot(siltNormal, sun)) * shade;
+      bgColor = mix(bgColor, silt * siltLight, contactWeight);
+    }
+
     // Keep distant banks crisp and unblurred; apply only gentle distance aerial perspective
     float haze = 1.0 - exp(-t / (HAZE * 1.15));
     float riverMist = (1.0 - exp(-t / 195.0)) * exp(-max(0.0, terrainP.y) * 0.28) * 0.22;
