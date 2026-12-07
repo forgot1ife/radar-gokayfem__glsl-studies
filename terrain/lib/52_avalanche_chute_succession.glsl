@@ -63,18 +63,20 @@ float ridge(vec2 p) {
   float v = 2.0 * fb(p) - 1.0;
   return 1.0 - sqrt(v * v + 0.0025);
 }
+// Broad-crested C2 alpine granite massif multifractal (smooths out sawtooth skyline spikes)
 float alpineCrag(vec2 p) {
   float acc = 0.0;
   float amp = 0.56;
   float w = 1.0;
   vec2 q = p;
   for (int i = 0; i < 4; i++) {
-    float v = 1.0 - abs(2.0 * n(q) - 1.0);
-    v = v * v * w;
-    w = sat(v * 1.85);
+    float s = 2.0 * n(q) - 1.0;
+    float v = 1.0 - sqrt(s * s + 0.030);
+    v = v * (0.45 + 0.55 * v) * w;
+    w = sat(0.45 + v * 1.15);
     acc += v * amp;
-    q = R * q * 2.12 + vec2(11.3, -7.7);
-    amp *= 0.48;
+    q = R * q * 2.04 + vec2(11.3, -7.7);
+    amp *= 0.46;
   }
   return acc;
 }
@@ -148,30 +150,32 @@ float height(vec2 p) {
   float shoulders = 32.0 * band(26.0, 92.0, sideDist) * band(-10.0, 125.0, p.y) *
                     (0.65 + 0.45 * ridge(p * 0.018 + vec2(-1.7, 2.8)));
 
-  // Dramatic craggy alpine headwall cirque, sharp granite arêtes & funneling starting couloirs (z > 145m)
-  float highMask = band(135.0, 300.0, p.y);
-  float leftPeak  = 84.0 * exp(-sq((p.x + 112.0) / 86.0)) * band(165.0, 340.0, p.y);
-  float rightPeak = 92.0 * exp(-sq((p.x - 92.0) / 90.0)) * band(170.0, 355.0, p.y);
-  float midButtress = 48.0 * exp(-sq((p.x - cx + 22.0) / 48.0)) * band(185.0, 350.0, p.y);
-  // Deep radial starting-zone couloirs carved into the headwall rock above the chute
-  float headCouloirs = -18.0 * band(130.0, 240.0, p.y) *
-                       exp(-sq((p.x - cx - 8.0 * sin(p.y * 0.03)) / 30.0)) *
-                       (0.55 + 0.45 * ridge(p * vec2(0.032, 0.014) + vec2(1.2, -0.7)));
+  // Broad connected alpine headwall massif, subordinate buttress ribs & U-shaped glacial starting cirque (z > 135m)
+  // (broad summit shoulders & realistic cirque cliffs; zero narrow pinched tips or sawtooth teeth!)
+  vec2 mp = p + 22.0 * (vec2(fb3(p * 0.005 + vec2(1.8, -2.3)),
+                             fb3(p * 0.005 + vec2(-2.7, 1.9))) - 0.5);
+  float highMask = band(135.0, 315.0, mp.y);
+  float leftShoulder  = 58.0 * exp(-sq((mp.x + 125.0) / 145.0)) * band(165.0, 355.0, mp.y);
+  float rightShoulder = 64.0 * exp(-sq((mp.x - 108.0) / 155.0)) * band(170.0, 370.0, mp.y);
+  float colConnect    = 36.0 * band(180.0, 345.0, mp.y);
+  // U-shaped glacial starting-zone cirque & subordinate rock-rib couloirs funneling into the avalanche chute
+  float headCouloirs = -20.0 * band(132.0, 245.0, p.y) *
+                       exp(-sq((p.x - cx - 8.0 * sin(p.y * 0.03)) / 36.0)) *
+                       (0.58 + 0.42 * ridge(p * vec2(0.028, 0.013) + vec2(1.2, -0.7)));
   float highPeaks = highMask * (
-      96.0 * alpineCrag(p * vec2(0.0068, 0.0074) + vec2(2.4, -1.1)) +
-      48.0 * ridge(p * vec2(0.016, 0.013) - vec2(1.8, 3.4))) +
-      (leftPeak + rightPeak + midButtress) * (0.48 + 0.62 * alpineCrag(p * vec2(0.012, 0.011) + vec2(3.3, 1.2))) +
+      64.0 * alpineCrag(mp * vec2(0.0042, 0.0048) + vec2(2.4, -1.1)) +
+      28.0 * ridge(mp * vec2(0.011, 0.010) - vec2(1.8, 3.4))) +
+      colConnect + (leftShoulder + rightShoulder) * (0.62 + 0.38 * alpineCrag(mp * vec2(0.0075, 0.0070) + vec2(3.3, 1.2))) +
       headCouloirs;
 
-  // Across-valley forested mountain ridge & distant alpine peaks behind camera (z < -105m)
-  // Gives reverse downhill view (uView == 2) a deep dramatic valley-to-mountain horizon!
-  float acrossMask = band(-95.0, -290.0, p.y);
+  // Across-valley broad forested mountain ridge & distant alpine massif behind camera (z < -105m)
+  float acrossMask = band(-95.0, -300.0, mp.y);
   float acrossWall = acrossMask * (
-      92.0 * band(-105.0, -340.0, p.y) +
-      68.0 * alpineCrag(p * vec2(0.0058, 0.0064) + vec2(-3.1, 2.4)) +
-      36.0 * ridge(p * vec2(0.014, 0.011) + vec2(2.7, -1.5)) +
-      58.0 * exp(-sq((p.x + 105.0) / 115.0)) * band(-180.0, -420.0, p.y) +
-      64.0 * exp(-sq((p.x - 110.0) / 120.0)) * band(-190.0, -440.0, p.y));
+      84.0 * band(-105.0, -350.0, mp.y) +
+      48.0 * alpineCrag(mp * vec2(0.0038, 0.0044) + vec2(-3.1, 2.4)) +
+      22.0 * ridge(mp * vec2(0.010, 0.0085) + vec2(2.7, -1.5)) +
+      42.0 * exp(-sq((mp.x + 120.0) / 175.0)) * band(-185.0, -440.0, mp.y) +
+      46.0 * exp(-sq((mp.x - 125.0) / 185.0)) * band(-195.0, -460.0, mp.y));
 
   float tm = trackMask(p);
   float scourDepth = -8.6 * tm * band(18.0, 95.0, p.y) * (1.0 - 0.25 * band(165.0, 225.0, p.y));
@@ -258,6 +262,12 @@ vec3 terrainMaterial(vec3 p, vec3 N, float px, float age, out float snowAmt) {
   vec3 groundCol = mix(rawScree, pioneerHerb, band(3.0, 9.5, age));
   groundCol = mix(groundCol, youngFloor, band(18.0, 36.0, age));
   groundCol = mix(groundCol, oldDuff, band(46.0, 68.0, age));
+
+  // Steep headwall rock cliffs vs slope-dependent talus/scree aprons fanning at angle of repose (26-38 deg)
+  float screeApron = band(72.0, 96.0, y) * (1.0 - band(118.0, 142.0, y)) *
+                     band(0.66, 0.80, N.y) * (1.0 - band(0.88, 0.96, N.y));
+  vec3 talusCol = mix(vec3(0.16, 0.155, 0.148), vec3(0.30, 0.285, 0.265), 0.35 + 0.65 * scree);
+  rock = mix(rock, talusCol, screeApron * 0.78);
 
   float rockExpose = sat((1.0 - band(0.52, 0.84, N.y)) + band(84.0, 110.0, y));
   vec3 col = mix(groundCol, rock, rockExpose * 0.94);

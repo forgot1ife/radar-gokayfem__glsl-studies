@@ -61,20 +61,21 @@ float ridge(vec2 p) {
   float v = 2.0 * fb(p) - 1.0;
   return 1.0 - sqrt(v * v + 0.0025);
 }
-// Smooth C2 ridged multifractal for fractured alpine granite peaks & rock crags (no fold seams)
-float alpineCrag(vec2 p) {
+// Broad-crested C2 alpine massif multifractal (geologically plausible ridges, never skinny sawtooth tips)
+float alpineMassif(vec2 p) {
   float acc = 0.0;
   float amp = 0.56;
   float w = 1.0;
   vec2 q = p;
   for (int i = 0; i < 4; i++) {
     float s = 2.0 * n(q) - 1.0;
-    float v = 1.0 - sqrt(s * s + 0.008);
-    v = v * v * w;
-    w = sat(v * 1.75);
+    // Softened C2 ridge crest avoids artificial pinched knife-spikes while preserving real cirque walls
+    float v = 1.0 - sqrt(s * s + 0.032);
+    v = v * (0.45 + 0.55 * v) * w;
+    w = sat(0.45 + v * 1.15);
     acc += v * amp;
-    q = R * q * 2.07 + vec2(11.3, -7.7);
-    amp *= 0.48;
+    q = R * q * 2.04 + vec2(11.3, -7.7);
+    amp *= 0.46;
   }
   return acc;
 }
@@ -125,7 +126,8 @@ float graniteOutcropMask(vec2 p) {
 }
 
 // Alpine mountain saddle (col) with windward rocky crest on left, curved col across center,
-// sheltered leeward basin dropping steadily to the right, and fractured glaciated peaks behind.
+// sheltered leeward basin dropping steadily to the right, and a broad connected glaciated massif behind
+// with subordinate buttress spurs, intervening cirque drainages, and sweeping saddles (zero narrow spikes!).
 float height(vec2 p) {
   float crestZ = 10.0 + 11.0 * sin(p.x * 0.024) - 0.10 * p.x;
   float dz = p.y - crestZ;
@@ -134,20 +136,33 @@ float height(vec2 p) {
   float leftCrag = 32.0 * band(-14.0, -72.0, p.x) * (0.58 + 0.42 * exp(-sq((dz - 8.0) / 76.0)));
   float leeBasin = -18.0 * band(3.0, 48.0, p.x) * (1.0 - 0.62 * band(85.0, 175.0, p.y));
   float farRightFlank = 22.0 * band(95.0, 215.0, p.x) * band(15.0, 120.0, p.y);
-  float trough = -12.0 * exp(-sq((p.y - 108.0) / 48.0)) * band(-60.0, 35.0, p.x);
 
-  // Dramatic distant glaciated granite massif (z > 145m) with sharp arêtes & couloirs
-  float rangeMask = band(128.0, 295.0, p.y);
-  float peak1 = 116.0 * exp(-sq((p.x + 88.0) / 108.0)) * band(150.0, 340.0, p.y);
-  float peak2 = 142.0 * exp(-sq((p.x - 36.0) / 118.0)) * band(180.0, 390.0, p.y);
-  float peak3 = 108.0 * exp(-sq((p.x - 195.0) / 120.0)) * band(160.0, 360.0, p.y);
-  float massif = rangeMask * (
-      64.0 * alpineCrag(p * vec2(0.0052, 0.0064) + vec2(2.1, -0.8)) +
-      38.0 * ridge(p * vec2(0.012, 0.010) + vec2(-1.4, 3.2))) +
-      (peak1 + peak2 + peak3) * (0.50 + 0.60 * alpineCrag(p * vec2(0.0095, 0.0085) + vec2(4.2, 1.3)));
+  // Broad intervening glacial trough valley separating our foreground saddle from the distant massif
+  float trough = -13.0 * exp(-sq((p.y - 122.0) / 56.0)) * band(-90.0, 60.0, p.x);
+
+  // Broad connected distant alpine granite massif (z > 165m):
+  // Continuous undulating divide ridge with broad shoulders, wide high col (x ~ -15..+35),
+  // subordinate descending buttress ridges, and carved U-shaped cirque drainages — realistic ~30-40 deg flanks!
+  vec2 mp = p + 28.0 * (vec2(fb3(p * 0.0045 + vec2(1.9, -2.4)),
+                             fb3(p * 0.0045 + vec2(-3.1, 1.7))) - 0.5);
+  float divideZ = 355.0 + 48.0 * sin(mp.x * 0.0085 + 0.6) - 0.14 * mp.x;
+  float distDivide = (mp.y - divideZ) / 145.0;
+  float rangeEnvelope = band(155.0, 320.0, mp.y) * exp(-0.42 * sq(max(0.0, distDivide - 0.35)));
+  // Connected summit shoulders along the main divide (wide horizontal scale ~180-240m, never narrow cones!)
+  float westShoulder = 42.0 * exp(-sq((mp.x + 110.0) / 175.0) - sq((mp.y - 340.0) / 145.0));
+  float eastShoulder = 46.0 * exp(-sq((mp.x - 115.0) / 195.0) - sq((mp.y - 395.0) / 155.0));
+  float farRange     = 34.0 * band(340.0, 560.0, mp.y) * (0.55 + 0.45 * fb3(mp * 0.0038 + vec2(4.1, 1.3)));
+  // Subordinate buttress spurs descending obliquely into the valley trough with intervening cirque drainages
+  float spurs = rangeEnvelope * (
+      18.0 * sin(mp.x * 0.022 + mp.y * 0.008) * exp(-sq((mp.y - 265.0) / 110.0)) +
+      44.0 * alpineMassif(mp * vec2(0.0036, 0.0042) + vec2(2.1, -0.8)) +
+      20.0 * ridge(mp * vec2(0.0095, 0.0085) + vec2(-1.4, 3.2)));
+  // Gentle U-shaped glacial cirque bowl carved into the central massif saddle
+  float cirqueDrain = -16.0 * exp(-sq((mp.x - 12.0) / 72.0) - sq((mp.y - 285.0) / 78.0));
+  float massif = rangeEnvelope * 42.0 + westShoulder + eastShoulder + farRange + spurs + cirqueDrain;
 
   float macroRelief = 4.6 * fb(p * 0.019 + vec2(3.1, -1.7)) +
-                      2.0 * alpineCrag(p * vec2(0.032, 0.026) + vec2(1.2, 2.7));
+                      1.8 * alpineMassif(p * vec2(0.030, 0.024) + vec2(1.2, 2.7));
   float rockZone = band(15.0, 27.0, 7.5 + colArch + leftCrag + leeBasin) * (1.0 - band(105.0, 155.0, p.y));
   float ledges = rockZone * (1.85 * graniteLedges(p) + 0.45 * fb(p * 0.55) + 0.52 * graniteOutcropMask(p));
 
@@ -292,10 +307,15 @@ vec3 terrainMaterial(vec3 p, vec3 N, float px, float ex, out float snowAmt) {
   granite = mix(granite, vec3(0.28, 0.22, 0.15), band(0.48, 0.80, crk) * 0.50);
   // Crisp dark fracture crevices between rock ribs
   granite *= mix(1.0, 0.52, band(0.68, 0.90, ridge(q * 0.55 + vec2(1.3, 3.7))) * (1.0 - outcrop * 0.5));
-  // Steep high alpine cliff walls show dramatic dark slate-granite crags contrasting with white snow!
-  float highCliff = band(42.0, 86.0, y) * (1.0 - band(0.56, 0.86, N.y));
-  vec3 darkSlate = mix(vec3(0.055, 0.068, 0.092), vec3(0.18, 0.195, 0.225), fine);
-  granite = mix(granite, darkSlate, highCliff * 0.92);
+  // Steep upper cirque cliff faces vs slope-dependent talus/scree aprons fanning at angle of repose (26-38 deg)
+  float highCliff = band(42.0, 82.0, y) * (1.0 - band(0.56, 0.80, N.y));
+  vec3 darkSlate = mix(vec3(0.055, 0.068, 0.092), vec3(0.19, 0.205, 0.23), fine);
+  granite = mix(granite, darkSlate, highCliff * 0.90);
+  // Slope-dependent talus/scree apron carpeting moderate lower massif flanks (N.y in [0.72, 0.90], y in [34, 85])
+  float screeApron = band(32.0, 56.0, y) * (1.0 - band(74.0, 102.0, y)) *
+                     band(0.66, 0.80, N.y) * (1.0 - band(0.88, 0.96, N.y));
+  vec3 screeCol = mix(vec3(0.20, 0.20, 0.19), vec3(0.35, 0.34, 0.31), 0.35 + 0.65 * scree);
+  granite = mix(granite, screeCol, screeApron * 0.72);
 
   // Crustose yellow-green Rhizocarpon map lichen colonizing wind-scoured foreground granite slabs
   float lichen = band(0.48, 0.72, fb3(q * 0.72 + vec2(8.1, -3.4)) + 0.18 * outcrop) *

@@ -76,18 +76,20 @@ float ridge(vec2 p) {
   float v = 2.0 * fb(p) - 1.0;
   return 1.0 - sqrt(v * v + 0.003);
 }
+// Broad-crested C2 montane massif multifractal (geologically plausible broad ridges, never sawtooth tips)
 float mountainCrag(vec2 p) {
   float acc = 0.0;
   float amp = 0.55;
   float w = 1.0;
   vec2 q = p;
   for (int i = 0; i < 4; i++) {
-    float v = 1.0 - abs(2.0 * n(q) - 1.0);
-    v = v * v * w;
-    w = sat(v * 1.8);
+    float s = 2.0 * n(q) - 1.0;
+    float v = 1.0 - sqrt(s * s + 0.032);
+    v = v * (0.45 + 0.55 * v) * w;
+    w = sat(0.45 + v * 1.15);
     acc += v * amp;
-    q = R * q * 2.10 + vec2(9.4, -6.2);
-    amp *= 0.48;
+    q = R * q * 2.04 + vec2(9.4, -6.2);
+    amp *= 0.46;
   }
   return acc;
 }
@@ -107,66 +109,77 @@ const vec3 RLOOK   = vec3(-26.0, -10.0, -36.0);
 // Low golden dawn sun skimming across the cloud sea from right-front-east
 const vec3 SUN_DEF = vec3(0.76, 0.23, 0.61);
 
-// Broad, naturally ridged montane fir islands separated by deep mist-flooded dendritic drainages:
-// Valley floor sits at ~16..26m; inversion cloud sea floods to ~56.5m; lush wooded islands rise to 72..92m!
+// Broad, connected montane ridge-and-spur islands separated by mist-flooded dendritic drainages,
+// framed by sweeping broad-shouldered alpine massifs on BOTH forward (+Z) and reverse (-Z) horizons
+// (zero isolated cones, pinched tips, or sawtooth skyline triangles!).
 float height(vec2 p) {
-  vec2 wp = p + 12.0 * (vec2(fb3(p * 0.015 + vec2(1.7, -2.3)),
-                             fb3(p * 0.015 + vec2(-3.1, 4.2))) - 0.5);
+  vec2 wp = p + 14.0 * (vec2(fb3(p * 0.014 + vec2(1.7, -2.3)),
+                             fb3(p * 0.014 + vec2(-3.1, 4.2))) - 0.5);
 
   // Deep dendritic valley floor (~16..24m, cleanly below 56.5m inversion sea)
   float valleyBase = 16.0 + 6.0 * fb(p * 0.0085 + vec2(2.3, -1.8));
 
   // Foreground rocky-and-forested overlook ridge spur (left foreground, crest ~74m)
-  vec2 dF = (wp - vec2(-38.0, -56.0)) / vec2(42.0, 40.0);
+  vec2 dF = (wp - vec2(-38.0, -56.0)) / vec2(44.0, 42.0);
   float foreSpur = 58.0 * exp(-dot(dF, dF));
 
-  // Deeply incised foreground drainage basin carving cleanly between overlook and right fir island
-  // (eliminates any shallow submerged dome peeking through foreground inversion fog!)
+  // Deeply incised foreground drainage basin carving cleanly between overlook and right fir ridge
   float foreTrough = -16.0 * exp(-sq((p.x - 10.0) / 26.0) - sq((p.y + 12.0) / 24.0));
 
-  // Foreground-right wooded fir island nose (pushed cleanly across drainage, crest ~74m)
-  vec2 dFN = (wp - vec2(50.0, 32.0)) / vec2(40.0, 36.0);
-  float foreRightNose = 54.0 * exp(-dot(dFN, dFN)) * (0.78 + 0.30 * ridge(p * 0.024 + vec2(3.1, -1.2)));
+  // Connected midground watershed spine linking left and right fir islands via a mist-flooded saddle!
+  float spineZ = 104.0 + 26.0 * sin(wp.x * 0.018 - 0.4) + 0.16 * wp.x;
+  float spineBridge = 16.0 * exp(-sq((wp.y - spineZ) / 48.0)) * band(-140.0, -40.0, wp.x) * (1.0 - band(130.0, 220.0, wp.x));
 
-  // Midground Left Fir Island: rugged wooded mountain island rising out of cloud sea (crest ~84m)
-  vec2 dL = (wp - vec2(-72.0, 88.0)) / vec2(54.0, 46.0);
-  float islandLeft = 64.0 * exp(-dot(dL, dL)) * (0.76 + 0.34 * ridge(p * 0.020 + vec2(1.4, 2.7)));
-  float leftNotch = -16.0 * exp(-sq((p.x + 48.0 - 0.25 * (p.y - 76.0)) / 11.5)) *
-                    exp(-sq((p.y - 76.0) / 34.0));
+  // Foreground-right wooded fir spur branching off the right massif (crest ~74m)
+  vec2 dFN = (wp - vec2(52.0, 34.0)) / vec2(44.0, 40.0);
+  float foreRightNose = 50.0 * exp(-dot(dFN, dFN)) * (0.78 + 0.28 * ridge(p * 0.022 + vec2(3.1, -1.2)));
 
-  // Midground Right-Center Fir Island Ridge: sweeping forested mountain island (crest ~88m)
-  vec2 dR = (wp - vec2(58.0, 130.0)) / vec2(68.0, 54.0);
-  float islandRight = 66.0 * exp(-dot(dR, dR)) * (0.76 + 0.34 * ridge(p * 0.018 - vec2(2.1, 0.8)));
-  float rightGully = -18.0 * exp(-sq((p.x - 36.0 + 0.30 * (p.y - 120.0)) / 12.0)) *
-                     exp(-sq((p.y - 118.0) / 36.0));
+  // Midground Left Fir Ridge (broad connected spur rising out of cloud sea, crest ~84m)
+  vec2 dL = (wp - vec2(-72.0, 88.0)) / vec2(60.0, 48.0);
+  float islandLeft = 56.0 * exp(-dot(dL, dL)) * (0.78 + 0.30 * ridge(p * 0.018 + vec2(1.4, 2.7)));
+  float leftNotch = -16.0 * exp(-sq((p.x + 48.0 - 0.25 * (p.y - 76.0)) / 12.0)) *
+                    exp(-sq((p.y - 76.0) / 36.0));
 
-  // Central-far low wooded fir reef island emerging gently through the glowing cloud sea (crest ~68m)
-  vec2 dC = (wp - vec2(-12.0, 195.0)) / vec2(48.0, 34.0);
-  float islandCenter = 48.0 * exp(-dot(dC, dC)) * (0.82 + 0.24 * fb3(p * 0.022));
+  // Midground Right-Center Fir Massif Spur (broad wooded mountain ridge, crest ~88m)
+  vec2 dR = (wp - vec2(58.0, 132.0)) / vec2(78.0, 58.0);
+  float islandRight = 56.0 * exp(-dot(dR, dR)) * (0.78 + 0.30 * ridge(p * 0.016 - vec2(2.1, 0.8)));
+  float rightGully = -18.0 * exp(-sq((p.x - 36.0 + 0.30 * (p.y - 120.0)) / 13.0)) *
+                     exp(-sq((p.y - 118.0) / 38.0));
 
-  // Distant layered Cascade/alpine peaks rising high above BOTH front (+Z) and reverse (-Z) horizons!
-  float farMask = band(255.0, 445.0, p.y);
-  float farPeaks = farMask * (
-      96.0 * mountainCrag(p * vec2(0.0040, 0.0048) + vec2(3.1, -1.4)) +
-      56.0 * ridge(p * vec2(0.0092, 0.0082) + vec2(-2.2, 4.1)) +
-      72.0 * exp(-sq((p.x + 135.0) / 155.0)) * band(295.0, 550.0, p.y) +
-      86.0 * exp(-sq((p.x - 115.0) / 165.0)) * band(315.0, 580.0, p.y));
+  // Central-far low wooded fir ridge saddle emerging gently through the cloud sea
+  vec2 dC = (wp - vec2(-12.0, 195.0)) / vec2(58.0, 40.0);
+  float islandCenter = 42.0 * exp(-dot(dC, dC)) * (0.82 + 0.22 * fb3(p * 0.020));
 
-  float backMask = band(-175.0, -390.0, p.y);
+  // Broad, connected distant Cascade/Alpine massif chain along forward (+Z) horizon (z > 275m):
+  // Sweeping broad shoulders, intervening wide saddles & glacial U-valleys (zero narrow spikes!)
+  vec2 mp = p + 32.0 * (vec2(fb3(p * 0.0038 + vec2(2.1, -1.3)),
+                             fb3(p * 0.0038 + vec2(-1.9, 3.4))) - 0.5);
+  float farMask = band(265.0, 465.0, mp.y);
+  float farBroad = farMask * (
+      54.0 +
+      44.0 * mountainCrag(mp * vec2(0.0028, 0.0034) + vec2(3.1, -1.4)) +
+      22.0 * ridge(mp * vec2(0.0075, 0.0068) + vec2(-2.2, 4.1)) +
+      38.0 * exp(-sq((mp.x + 150.0) / 210.0)) * band(310.0, 560.0, mp.y) +
+      44.0 * exp(-sq((mp.x - 135.0) / 220.0)) * band(320.0, 590.0, mp.y) -
+      18.0 * exp(-sq((mp.x - 10.0) / 88.0)) * band(310.0, 490.0, mp.y));
+
+  // Broad connected alpine range along reverse (-Z) horizon (z < -185m)
+  float backMask = band(-185.0, -405.0, mp.y);
   float backRange = backMask * (
-      78.0 * mountainCrag(p * vec2(0.0044, 0.0052) + vec2(-2.3, 4.1)) +
-      46.0 * ridge(p * vec2(0.010, 0.009) + vec2(1.7, -3.2)) +
-      54.0 * exp(-sq((p.x + 95.0) / 145.0)) * band(-230.0, -480.0, p.y) +
-      62.0 * exp(-sq((p.x - 105.0) / 155.0)) * band(-250.0, -510.0, p.y));
+      48.0 +
+      40.0 * mountainCrag(mp * vec2(0.0032, 0.0038) + vec2(-2.3, 4.1)) +
+      20.0 * ridge(mp * vec2(0.0080, 0.0072) + vec2(1.7, -3.2)) +
+      36.0 * exp(-sq((mp.x + 115.0) / 195.0)) * band(-245.0, -500.0, mp.y) +
+      40.0 * exp(-sq((mp.x - 125.0) / 205.0)) * band(-260.0, -520.0, mp.y));
 
   // Stratified fractured granite ribs & crags on emergent islands
-  float rawH = valleyBase + foreSpur + foreTrough + foreRightNose +
+  float rawH = valleyBase + foreSpur + foreTrough + spineBridge + foreRightNose +
                islandLeft + leftNotch + islandRight + rightGully + islandCenter;
   float cragMask = band(48.0, 74.0, rawH) * (1.0 - farMask) * (1.0 - backMask);
-  float ribs = 4.2 * ridge(p * 0.028 + vec2(0.7, -3.1)) +
-               cragMask * (2.6 * mountainCrag(p * 0.055 + vec2(-1.4, 2.2)) + 0.9 * fb3(p * 0.16));
+  float ribs = 4.0 * ridge(p * 0.026 + vec2(0.7, -3.1)) +
+               cragMask * (2.4 * mountainCrag(p * 0.052 + vec2(-1.4, 2.2)) + 0.85 * fb3(p * 0.16));
 
-  return max(8.0, rawH) + farPeaks + backRange + ribs;
+  return max(8.0, rawH) + farBroad + backRange + ribs;
 }
 
 float terrainSlope(vec2 q) {
@@ -329,7 +342,11 @@ vec3 terrainMaterial(vec3 p, vec3 N, float px, float baseLid) {
   float mistWet = exp(-sq((y - baseLid) / 9.5));
   floorCol *= mix(1.0, 0.62, mistWet);
 
-  // Exposed rocky outcrops on steep island cliffs; rich mossy forest floor on slopes
+  // Exposed rocky outcrops on steep island cliffs + slope-dependent scree aprons below upper cliffs
+  float screeZone = band(68.0, 96.0, y) * (1.0 - band(118.0, 145.0, y)) *
+                    band(0.66, 0.80, N.y) * (1.0 - band(0.88, 0.96, N.y));
+  vec3 screeCol = mix(vec3(0.18, 0.175, 0.165), vec3(0.32, 0.305, 0.285), fine);
+  rock = mix(rock, screeCol, screeZone * 0.72);
   float vegMask = band(0.46, 0.78, N.y) * (1.0 - band(90.0, 118.0, y)) * (1.0 - 0.50 * band(0.62, 0.86, rck));
   vec3 col = mix(rock, floorCol, vegMask * 0.88);
 
