@@ -107,13 +107,14 @@ float ridge(vec2 p) {
 
 // ============================================================================
 // Conjugate Solution-Widened Joint Network (World Metres)
-// Includes organic tectonic stress curvature, staggered T-junctioned cross-joints,
-// en-echelon bridge clints (breaking railway-track repetition!), and tertiary spurs.
+// Oblique ~44 deg master joints + ~76 deg staggered conjugate cross-joints +
+// en-echelon rock bridges & irregular spacing to eliminate mechanical parallel
+// railway-track striping while preserving a 100% real connected grike network!
 // ============================================================================
-const vec2 DIR_A = vec2( 0.8829, -0.4695); // ~28 deg oblique master joints
-const vec2 DIR_B = vec2( 0.3420,  0.9397); // ~82 deg conjugate cross-joints
-const float PITCH_A = 2.75;
-const float PITCH_B = 2.35;
+const vec2 DIR_A = vec2( 0.7193, -0.6947); // ~44 deg diagonal master joints (no straight vanishing-point lanes!)
+const vec2 DIR_B = vec2( 0.5000,  0.8660); // ~76 deg conjugate cross-joints
+const float PITCH_A = 3.15;
+const float PITCH_B = 2.65;
 
 struct JointData {
   float dNet;
@@ -124,87 +125,90 @@ struct JointData {
   float depth;
   vec2  clintId;
   float fluteCoord;
+  float shoulderAngle;
 };
 
 JointData evalJointNetwork(vec2 xz) {
   JointData jd;
-  // Multi-scale smooth tectonic joint curvature (prevents straight mechanical grid lines!)
+  // Strong smooth multi-scale tectonic stress-field warp so joints meander naturally across the plateau
   vec2 warp = vec2(
-    0.95 * sin(xz.y * 0.045 + 0.3) + 0.42 * cos(xz.x * 0.075 - 0.8) + 0.35 * (fbm3(xz * 0.055) - 0.5),
-    0.85 * cos(xz.x * 0.042 - 0.5) + 0.38 * sin(xz.y * 0.072 + 1.1) + 0.35 * (fbm3(xz * 0.055 + 7.3) - 0.5)
+    1.55 * sin(xz.y * 0.042 + 0.4) + 0.78 * cos(xz.x * 0.068 - 0.9) + 0.85 * (fbm3(xz * 0.052) - 0.5),
+    1.40 * cos(xz.x * 0.039 - 0.5) + 0.72 * sin(xz.y * 0.064 + 1.1) + 0.85 * (fbm3(xz * 0.052 + 7.3) - 0.5)
   );
   vec2 q = xz + warp;
 
-  // --- Set A: Persistent master joints with occasional en-echelon bridge gaps ---
+  // --- Set A: Master joints with organic variable spacing & en-echelon bridge clints ---
   float uA = dot(q, DIR_A) / PITCH_A;
   float cellA = floor(uA);
   float fracA = uA - cellA;
-  float offA0 = 0.22 * (hash11(cellA * 17.3 + 2.1) - 0.5);
-  float offA1 = 0.22 * (hash11((cellA + 1.0) * 17.3 + 2.1) - 0.5);
+  float offA0 = 0.34 * (hash11(cellA * 17.3 + 2.1) - 0.5);
+  float offA1 = 0.34 * (hash11((cellA + 1.0) * 17.3 + 2.1) - 0.5);
   float dA0 = abs(fracA - offA0) * PITCH_A;
   float dA1 = abs((1.0 - fracA) + offA1) * PITCH_A;
   float dA = min(dA0, dA1);
   float nearMasterId = (dA0 < dA1) ? cellA : (cellA + 1.0);
-  float solWaveA = 0.048 * sin(dot(q, DIR_B) * 1.35 + nearMasterId * 3.7)
-                 + 0.026 * (vnoise(xz * 1.25 + nearMasterId) - 0.5);
+  float solWaveA = 0.075 * sin(dot(q, DIR_B) * 1.15 + nearMasterId * 3.7)
+                 + 0.048 * (vnoise(xz * 1.15 + nearMasterId) - 0.5);
   dA = max(0.0, dA + solWaveA);
 
-  // En-echelon rock bridges: ~14% of master-joint spans between cross-joints pinch into hairline/bridged clints,
-  // breaking up infinite parallel railway-track lines cleanly!
-  float segAlongA = floor(dot(q, DIR_B) / (PITCH_B * 1.65) + hash11(nearMasterId * 9.7));
+  // En-echelon rock bridges across ~22% of master spans (creates organic L-shaped & wide bridge clints
+  // while keeping every grike connected to the intersecting cross-joint network!)
+  float segAlongA = floor(dot(q, DIR_B) / (PITCH_B * 1.35) + hash11(nearMasterId * 9.7));
   float bridgeSeed = hash12(vec2(nearMasterId * 3.1 + 1.7, segAlongA * 5.3 - 2.9));
-  // Keep central hero master joints strongly continuous while allowing natural rock bridges across the wider field
-  float masterPersist = mix(1.0, band(0.10, 0.24, bridgeSeed), band(2.2, 6.0, abs(nearMasterId + 0.5)));
+  float masterPersist = mix(1.0, band(0.18, 0.34, bridgeSeed), band(0.8, 3.2, abs(nearMasterId + 0.4)));
 
   // --- Set B: Staggered cross-joints T-junctioning against master joints ---
-  float staggerB = hash11(cellA * 31.7 + 9.4) * 0.84;
+  float staggerB = hash11(cellA * 31.7 + 9.4) * 0.88;
   float uB = dot(q, DIR_B) / PITCH_B + staggerB;
   float cellB = floor(uB);
   float fracB = uB - cellB;
-  float offB0 = 0.20 * (hash12(vec2(cellA, cellB)) - 0.5);
-  float offB1 = 0.20 * (hash12(vec2(cellA, cellB + 1.0)) - 0.5);
+  float offB0 = 0.32 * (hash12(vec2(cellA, cellB)) - 0.5);
+  float offB1 = 0.32 * (hash12(vec2(cellA, cellB + 1.0)) - 0.5);
   float dB0 = abs(fracB - offB0) * PITCH_B;
   float dB1 = abs((1.0 - fracB) + offB1) * PITCH_B;
   float dB = min(dB0, dB1);
   float nearCrossId = (dB0 < dB1) ? cellB : (cellB + 1.0);
-  float solWaveB = 0.040 * sin(dot(q, DIR_A) * 1.55 + nearCrossId * 5.1);
+  float solWaveB = 0.068 * sin(dot(q, DIR_A) * 1.35 + nearCrossId * 5.1)
+                 + 0.040 * (vnoise(xz * 1.25 - nearCrossId) - 0.5);
   dB = max(0.0, dB + solWaveB);
 
   float crossSeed = hash12(vec2(cellA * 1.3 + 4.1, nearCrossId * 2.7 - 1.9));
-  float crossActive = band(0.20, 0.38, crossSeed);
+  // Ensure cross-joints stay strongly connected (~76% active) so grikes form a true connected karst network
+  float crossActive = band(0.18, 0.34, crossSeed);
 
-  // --- Set C: Tertiary oblique split fractures on ~40% of larger clints ---
+  // --- Set C: Tertiary oblique fracture spurs subdividing ~46% of larger clints ---
   float spurSeed = hash12(vec2(cellA + 19.2, cellB - 7.3));
   float dC = 9.0;
-  if (spurSeed > 0.58) {
+  if (spurSeed > 0.54) {
     vec2 localC = vec2(fracA - 0.5, fracB - 0.5);
-    float angC = (spurSeed - 0.78) * 1.7;
-    float dLine = abs(localC.x * cos(angC) + localC.y * sin(angC)) * 2.35;
-    dC = dLine + 0.038 * sin(xz.x * 2.1 - xz.y * 1.7);
+    float angC = (spurSeed - 0.76) * 2.1;
+    float dLine = abs(localC.x * cos(angC) + localC.y * sin(angC)) * 2.75;
+    dC = dLine + 0.055 * sin(xz.x * 1.8 - xz.y * 1.5);
   }
 
-  float karstFlow = 0.76 + 0.54 * fbm3(xz * 0.068 + vec2(3.1, -2.4));
-  float wA = (0.145 + 0.105 * hash11(nearMasterId * 11.3 + 6.7)) * karstFlow * masterPersist;
-  float wB = (0.095 + 0.080 * crossSeed) * crossActive * karstFlow;
-  float wC = 0.055 * band(0.58, 0.74, spurSeed);
+  // Organic solution-widening along meandering karst drainage pathways
+  float karstFlow = 0.68 + 0.68 * fbm3(xz * 0.078 + vec2(3.1, -2.4));
+  float wA = (0.135 + 0.125 * hash11(nearMasterId * 11.3 + 6.7)) * karstFlow * masterPersist;
+  float wB = (0.115 + 0.095 * crossSeed) * crossActive * karstFlow;
+  float wC = 0.065 * band(0.54, 0.70, spurSeed);
 
-  float jNode = (1.0 - band(0.08, 0.58, max(dA, dB))) * crossActive * masterPersist;
+  float jNode = (1.0 - band(0.08, 0.64, max(dA, dB))) * crossActive * masterPersist;
 
   float slotA = (masterPersist > 0.08) ? (dA - wA) : 8.0;
   float slotB = (crossActive > 0.05)   ? (dB - wB) : 8.0;
-  float slotC = (spurSeed > 0.58)      ? (dC - wC) : 8.0;
+  float slotC = (spurSeed > 0.54)      ? (dC - wC) : 8.0;
 
-  float dSlot = smin(slotA, slotB, 0.24);
-  dSlot = smin(dSlot, slotC, 0.14);
+  float dSlot = smin(slotA, slotB, 0.28);
+  dSlot = smin(dSlot, slotC, 0.16);
 
-  float depthA = (1.50 + 0.70 * hash11(nearMasterId * 5.7 + 1.2)) * (0.85 + 0.25 * karstFlow) * masterPersist;
-  float depthB = (1.05 + 0.62 * crossSeed) * crossActive;
-  float depthC = 0.68 * band(0.58, 0.74, spurSeed);
+  float depthA = (1.50 + 0.72 * hash11(nearMasterId * 5.7 + 1.2)) * (0.85 + 0.25 * karstFlow) * masterPersist;
+  float depthB = (1.15 + 0.65 * crossSeed) * crossActive;
+  float depthC = 0.72 * band(0.54, 0.70, spurSeed);
 
   float winDepth = depthA;
   if (slotB < slotA - 0.02) winDepth = mix(depthA, depthB, band(0.0, 0.25, slotA - slotB));
   if (slotC < min(slotA, slotB) - 0.02) winDepth = depthC;
-  winDepth += 0.38 * jNode;
+  winDepth += 0.40 * jNode;
 
   jd.dNet = dSlot;
   jd.dMaster = dA + (1.0 - masterPersist) * 5.0;
@@ -214,11 +218,11 @@ JointData evalJointNetwork(vec2 xz) {
   jd.depth = winDepth;
   jd.clintId = vec2(cellA, cellB);
 
-  // Per-clint natural drainage flute orientation (draining across each clint's local slope toward nearest grike!)
-  float clintAng = (hash12(jd.clintId + vec2(31.4, -8.2)) - 0.5) * 0.55;
-  vec2 fluteDir = mat2(cos(clintAng), -sin(clintAng), sin(clintAng), cos(clintAng))
-                * normalize(DIR_A * 0.78 + DIR_B * 0.22);
+  // Per-clint organic shoulder-drainage coordinate (varies widely per slab; no global parallel stripes!)
+  float clintAng = hash12(jd.clintId + vec2(31.4, -8.2)) * PI;
+  vec2 fluteDir = vec2(cos(clintAng), sin(clintAng));
   jd.fluteCoord = dot(q, fluteDir);
+  jd.shoulderAngle = atan(fracB - 0.5, fracA - 0.5);
   return jd;
 }
 
@@ -329,10 +333,13 @@ float mapScene(vec3 p, bool needMeta, out KarstInfo info) {
   float baseH = macroPavementH(p.xz, paveMask, scarMask, screeMask, moorMask);
 
   float sz = info.strataZ;
-  // Smooth Lipschitz-safe horizontal limestone bedding ledges + broad vertical buttress undulations on scar cliff
-  // Conservative heightfield slope factor (0.22 on steep scar cliff, 0.58 on gentle fells -> zero contour slicing!)
-  float bedStep = 0.16 * sin(sz * 3.2) + 0.07 * sin(sz * 6.8 + 1.1);
-  float buttress = 0.30 * sin(dot(p.xz, DIR_A) * 0.44 + 1.6 * fbm3(p.xz * 0.04));
+  // Irregular massive Carboniferous limestone cliff beds (3 distinct thick units, NO mechanical horizontal sine stripes!)
+  float bedBreak1 = -0.22 * exp(-sq((sz - 6.8) / 0.55));
+  float bedBreak2 = -0.24 * exp(-sq((sz - 12.6) / 0.60));
+  float bedBreak3 = -0.18 * exp(-sq((sz - 18.2) / 0.55));
+  float bedStep = bedBreak1 + bedBreak2 + bedBreak3 + 0.20 * (fbm3(vec2(sz * 0.45, p.x * 0.06)) - 0.5);
+  float buttress = 0.55 * (fbm3(vec2(p.x * 0.14 + p.z * 0.08, sz * 0.08)) - 0.5)
+                 + 0.30 * (ridge(vec2(p.x * 0.08, p.z * 0.08)) - 0.5);
   float farSlopeFactor = mix(0.42, 0.20, sat(scarMask + screeMask * 0.6));
   float dFar = (p.y - (baseH + scarMask * (bedStep + buttress))) * farSlopeFactor;
 
@@ -351,20 +358,24 @@ float mapScene(vec3 p, bool needMeta, out KarstInfo info) {
   float clintStep = (hash12(jd.clintId + vec2(4.7, 13.1)) - 0.5) * 0.14;
   float rimRoll = 0.075 * band(0.0, 0.36, max(jd.dNet, 0.0));
 
-  // Crisp directional Rillenkarren / Rundkarren dissolution flutes
-  float fluteFade = 1.0 - band(32.0, 56.0, length(p.xz));
+  // Authentic karst clint relief: smooth weathered tabular centers + irregular shallow kamenitza solution pockets
+  // + organic curved shoulder rillenkarren runnels draining ONLY along the outer beveled edges into grikes
+  // (eliminates mechanical parallel corduroy grooves across flat clint tops!)
+  float fluteFade = 1.0 - band(32.0, 58.0, length(p.xz));
   float fluteCarve = 0.0;
-  float fluteCrest = 0.55;
+  float fluteCrest = 0.58;
   if (fluteFade > 0.01) {
-    float drainCoord = jd.fluteCoord + 0.14 * sin(p.x * 1.1 - p.z * 0.9);
-    float f1 = abs(sin(drainCoord * 18.0 + 0.72 * fbm3(p.xz * 0.95)));
-    float f2 = abs(sin(drainCoord * 36.5 - 0.92 * vnoise(p.xz * 2.6)));
-    float ridge1 = pow(max(f1, 1e-5), 0.52);
-    float ridge2 = pow(max(f2, 1e-5), 0.62);
-    float edgeZone = 0.38 + 0.85 * (1.0 - band(0.04, 0.62, max(jd.dNet, 0.0)));
-    float patchMod = 0.55 + 0.45 * fbm3(p.xz * 0.55 + vec2(2.1, -3.7));
-    fluteCarve = (0.042 * (1.0 - ridge1) + 0.016 * (1.0 - ridge2)) * edgeZone * patchMod * fluteFade;
-    fluteCrest = sat(mix(0.55, ridge1 * 0.72 + ridge2 * 0.28, sat(edgeZone * 0.85 * fluteFade)));
+    // Edge-concentrated radial/curved dissolution runnels spilling over clint shoulders into grikes
+    float shoulderMask = 1.0 - band(0.06, 0.52, max(jd.dNet, 0.0));
+    float curvedRunnel = jd.shoulderAngle * 7.5 + 2.2 * fbm3(p.xz * 1.15) + jd.fluteCoord * 4.5;
+    float runnelWave = abs(sin(curvedRunnel));
+    float runnelRidge = pow(max(runnelWave, 1e-5), 0.58);
+    // Irregular scalloped karst solution pockets / shallow weathered hollows across tabular clint centers
+    float pocketNoise = fbm3(p.xz * 1.65 + vec2(3.1, -4.7));
+    float kamenitza = band(0.54, 0.78, pocketNoise) * band(0.22, 0.65, max(jd.dNet, 0.0));
+    float microScallop = 0.014 * (fbm3(p.xz * 3.8 + vec2(-2.1, 5.4)) - 0.5);
+    fluteCarve = (0.044 * (1.0 - runnelRidge) * shoulderMask + 0.032 * kamenitza + microScallop) * fluteFade;
+    fluteCrest = sat(mix(0.62 - 0.35 * kamenitza, runnelRidge, shoulderMask * 0.85 * fluteFade));
   }
 
   float clintTop = baseH + clintStep + rimRoll - fluteCarve;
@@ -642,18 +653,19 @@ void main() {
     vec3 creviceMoss = mix(vec3(0.052, 0.148, 0.040), vec3(0.115, 0.225, 0.062), fbm3(p.xz * 6.5));
     vec3 floorCol = mix(humusCol, creviceMoss, mossPatch * 0.78);
 
-    // 4) Malham-style curved stratified limestone scar cliff, angular limestone scree apron & textured moorland fells!
-    float scarBed = 0.5 + 0.5 * sin(sz * 3.2);
-    float scarPart = exp(-sq((mod(sz + 0.2, 1.75) - 0.88) / 0.14));
-    vec3 scarRock = mix(vec3(0.32, 0.34, 0.34), vec3(0.56, 0.55, 0.50), scarBed);
-    scarRock = mix(scarRock, vec3(0.13, 0.14, 0.15), scarPart * 0.68);
-    // Authentic Malham Cove dark rainwater & algae vertical seepage streaks + weathered grey rock variation
-    float cliffStreak = band(0.32, 0.70, fbm3(vec2(p.x * 0.26 + p.z * 0.18, p.y * 0.040)));
-    float cliffWeather = fbm4(vec2(p.x * 0.12, p.y * 0.18 + p.z * 0.08));
-    float cliffJoint = 1.0 - band(0.0, 0.16, abs(fract(dot(p.xz, DIR_A) * 0.15 + 0.3 * fbm3(p.xz * 0.08)) - 0.5));
-    scarRock *= (0.76 + 0.32 * cliffWeather);
-    scarRock *= 1.0 - 0.45 * cliffStreak * (1.0 - band(0.45, 0.82, N.y));
-    scarRock *= 1.0 - 0.34 * cliffJoint * info.scarMask;
+    // 4) Malham-style curved stratified limestone scar cliff: irregular massive weathered grey limestone units
+    // separated by 3 natural recessed bedding partings + bold dark vertical rainwater curtains (ZERO mechanical zebra stripes!)
+    float cliffUnit = fbm4(vec2(p.x * 0.065 + p.z * 0.045, sz * 0.22));
+    float bedSeam = exp(-sq((sz - 6.8) / 0.38)) + exp(-sq((sz - 12.6) / 0.42)) + exp(-sq((sz - 18.2) / 0.38));
+    vec3 scarRock = mix(vec3(0.32, 0.34, 0.34), vec3(0.58, 0.57, 0.52), band(0.24, 0.76, cliffUnit));
+    scarRock = mix(scarRock, vec3(0.14, 0.15, 0.16), sat(bedSeam) * 0.72);
+    // Authentic Malham Cove irregular dark rainwater/algae seepage curtains & fractured vertical joint shadows
+    float cliffStreak = band(0.34, 0.72, fbm4(vec2(p.x * 0.18 + p.z * 0.14, p.y * 0.032)));
+    float cliffWeather = fbm4(vec2(p.x * 0.14 - p.z * 0.08, p.y * 0.16));
+    float cliffFract = 1.0 - band(0.0, 0.14, abs(fbm3(vec2(p.x * 0.16 + p.z * 0.12, p.y * 0.04)) - 0.50));
+    scarRock *= (0.76 + 0.34 * cliffWeather);
+    scarRock *= 1.0 - 0.46 * cliffStreak * (1.0 - band(0.45, 0.82, N.y));
+    scarRock *= 1.0 - 0.28 * cliffFract * info.scarMask;
 
     // Angular grey-buff limestone scree apron banking against the cliff foot
     float screeGrain = fbm4(p.xz * 0.85 + vec2(2.1, -3.7));

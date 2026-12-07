@@ -200,8 +200,9 @@ float evalFin(vec3 p, vec2 uv, float k,
   float v = uv.y;
   sideSign = (du >= 0.0) ? 1.0 : -1.0;
 
-  float mazeFade = 1.0 - band(68.0, 92.0, abs(v));
-  if (k < -2.5 || k > 4.5 || mazeFade < 0.01) {
+  // Limit fin maze cleanly (tracks -2..+3); outer desert opens to bright Utah sky & mesas!
+  float mazeFade = 1.0 - band(64.0, 88.0, abs(v));
+  if (k < -2.5 || k > 3.5 || mazeFade < 0.01) {
     finThickEst = 6.0;
     archRimProx = 0.0;
     return 1e5;
@@ -225,30 +226,34 @@ float evalFin(vec3 p, vec2 uv, float k,
 
   if (abs(k - 0.0) < 0.5) {
     // Hero Fin (k = 0): dramatic ASYMMETRIC Arches NP sandstone skyline!
-    // Tall terraced mesa-tower on right (v ~ +10), lean natural arch bridge across center (y ~ 14.5m),
-    // jagged secondary spire on left (v ~ -13.5), and open canyon breach on far right (v > +18)
-    // revealing receding parallel fins & distant desert mesas!
-    float rightTower = 9.2 * exp(-sq((v - 9.8) / 5.2));
+    float rightTower = 9.2 * exp(-sq((v - 10.2) / 5.2));
     float leftSpire  = 6.4 * exp(-sq((v + 13.6) / 4.6));
-    float farRightBreach = 13.5 * band(15.5, 22.5, v);
-    baseH = 14.8 + rightTower + leftSpire - farRightBreach
-          - 0.7 * exp(-sq((v + 0.6) / 4.6))
-          + 1.6 * sin(v * 0.14 + 0.5) + 0.85 * notch;
-    // Cap the tall right tower flat along a resistant sandstone bedding plane!
-    baseH = min(baseH, 23.2 + 0.18 * v);
+    float farRightBreach = 13.5 * band(15.8, 22.8, v);
+    baseH = 15.2 + rightTower + leftSpire - farRightBreach
+          - 0.6 * exp(-sq((v + 0.6) / 4.6))
+          + 1.5 * sin(v * 0.14 + 0.5) + 0.85 * notch;
+    baseH = min(baseH, 23.4 + 0.18 * v);
   } else if (abs(k + 1.0) < 0.5) {
-    // Foreground Gateway Fin (k = -1): wide open corridor breach (v in [-14, +10]) so BOTH hero AND uSlide=3
-    // frame clean flanking foreground sandstone buttresses with zero edge crowding!
+    // Foreground Gateway Fin (k = -1): wide open corridor breach framing flanking foreground sandstone buttresses
     float gapCenter = exp(-sq((v + 1.8) / 13.5));
     baseH = 21.0 - 24.5 * gapCenter + 2.8 * sin(v * 0.10 + 1.2) + 0.7 * notch;
   } else if (abs(k - 1.0) < 0.5) {
-    // Secondary Fin (k = +1): bold terraced sunlit fin rising behind the hero arch & right corridor gap
-    baseH = 20.4 + 6.8 * exp(-sq((v - 4.5) / 8.5))
-          + 4.5 * exp(-sq((v + 11.5) / 6.0))
-          + 3.2 * sin(v * 0.088 - 0.6) + 0.8 * notch;
+    // Secondary Fin (k = +1): broad central canyon saddle (v in [-7, +9]) so BRIGHT BLUE DAYLIGHT SKY,
+    // sunlit clouds & distant red mesa shine unmistakably straight through Hero Fin's primary arch window,
+    // while dramatic sunlit secondary fin towers & side arches flank left (v < -8) and right (v > +11)!
+    float skySaddle = 18.5 * exp(-sq((v - 1.2) / 9.2));
+    baseH = 20.6 - skySaddle
+          + 6.2 * exp(-sq((v - 16.5) / 6.2))
+          + 5.5 * exp(-sq((v + 14.0) / 5.8))
+          + 2.4 * sin(v * 0.088 - 0.6) + 0.7 * notch;
   } else if (abs(k - 2.0) < 0.5) {
-    // Tertiary Fin (k = +2): tall distant breached fin visible through staggered windows & right gap
-    baseH = 22.8 + 5.8 * cos(v * 0.072 + 0.9) + 0.7 * notch;
+    // Tertiary Fin (k = +2): opens wide across the window sightline (v in [-10, +18]) so clear desert sky &
+    // sunlit distant mesas breathe right through BOTH Hero Fin windows, with tall flanking fins beyond!
+    float valleyGap = 23.0 * exp(-sq((v - 3.5) / 14.5));
+    baseH = 22.0 - valleyGap + 4.5 * cos(v * 0.072 + 0.9) + 0.6 * notch;
+  } else if (abs(k - 3.0) < 0.5) {
+    float valleyGap = 22.0 * exp(-sq((v - 4.0) / 17.0));
+    baseH = 19.5 - valleyGap + 3.8 * sin(v * 0.068 + 0.4);
   }
 
   baseH *= mazeFade;
@@ -286,24 +291,21 @@ float evalFin(vec3 p, vec2 uv, float k,
                   + 0.28 * (fbm3(vec2(v * 0.44, p.y * 0.50 + k * 7.3)) - 0.5);
 
   if (abs(k - 0.0) < 0.5) {
-    // Hero Primary Arch Window: monumental 12.2m x 8.6m fractured natural arch at v = -0.8, y = 8.4!
-    float a1 = archVaultSDF(v, p.y, -0.8, 8.4, 6.1, 4.3, 0.48) + archRough;
-    // Companion high perched window in the right tower (v = +10.4, y = 10.6)
-    float a2 = archVaultSDF(v, p.y, 10.4, 10.6, 3.2, 3.4, -0.35) + archRough;
-    // Left flank breach window (v = -16.8, y = 8.6)
+    // Hero Primary Arch Window: monumental 12.6m x 9.0m natural through-window opening directly onto bright Utah daylight sky!
+    float a1 = archVaultSDF(v, p.y, -0.8, 8.6, 6.3, 4.5, 0.45) + archRough;
+    // Companion high perched sky-window in the right tower (v = +10.6, y = 10.6)
+    float a2 = archVaultSDF(v, p.y, 10.6, 10.6, 3.3, 3.5, -0.35) + archRough;
+    // Left flank window (v = -16.8, y = 8.6)
     float a3 = archVaultSDF(v, p.y, -16.8, 8.6, 3.9, 3.3, 0.32) + archRough;
     dArch = min(a1, min(a2, a3));
   } else if (abs(k - 1.0) < 0.5) {
-    // Secondary Fin (k = +1): asymmetrically staggered window (v = +3.4, y = 9.8) so looking through
-    // Hero Fin's arch shows BOTH sunlit inclined-bedded sandstone fin behind AND sky/mesa through the staggered opening!
-    float a1 = archVaultSDF(v, p.y, 3.4, 9.8, 5.4, 4.4, -0.40) + archRough;
-    float a2 = archVaultSDF(v, p.y, -11.5, 8.8, 4.3, 3.5, 0.38) + archRough;
-    float a3 = archVaultSDF(v, p.y, 17.5, 10.2, 4.2, 3.6, -0.25) + archRough;
-    dArch = min(a1, min(a2, a3));
+    // Secondary Fin (k = +1): flanking arches on the left and right towers framing the central daylight vista
+    float a1 = archVaultSDF(v, p.y, 16.2, 10.0, 4.4, 3.8, -0.36) + archRough;
+    float a2 = archVaultSDF(v, p.y, -13.5, 8.8, 4.2, 3.5, 0.38) + archRough;
+    dArch = min(a1, a2);
   } else if (abs(k - 2.0) < 0.5) {
-    // Tertiary Fin (k = +2): high sky-window framed through secondary opening
-    float a1 = archVaultSDF(v, p.y, 6.2, 11.2, 5.8, 4.5, 0.30) + archRough;
-    float a2 = archVaultSDF(v, p.y, -8.5, 9.5, 4.4, 3.6, -0.30) + archRough;
+    float a1 = archVaultSDF(v, p.y, 21.0, 10.8, 4.8, 3.8, 0.30) + archRough;
+    float a2 = archVaultSDF(v, p.y, -14.5, 9.5, 4.4, 3.6, -0.30) + archRough;
     dArch = min(a1, a2);
   } else if (abs(k + 1.0) < 0.5) {
     float a1 = archVaultSDF(v, p.y, 17.0, 8.8, 3.6, 3.1, 0.25) + archRough;
@@ -497,15 +499,16 @@ void main() {
 
   vec3 eye, look;
   if (uView == 1 || (uView == 0 && uCamMode == 1)) {
-    eye  = finToWorld(-10.0, -4.6,  8.5);
-    look = finToWorld(  4.5,  1.2,  9.8);
+    // Macro close-up: framing the grand fractured arch window, inclined resistant beds & bright desert sky through window!
+    eye  = finToWorld(-10.8, -4.4,  8.4);
+    look = finToWorld(  4.5,  0.4,  9.6);
   } else if (uView == 2) {
-    // Reverse: opposite corridor looking BACK through Fin +1's staggered window AND Hero Fin 0's arch!
-    eye  = finToWorld( 24.4,  7.4,  8.8);
-    look = finToWorld( -5.0, -1.6,  9.6);
+    // Reverse: opposite side canyon looking BACK through Hero Fin 0's sunlit arch windows toward foreground fin -1 & sky!
+    eye  = finToWorld( 19.2,  4.8,  8.6);
+    look = finToWorld( -6.0, -1.6,  9.4);
   } else {
     eye  = finToWorld(-24.8, -4.6,  7.4);
-    look = finToWorld(  4.5,  1.4, 10.4);
+    look = finToWorld(  4.5,  1.2, 10.4);
   }
   if (length(uEye - uTarget) > 0.001) {
     eye = uEye;

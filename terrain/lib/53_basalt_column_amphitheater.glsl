@@ -134,20 +134,18 @@ float amphitheaterMacro(vec2 xz) {
   vec2 fgRight = xz - vec2(13.5, -5.0);
   float fgButtress = (1.0 - band(2.8, 13.0, length(fgRight * vec2(0.90, 1.05)))) * 7.8;
 
-  // Rugged Icelandic trap-basalt table-mountain horizon ridges (craggy stepped lava mesas, zero smooth domes!)
-  float farMask = band(62.0, 145.0, r);
-  float rawM = fbm4(xz * 0.0085 + vec2(3.4, -2.1));
-  float crag1 = ridge(xz * 0.017 - vec2(1.8, 4.7));
-  float crag2 = ridge(xz * 0.038 + vec2(5.1, -3.2));
-  float crag3 = ridge(xz * 0.082 - vec2(7.4, 2.1));
-  // Sharp stepped volcanic lava-flow trap benches + craggy basalt spine
-  float rawHeight = 44.0 * band(0.24, 0.76, rawM) + 18.0 * crag1 * band(0.22, 0.68, rawM)
-                  + 6.5 * crag2 + 2.5 * crag3;
-  // Quantize into crisp flat-topped lava trap benches with steep escarpment risers
-  float trapStep = 9.5;
+  // Rugged Icelandic trap-basalt horizon ridges (recessed below amphitheater rim on right, craggy stepped skyline!)
+  float farMask = band(68.0, 155.0, r);
+  float rawM = fbm4(xz * 0.0095 + vec2(4.8, -1.5));
+  float crag1 = ridge(xz * 0.022 - vec2(1.8, 4.7));
+  float crag2 = ridge(xz * 0.048 + vec2(5.1, -3.2));
+  float crag3 = ridge(xz * 0.095 - vec2(7.4, 2.1));
+  float rawHeight = 32.0 * band(0.28, 0.78, rawM) + 18.0 * crag1 * band(0.22, 0.68, rawM)
+                  + 7.5 * crag2 + 3.0 * crag3;
+  float trapStep = 8.0;
   float trapH = floor(rawHeight / trapStep) * trapStep
-              + trapStep * band(0.18, 0.52, fract(rawHeight / trapStep));
-  float farMesa = farMask * mix(rawHeight, trapH, 0.62);
+              + trapStep * band(0.14, 0.44, fract(rawHeight / trapStep));
+  float farMesa = farMask * mix(rawHeight, trapH, 0.66);
 
   float valleyFloor = -0.30 + 1.05 * fbm3(xz * 0.048) + 0.30 * sin(xz.x * 0.07 + xz.y * 0.05);
   float colEnvelope = amphMask * (lowerBench + mainWall + upperTier) + max(fgProm, fgButtress);
@@ -337,16 +335,18 @@ float mapScene(vec3 p, bool needMeta, out HitInfo info) {
   vec4 spec0 = columnSpec(bestId, centerXZ);
   float topPlane = columnTopPlane(p.xz, centerXZ, bestId, spec0);
 
-  // Subtle horizontal chisel-mark striae along prism vertical faces
+  // Crisp horizontal cross-joint fracture seams & chisel-mark striae along vertical basalt prism shafts
   float cellPhase = hash12(bestId + 12.3) * TAU;
-  float striae = 0.012 * sin(p.y * 4.2 + cellPhase) + 0.006 * sin(p.y * 9.5 - cellPhase * 1.4);
+  float crossJointY = fract((p.y + hash12(bestId + 5.7) * 1.75) / 1.75) - 0.5;
+  float crossGroove = 0.022 * exp(-sq(crossJointY / 0.065)); // incised horizontal cross-joint ring!
+  float striae = 0.010 * sin(p.y * 5.4 + cellPhase) + 0.005 * sin(p.y * 12.0 - cellPhase * 1.4) + crossGroove;
 
-  // Pass 2: exact Voronoi polygonal border distance (Quilez) + EXACT neighbor prism distance!
-  // Evaluating each neighbor's true top plane eliminates mid-air ghost walls & top-face contour artifacts!
+  // Pass 2: exact Voronoi polygonal border distance (Quilez) + conservative neighbor prism distance
   float dBorder = 1e9;
   float dNeighborMin = 1e9;
-  float jointHalfW = 0.030 + 0.016 * band(-1.0, 0.15, p.y - spec0.x);
-  float bevelR = 0.045;
+  // Smooth distance-stable cooling-joint gap (crisp near, never sub-pixel sliver-aliasing in midground!)
+  float jointHalfW = 0.034 + 0.016 * band(-1.0, 0.15, p.y - spec0.x);
+  float bevelR = 0.044;
 
   for (int j = -1; j <= 1; j++) {
     for (int i = -1; i <= 1; i++) {
@@ -362,9 +362,9 @@ float mapScene(vec3 p, bool needMeta, out HitInfo info) {
 
         vec2 nXZ = fromColLatticeApprox(s, s * COL_PITCH);
         vec4 nSpec = columnSpec(id, nXZ);
-        // Exact neighbor top height at the shared boundary point (conservative, zero fake inflation!)
+        // Conservative exact neighbor prism distance (includes bevel margin so grazing rays never clip vertical edges!)
         float nTop = columnTopPlane(p.xz, nXZ, id, nSpec);
-        vec2 qN = vec2(dPlane + jointHalfW, max(p.y - nTop, 0.0));
+        vec2 qN = vec2(max(dPlane + jointHalfW, 0.0), max(p.y - nTop, 0.0));
         dNeighborMin = min(dNeighborMin, length(qN));
       }
     }
@@ -532,10 +532,10 @@ void main() {
     t = (ceiling - eye.y) / rd.y;
   }
 
-  int maxSteps = uReference ? 260 : 195;
-  float stepMul = uReference ? 0.48 : 0.62;
+  int maxSteps = uReference ? 280 : 225;
+  float stepMul = uReference ? 0.44 : 0.54;
 
-  for (int i = 0; i < 260; i++) {
+  for (int i = 0; i < 280; i++) {
     steps = i;
     if (i >= maxSteps || t > FAR) break;
     vec3 p = eye + t * rd;
@@ -544,9 +544,8 @@ void main() {
       break;
     }
     float d = mapDist(p);
-    float hitEps = max(0.0025, t * (uReference ? 0.00038 : 0.00068));
+    float hitEps = max(0.0022, t * (uReference ? 0.00034 : 0.00058));
     if (d <= hitEps || (i == maxSteps - 1 && d < 0.22)) {
-      // Refine exact surface intersection with 5-step bisection whenever crossing or grazing close
       if (d < 0.0) {
         float a = lo, b = t;
         for (int k = 0; k < 5; k++) {
@@ -555,16 +554,13 @@ void main() {
           else b = m;
         }
         t = b;
-      } else {
-        // Snap remaining tiny positive hitEps cleanly onto surface along ray
-        t += d;
       }
       hit = true;
       break;
     }
     lo = t;
     float minStep = 0.35 * hitEps;
-    t += max(minStep, min(d * stepMul, max(0.32, t * 0.082)));
+    t += max(minStep, min(d * stepMul, max(0.26, t * 0.068)));
   }
 
   vec3 color = skyColor(rd, sun, phase, neutral);
@@ -601,13 +597,16 @@ void main() {
     vec3 seamPatina  = vec3(0.20, 0.155, 0.105);
     vec3 topDust     = mix(vec3(0.145, 0.152, 0.148), vec3(0.245, 0.22, 0.175), fbm3(p.xz * 0.52));
 
+    // Crisp vertical fracture darkening at cooling joints + subtle horizontal cross-joint seam line!
+    float crossSeam = exp(-sq((fract((p.y + hash12(info.cellId + 5.7) * 1.75) / 1.75) - 0.5) / 0.055)) * (1.0 - isTopFace);
     float jointMask = 1.0 - band(0.02, 0.16, info.edgeDist + footprint * 0.5);
     float oxidePatch = band(0.36, 0.74, fbm3(vec2(p.x * 0.18 + p.z * 0.14, p.y * 0.12)))
                      * (0.35 + 0.65 * cellWarm);
     vec3 prismCol = freshBasalt;
-    prismCol = mix(prismCol, warmOxide, oxidePatch * 0.42);
-    prismCol = mix(prismCol, seamPatina, jointMask * 0.44);
-    prismCol *= 0.58 + 0.42 * band(0.01, 0.09, info.edgeDist + footprint * 0.35);
+    prismCol = mix(prismCol, warmOxide, oxidePatch * 0.44);
+    prismCol = mix(prismCol, seamPatina, jointMask * 0.46);
+    prismCol *= 0.55 + 0.45 * band(0.01, 0.09, info.edgeDist + footprint * 0.35);
+    prismCol *= 1.0 - 0.34 * crossSeam;
     prismCol = mix(prismCol, topDust, isTopFace * 0.58);
 
     // Subtle olive-ochre volcanic crust lichen on high weathered flat prism crowns
