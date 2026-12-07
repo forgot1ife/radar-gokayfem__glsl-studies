@@ -106,8 +106,15 @@ float fbmVol(vec3 p) {
   v += 0.18 * vnoise3(p);
   return v;
 }
-float ridge(vec2 p) { return 1.0 - abs(2.0 * fbm(p) - 1.0); }
-float ridge3(vec2 p) { return 1.0 - abs(2.0 * fbm3(p) - 1.0); }
+// Smooth-crested glaciated mountain ridging (connected rock massifs, zero narrow pinched spikes!)
+float ridge(vec2 p) {
+  float x = 2.0 * fbm(p) - 1.0;
+  return 1.0 - sqrt(x * x + 0.12);
+}
+float ridge3(vec2 p) {
+  float x = 2.0 * fbm3(p) - 1.0;
+  return 1.0 - sqrt(x * x + 0.08);
+}
 
 // Fast 2D Voronoi polygonal basalt column cells (adapted from Inigo Quilez Voronoi edges, MIT)
 // Returns (distToCenter, distToBorder, cellIdHash)
@@ -243,20 +250,30 @@ float mapTerrainEx(vec3 p, out float outUndercut, out float outIsCaprock, out fl
   float notchCut = -2.45 * (1.0 - band(4.0, 7.6, dUpperChan));
   float upperFloor = CAP_TOP + notchCut + upperSlope + hangWall;
 
-  // Natural glaciated alpine valley slopes & distant mountain peaks
+  // Broad connected glaciated alpine massifs framing the hanging valley (zero narrow pinched peaks!)
   float sideHigh = band(18.0, 66.0, abs(q.x)) * (14.0 + 24.0 * fbm(q * 0.022));
-  float farMtn = band(95.0, 290.0, q.y) * (24.0 + 62.0 * ridge(q * 0.0062 + vec2(1.7, -2.3)));
-  float southMtn = band(-55.0, -260.0, q.y) * (18.0 + 44.0 * ridge(q * 0.0082));
+  float farBroad = 0.48 + 0.52 * fbm(q * 0.0040 + vec2(1.7, -2.3));
+  float farMtn = band(95.0, 290.0, q.y) * (32.0 * farBroad + 46.0 * ridge(q * 0.0052 + vec2(1.7, -2.3)));
+  float southMtn = band(-55.0, -260.0, q.y) * (22.0 + 38.0 * ridge(q * 0.0072));
   float topSurface = upperFloor + sideHigh * band(18.0, 58.0, q.y + 38.0) + farMtn + southMtn
                    + 1.6 * (fbm(q * 0.062) - 0.5) + 0.45 * (ridge3(q * 0.14) - 0.5);
 
-  // 4) Scoured impact plunge-pool basin & rocky boulder threshold sill with open central outlet channel
+  // 4) Scoured impact plunge-pool basin with shoaling cobble toe shelves & partially submerged bank stones!
   float boilDist = length(q - vec2(0.0, 35.8));
-  float poolScour = -4.8 * exp(-sq(boilDist / 13.5)) - 1.6 * (1.0 - band(8.0, 17.5, rPool));
-  float sill = 0.85 * exp(-sq((q.y - 7.5) / 4.8)) * band(3.2, 8.2, abs(q.x - streamAxis)) * (1.0 - band(10.0, 16.0, abs(q.x)));
+  float poolScour = -4.8 * exp(-sq(boilDist / 13.5)) - 1.45 * (1.0 - band(7.0, 18.5, rPool));
+  // Gentle rocky toe shelf sloping smoothly under the water around the pool & outlet banks
+  float sill = 0.72 * exp(-sq((q.y - 7.5) / 5.2)) * band(2.8, 8.5, abs(q.x - streamAxis)) * (1.0 - band(10.5, 16.5, abs(q.x)));
   float downSlope = min(0.0, q.y - 6.0) * 0.045;
-  float bankRise = 2.8 * band(5.2, 13.5, dStream) * band(16.0, -4.0, q.y);
-  float lowerFloor = poolScour + sill + downSlope + bankRise + 0.46 * (fbm3(q * 0.24) - 0.5);
+  float bankRise = 2.6 * band(4.6, 13.8, dStream + (fbm3(q * 0.18) - 0.5) * 2.4) * band(16.0, -4.0, q.y);
+  // Partially submerged emergent cobbles & flat stepping stones breaking up the foreground water-to-bank edge!
+  float bankCobbles = 0.0;
+  if (q.y < 24.0 && abs(q.x) < 20.0 && p.y < 3.5 && p.y > -2.5) {
+    vec3 rc = basaltColumns(q / 1.15);
+    float dome = max(0.0, 1.0 - rc.x * 2.05);
+    float edgeBand = band(2.2, 7.5, dStream) * (1.0 - band(10.5, 16.0, dStream));
+    bankCobbles = edgeBand * 0.62 * pow(dome, 0.72) * band(0.30, 0.78, rc.z);
+  }
+  float lowerFloor = poolScour + sill + downSlope + bankRise + bankCobbles + 0.46 * (fbm3(q * 0.24) - 0.5);
 
   // Compose true 3D overhanging rock solid + fallen boulders
   float dTop = p.y - topSurface;
@@ -531,19 +548,20 @@ vec3 rockMaterial(vec3 p, vec3 N, float undercut, float isCap, float isBoulder, 
   vec3 greenCol = mix(alpineHeath, lushMoss, sat(sprayZone + isBoulder));
   col = mix(col, greenCol, sat(mossMask * 0.88));
 
-  // 5) Credible water-contact & spray-zone wetness: jet-dark splash collar at pool/boulder waterline (0..1.4 m),
-  //    dripping spray saturation inside the amphitheater grotto, and wet channel lip!
+  // 5) Credible water-contact & spray-zone wetness: smooth capillary dark wet splash collar (0..1.4 m above water)
+  //    and submerged river-cobble bed texture below waterline!
   float wetSpray = sat(undercut * 1.18 + (1.0 - band(10.0, 26.0, length(q - vec2(0.0, 36.0)))) * (1.0 - band(19.0, 24.5, p.y)));
   float waterLineY = min(0.0, q.y - 6.0) * 0.045;
   float hAboveWater = p.y - waterLineY;
-  // Crisp capillary wet splash collar hugging the pool waterline and emergent boulder bases
-  float wetCollar = 1.0 - band(-0.05, 1.35 + 0.35 * fbm3(q * 0.65), hAboveWater);
-  float wetUpper = (1.0 - band(4.5, 7.6, abs(q.x))) * band(34.0, 48.0, q.y) * (1.0 - band(22.2, 24.2, p.y));
+  float wetCollar = 1.0 - band(-0.10, 1.45 + 0.45 * fbm3(q * 0.65), hAboveWater);
+  float wetUpper = (1.0 - band(4.2, 8.2, abs(q.x))) * band(34.0, 48.0, q.y) * (1.0 - band(22.0, 24.4, p.y));
   float wet = sat(max(wetSpray * 0.85, max(wetCollar, wetUpper)));
-  // Moss cannot survive right inside the scour splash collar (< 0.45 m above water): bare dark wet rock right at waterline!
-  float scourBare = 1.0 - band(0.15, 0.65, hAboveWater);
-  col = mix(col, mix(shaleDark, basDark, isBoulder), scourBare * 0.72 * (1.0 - aboveCap));
-  col *= mix(1.0, 0.52, wet);
+  // Submerged & splash-scoured cobble riverbed / bare wet rock near waterline (no moss underwater!)
+  float scourBare = 1.0 - band(0.18, 0.78, hAboveWater);
+  vec3 bedCob = basaltColumns(q / 0.55);
+  vec3 riverCobble = mix(vec3(0.095, 0.100, 0.105), vec3(0.24, 0.21, 0.175), bedCob.z) * (0.78 + 0.28 * band(0.02, 0.22, bedCob.y));
+  col = mix(col, mix(riverCobble, basDark, isBoulder * 0.65), scourBare * 0.82 * (1.0 - aboveCap));
+  col *= mix(1.0, 0.50, wet);
 
   float grit = (vnoise(q * 5.2 + p.y * 3.4) - 0.5) * (1.0 - band(0.03, 0.35, footprint));
   return col * (0.92 + 0.20 * grit);
@@ -736,9 +754,10 @@ void main() {
     if (p.z < 47.0 && abs(p.x) < 22.0) {
       dPool = p.y - lowerWaterY(p.xz, phase);
     }
+    // Upper hanging-valley river extends smoothly under its rocky banks (abs < 7.2) so terrain intersection defines the exact natural bank!
     float dUpperW = 999.0;
     float upperAxis = 2.6 * sin(max(0.0, p.z - 44.0) * 0.045);
-    if (p.z >= lipZ(p.x) + 0.25 && abs(p.x - upperAxis) < 5.0 && p.y > 20.5) {
+    if (p.z >= lipZ(p.x) + 0.25 && abs(p.x - upperAxis) < 7.4 && p.y > 20.5) {
       float uwY = LIP_Y + 0.26 + max(0.0, p.z - 44.5) * 0.042;
       dUpperW = p.y - uwY;
     }
@@ -778,7 +797,7 @@ void main() {
       float dW = mapWaterfall(pm, phase, ff, fs, fc);
       float dP = (pm.z < 47.0 && abs(pm.x) < 22.0) ? (pm.y - lowerWaterY(pm.xz, phase)) : 999.0;
       float uAx = 2.6 * sin(max(0.0, pm.z - 44.0) * 0.045);
-      float dU = (pm.z >= lipZ(pm.x) + 0.25 && abs(pm.x - uAx) < 5.0 && pm.y > 20.5)
+      float dU = (pm.z >= lipZ(pm.x) + 0.25 && abs(pm.x - uAx) < 7.4 && pm.y > 20.5)
                  ? (pm.y - (LIP_Y + 0.26 + max(0.0, pm.z - 44.5) * 0.042)) : 999.0;
       if (min(min(dR, dW), min(dP, dU)) > 0.0) a = mid;
       else b = mid;
@@ -789,7 +808,7 @@ void main() {
     float dW = mapWaterfall(pf, phase, wfFrac, wfStreak, wfCore);
     float dP = (pf.z < 47.0 && abs(pf.x) < 22.0) ? (pf.y - lowerWaterY(pf.xz, phase)) : 999.0;
     float uAx = 2.6 * sin(max(0.0, pf.z - 44.0) * 0.045);
-    float dU = (pf.z >= lipZ(pf.x) + 0.25 && abs(pf.x - uAx) < 5.0 && pf.y > 20.5)
+    float dU = (pf.z >= lipZ(pf.x) + 0.25 && abs(pf.x - uAx) < 7.4 && pf.y > 20.5)
                ? (pf.y - (LIP_Y + 0.26 + max(0.0, pf.z - 44.5) * 0.042)) : 999.0;
     if (dW <= dR + 0.02 && dW <= dP + 0.02 && dW <= dU + 0.02) hitType = 2;
     else if (dP <= dR + 0.02 && dP <= dU + 0.02) hitType = 3;
@@ -918,18 +937,13 @@ void main() {
                             1.0,
                             mix(rz1 - r1, rz0 - r0, wb) * 1.45 + outDir.y * ringWave));
 
-        float boilFoam = exp(-sq(boilR / 7.2));
-        float radialStreaks = band(0.46, 0.78, mix(fbm3(u1 * 1.25), fbm3(u0 * 1.25), wb)) *
-                              (exp(-sq(boilR / 15.5)) * 0.88 + exp(-sq((p.z - 7.5) / 5.8)) * 0.68);
-        // True 3D water-to-rock shoreline contact foam! Queries exact terrain SDF distance at the water surface
-        // so delicate white lap foam & swirling froth hugs EVERY fallen boulder and amphitheater cliff wall!
-        float dRockShore = max(0.0, mapTerrainFast(p));
-        float lapWave = 0.55 + 0.45 * sin(dRockShore * 6.5 - TAU * phase * 2.0 + vnoise(p.xz * 1.8) * 3.0);
-        float shoreFoam = (1.0 - band(0.04, 0.62, dRockShore)) * (0.48 + 0.52 * lapWave);
-        foam = sat(boilFoam * 0.98 + radialStreaks + shoreFoam * 0.82);
-        depth = max(0.05, min(dRockShore * 2.4, 4.6 * exp(-sq(boilR / 14.0)) + 0.85));
+        // Aerated white water strictly from hydraulic turbulence (impact boil, radial eddies, outlet riffle) — NO glowing shoreline foam ring!
+        float boilFoam = exp(-sq(boilR / 6.8));
+        float radialStreaks = band(0.48, 0.80, mix(fbm3(u1 * 1.25), fbm3(u0 * 1.25), wb)) *
+                              (exp(-sq(boilR / 15.0)) * 0.85 + exp(-sq((p.z - 7.5) / 5.5)) * 0.55);
+        foam = sat(boilFoam * 0.96 + radialStreaks);
+        depth = max(0.05, 4.6 * exp(-sq(boilR / 14.0)) + 0.85);
       } else {
-        // Turbulent upper hanging-valley river racing over submerged cobbles toward the notched basalt lip!
         vec2 u0 = vec2(p.x * 0.75, p.z * 0.52 + p0 * 5.8);
         vec2 u1 = vec2(p.x * 0.75 + 3.1, p.z * 0.52 + p1 * 5.8);
         float r0 = fbm3(u0) - 0.5;
@@ -939,10 +953,37 @@ void main() {
         wn = normalize(vec3(mix(rx1 - r1, rx0 - r0, wb) * 1.65,
                             1.0,
                             0.18 * cos(p.z * 1.5 + TAU * phase * 2.0) + mix(r1, r0, wb) * 0.75));
-        float rapids = band(0.46, 0.78, mix(fbm3(u1 * 1.4), fbm3(u0 * 1.4), wb));
+        float rapids = band(0.48, 0.80, mix(fbm3(u1 * 1.4), fbm3(u0 * 1.4), wb));
         float lipAccel = band(50.0, 44.6, p.z);
-        foam = sat(lipAccel * 0.78 + rapids * (0.28 + 0.45 * lipAccel));
+        foam = sat(lipAccel * 0.72 + rapids * (0.24 + 0.42 * lipAccel));
         depth = 1.25;
+      }
+
+      // True refracted underwater raymarch into the actual 3D terrain SDF!
+      // Reveals submerged boulder skirts, cobble toe shelves & riverbed continuously through shallow Beer-Lambert water!
+      vec3 refr = normalize(refract(rd, wn, 0.75));
+      float subT = 0.08;
+      float uSub = 0.0, cSub = 0.0, bSub = 0.0;
+      bool hitSub = false;
+      for (int si = 0; si < 14; si++) {
+        vec3 sp = p + refr * subT;
+        float ds = mapTerrainEx(sp, uSub, cSub, bSub);
+        if (ds <= 0.03) {
+          hitSub = true;
+          break;
+        }
+        subT += clamp(ds * 1.25, 0.08, 0.85);
+        if (subT > 6.0) break;
+      }
+      float pathDepth = hitSub ? subT : 5.5;
+      vec3 subCol = vec3(0.025, 0.145, 0.155) * (skyAmb * 1.35 + sunCol * (0.38 + 0.62 * vis));
+      if (hitSub) {
+        vec3 sp = p + refr * subT;
+        vec3 sN = calcTerrainNormal(sp, max(0.06, footprint * 1.1));
+        vec3 sAlb = rockMaterial(sp, sN, uSub, cSub, bSub, footprint * 1.5);
+        float caust = 0.85 + 0.28 * vnoise(sp.xz * 2.4 + wn.xz * 3.5) * (1.0 - band(0.4, 2.8, pathDepth));
+        float sNd = max(dot(sN, sun), 0.0);
+        subCol = sAlb * (skyAmb * (0.48 + 0.52 * sN.y) + sunCol * sNd * vis * caust);
       }
 
       vec3 refl = reflect(rd, wn);
@@ -963,13 +1004,19 @@ void main() {
         if (rt > 80.0) break;
       }
 
-      float fres = 0.04 + 0.88 * pow(1.0 - sat(dot(-rd, wn)), 5.0);
-      vec3 poolTint = vec3(0.028, 0.165, 0.175);
-      vec3 waterBody = poolTint * (skyAmb * 1.35 + sunCol * (0.38 + 0.62 * vis));
-      float spec = pow(max(dot(refl, sun), 0.0), 260.0) * vis * 1.65;
+      // Physical wavelength-dependent Beer-Lambert underwater transmission + smooth zero-depth shoreline fade!
+      vec3 transW = exp(-pathDepth * vec3(1.10, 0.40, 0.34));
+      vec3 deepTint = vec3(0.024, 0.155, 0.168) * (skyAmb * 1.35 + sunCol * (0.36 + 0.60 * vis));
+      vec3 waterBody = subCol * transW + deepTint * (1.0 - transW);
+
+      float edgeSoft = band(0.04, 0.55, pathDepth);
+      float fres = (0.03 + 0.88 * pow(1.0 - sat(dot(-rd, wn)), 5.0)) * (0.25 + 0.75 * edgeSoft);
+      float spec = pow(max(dot(refl, sun), 0.0), 260.0) * vis * 1.65 * edgeSoft;
       color = mix(waterBody, reflected * (0.65 + 0.35 * vis), fres) + sunCol * spec;
       vec3 foamCol = vec3(0.92, 0.95, 0.98) * (skyAmb * 0.95 + sunCol * (0.38 + 0.62 * vis));
-      color = mix(color, foamCol, sat(foam * 0.86));
+      // Modulate foam by edgeSoft so zero glowing foam ring forms at shallow quiet margins!
+      color = mix(color, foamCol, sat(foam * 0.84 * band(0.15, 0.75, pathDepth)));
+      color = mix(subCol, color, band(0.02, 0.22, pathDepth));
 
       if (uDebug == 1) {
         float boilR = length(p.xz - vec2(0.0, 36.2));

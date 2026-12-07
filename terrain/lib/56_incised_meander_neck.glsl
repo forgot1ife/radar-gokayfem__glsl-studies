@@ -276,7 +276,8 @@ float bedDip(vec2 p) {
 // Single-limb incised valley cross-section with outer 3D basal undercut & inner terraced slip-off ramp
 float limbHeight(vec2 p, float d, float u, float outer, float yEval, bool doUndercut) {
   float wY = riverGrade(u);
-  float bankNoise = (fbm3(p * 0.044) - 0.5) * 4.4;
+  // Organic shoreline micro-bays & gravel toe-shelf indentations so the water margin never looks like a hard CAD cut
+  float bankNoise = (fbm3(p * 0.044) - 0.5) * 4.4 + (fbm3(p * 0.17) - 0.5) * 1.9;
   float riverHalfW = 14.2 + 1.8 * sin(u * 2.1) + 0.8 * outer;
 
   float outer01 = sat(0.5 + 0.5 * outer);
@@ -292,19 +293,19 @@ float limbHeight(vec2 p, float d, float u, float outer, float yEval, bool doUnde
     recess = 6.2 * sat(outer) * alcoveBell * neckSolidGuard * (0.78 + 0.22 * vnoise(p * 0.16));
   }
 
-  float dEff = max(0.0, d - riverHalfW + bankNoise * band(8.0, 24.0, d) - recess);
+  float dEff = max(0.0, d - riverHalfW + bankNoise * band(5.5, 18.0, d) - recess);
 
-  // Dramatic asymmetry: sheer outer cutbank wall (wallScale=13.2 m) vs broad terraced inner slip-off ramp + readable lower floodplain!
+  // Dramatic asymmetry: sheer outer cutbank wall (wallScale=13.0 m) vs broad terraced inner slip-off ramp + shoaling toe shelf!
   // Walls rise from monotonic river grade wY up to a SINGLE unified regional plateau elevation (80.5 m + bedDip).
   float dip = bedDip(p);
   float platY = 80.5 + dip;
   float wallScale = mix(82.0, 13.0, outer01);
-  // Inner convex bend develops a distinct low alluvial floodplain / point-bar bench (dEff = 0..24 m)
+  // Inner convex bend develops a gentle shoaling cobble toe shelf -> low alluvial floodplain bench
   // before rising cleanly onto the terraced bedrock slip-off slope!
-  float floodBenchW = inner01 * 18.0;
+  float floodBenchW = inner01 * 18.5;
   float dBedrock = max(0.0, dEff - floodBenchW * 0.72);
   float wallFrac = 1.0 - exp(-pow(dBedrock / wallScale, mix(1.22, 1.52, outer01)));
-  float floodRamp = inner01 * band(0.0, 22.0, dEff) * (1.0 - wallFrac) * 4.2;
+  float floodRamp = inner01 * band(0.0, 23.0, dEff) * (1.0 - wallFrac) * 4.0;
   float rawH = (platY - wY) * wallFrac + floodRamp;
 
   // Pronounced curved cobble/sand point-bar scroll ridges across the inner alluvial floodplain
@@ -322,13 +323,21 @@ float limbHeight(vec2 p, float d, float u, float outer, float yEval, bool doUnde
   float talusCone = outer01 * (1.0 - band(2.0, 22.0, dEff)) * band(0.48, 0.84, chuteN) * 3.8 *
                     (1.0 - band(16.0, 28.0, rawH));
 
-  // Asymmetric thalweg bed depth (deepest scour under outer cutbank, shallow gravel bar on inner side)
-  float channelFrac = sat(d / riverHalfW);
-  float bedDepth = mix(3.8, 1.10, inner01) * (1.0 - sq(channelFrac));
-  float bedH = wY - bedDepth * (1.0 - band(riverHalfW * 0.86, riverHalfW * 1.14, d));
+  // Asymmetric thalweg bed depth with a gentle shoaling cobble toe shelf on the inner point-bar margin!
+  float dShore = d + bankNoise * 0.65;
+  float channelFrac = sat(dShore / (riverHalfW * 1.15));
+  float bedDepth = mix(3.8, 1.35, inner01) * pow(max(0.0, 1.0 - sq(channelFrac)), mix(0.85, 1.45, inner01));
+  // Partially submerged cobble shoal stones & emergent bank boulders breaking up the shoreline silhouette!
+  float shoreZone = band(riverHalfW * 0.55, riverHalfW * 0.92, dShore) * (1.0 - band(riverHalfW * 1.02, riverHalfW * 1.42, dShore));
+  float shoalStones = 0.0;
+  if (shoreZone > 0.01) {
+    vec3 sc = cells(p / 1.45);
+    float dome = max(0.0, 1.0 - sc.x * 2.15);
+    shoalStones = shoreZone * (0.35 + 0.65 * inner01) * 0.88 * pow(dome, 0.72) * band(0.32, 0.78, sc.z);
+  }
+  float bedH = wY - bedDepth + shoalStones;
 
-  // Resistant horizontal sandstone ledges & terraced scarps keyed to absolute regional stratigraphy,
-  // combined monotonically with wallFrac so the cliff steps cleanly up to the single unified platY
+  // Resistant horizontal sandstone ledges & terraced scarps keyed to absolute regional stratigraphy
   float baseY = wY + rawH;
   float zStrat = baseY - dip;
   float scarps = 4.0 * band(17.0, 20.5, zStrat)
@@ -338,21 +347,23 @@ float limbHeight(vec2 p, float d, float u, float outer, float yEval, bool doUnde
   float scarpFrac = sat(scarps / 24.4);
   float scarpMix = mix(0.14, 0.30, outer01) * band(2.0, 14.0, dBedrock);
   float steppedY = mix(baseY, wY + (platY - wY) * scarpFrac, scarpMix);
-  float cliffH = steppedY + talusRib * 2.8 + talusCone;
+  float cliffH = steppedY + talusRib * 2.8 + talusCone + shoalStones * 0.65;
 
-  float wallMix = band(riverHalfW * 0.78, riverHalfW * 1.12, d - recess * 0.72);
+  // Broad shoaling transition on inner point bar vs crisp cliff foot on sheer outer cutbank
+  float wallMix = band(riverHalfW * mix(0.70, 0.86, outer01), riverHalfW * mix(1.30, 1.08, outer01), dShore - recess * 0.72);
   return mix(bedH, cliffH, wallMix);
 }
 
-// Stepped Colorado-Plateau distant mesas, buttes & stratified caprock tablelands on the horizon
+// Broad, connected Colorado-Plateau distant stratified tablelands & stepped mesas (zero spiky conical tips!)
 float plateauRelief(vec2 p) {
   float rimDist = length(p - vec2(0.0, 85.0));
-  float mField = fbm(p * 0.0038 + vec2(3.7, -1.9));
-  float mDetail = ridge3(p * 0.011 + vec2(1.2, -3.4));
-  // Multi-tiered flat-topped sandstone mesas with talus pedestals
-  float mesa1 = band(295.0, 445.0, rimDist) * (36.0 * band(0.45, 0.56, mField) + 8.0 * band(0.36, 0.50, mField) * mDetail);
-  float mesa2 = band(490.0, 770.0, rimDist) * (46.0 * band(0.51, 0.63, fbm(p * 0.0026 - vec2(6.2, 4.1))));
-  return mesa1 + mesa2;
+  float mField = fbm(p * 0.0029 + vec2(3.7, -1.9));
+  float mBroad = fbm(p * 0.0018 - vec2(5.1, 2.4));
+  // Broad flat-topped stepped mesa benches connected by wide talus saddles (plateau cap clamped cleanly flat!)
+  float bench1 = 34.0 * band(0.38, 0.50, mField) * (0.72 + 0.28 * band(0.32, 0.56, mBroad));
+  float bench2 = 42.0 * band(0.44, 0.56, mBroad);
+  float talusPed = 10.0 * band(0.28, 0.44, mField) * fbm3(p * 0.009);
+  return band(300.0, 460.0, rimDist) * (bench1 + talusPed) + band(500.0, 780.0, rimDist) * bench2;
 }
 
 float terrainHeightEx(vec2 p, float yEval, bool doUndercut, out MeanderHit m) {
@@ -584,9 +595,9 @@ vec3 rockMaterial(vec3 p, vec3 N, MeanderHit m, float footprint) {
   float farMesaSlope = band(270.0, 420.0, length(q - vec2(0.0, 85.0))) * (1.0 - band(0.78, 0.95, N.y));
   col = mix(col, mix(vec3(0.44, 0.21, 0.11), vec3(0.66, 0.43, 0.25), band(0.25, 0.75, bedWave)), farMesaSlope * 0.62);
 
-  // Wet darkened shoreline fringe
-  float wetZone = 1.0 - band(-0.15, 1.55, aboveW);
-  col *= mix(1.0, 0.45, wetZone);
+  // Capillary wet darkened shoreline & damp silt-cobble fringe (irregular organic height, zero hard cutout edge!)
+  float wetMargin = 1.0 - band(-0.10, 1.85 + 0.55 * fbm3(q * 0.32), aboveW);
+  col *= mix(1.0, 0.44, wetMargin);
 
   // Fine sandstone cross-bedding grit
   float fine = (vnoise(q * 4.5 + p.y * 2.3) - 0.5) * (1.0 - band(0.04, 0.48, footprint));
@@ -767,7 +778,8 @@ void main() {
     }
     float dRock = mapRock(p, mHit);
     float wLevel = riverGrade(mHit.u);
-    float dWater = (mHit.dist < 22.5) ? (p.y - wLevel) : 999.0;
+    // Wider water plane envelope (dist < 26 m) ensures unbroken water-level continuity across shoaling inner coves!
+    float dWater = (mHit.dist < 26.0) ? (p.y - wLevel) : 999.0;
     float dScene = min(dRock, dWater);
     float hitEps = max(0.018, t * (uReference ? 0.0004 : 0.0009));
     if (dScene <= hitEps) {
@@ -788,14 +800,14 @@ void main() {
       float mid = 0.5 * (a + b);
       vec3 pm = eye + mid * rd;
       float dR = mapRock(pm, mHit);
-      float dW = (mHit.dist < 22.5) ? (pm.y - riverGrade(mHit.u)) : 999.0;
+      float dW = (mHit.dist < 26.0) ? (pm.y - riverGrade(mHit.u)) : 999.0;
       if (min(dR, dW) > 0.0) a = mid;
       else b = mid;
     }
     t = b;
     vec3 pf = eye + t * rd;
     float dR = mapRock(pf, mHit);
-    float dW = (mHit.dist < 22.5) ? (pf.y - riverGrade(mHit.u)) : 999.0;
+    float dW = (mHit.dist < 26.0) ? (pf.y - riverGrade(mHit.u)) : 999.0;
     hitWater = (dW <= dR + 0.02);
   }
 
@@ -850,17 +862,25 @@ void main() {
         if (rt > 260.0) break;
       }
 
-      float fres = 0.04 + 0.88 * pow(1.0 - sat(dot(-rd, wn)), 5.0);
-      vec3 baseWater = mix(vec3(0.036, 0.168, 0.162), vec3(0.24, 0.145, 0.085), step(0.5, uOpen));
-      vec3 shallowBed = rockMaterial(vec3(p.x, bedH, p.z), vec3(0.0, 1.0, 0.0), mHit, footprint) *
-                        (skyAmb * 0.85 + sunCol * 0.55 * vis);
-      vec3 waterBody = mix(shallowBed * 0.72, baseWater * (skyAmb * 1.25 + sunCol * (0.30 + 0.55 * vis)),
-                           1.0 - exp(-waterDepth * 0.85));
+      float fres = 0.03 + 0.88 * pow(1.0 - sat(dot(-rd, wn)), 5.0);
+      // Wavelength-dependent Beer-Lambert shallow-water attenuation revealing submerged cobble/sand toe shelf!
+      vec3 baseWater = mix(vec3(0.034, 0.162, 0.158), vec3(0.24, 0.145, 0.085), step(0.5, uOpen));
+      vec3 bedP = vec3(p.x, bedH, p.z);
+      vec3 bedAlb = rockMaterial(bedP, vec3(0.0, 1.0, 0.0), mHit, footprint);
+      // Subtle refracted underwater sun caustics on shallow cobbles (< 1.5 m depth)
+      float caust = 0.85 + 0.25 * vnoise(p.xz * 2.2 + wn.xz * 4.0) * (1.0 - band(0.3, 1.8, waterDepth));
+      vec3 shallowBed = bedAlb * (skyAmb * 0.80 + sunCol * 0.62 * vis * caust);
+      vec3 transCol = exp(-waterDepth * mix(vec3(1.45, 0.58, 0.50), vec3(2.4, 2.1, 1.9), step(0.5, uOpen)));
+      vec3 deepCol = baseWater * (skyAmb * 1.25 + sunCol * (0.30 + 0.55 * vis));
+      vec3 waterBody = shallowBed * transCol + deepCol * (1.0 - transCol);
       float spec = pow(max(dot(refl, sun), 0.0), 340.0) * vis * 1.55;
-      color = mix(waterBody, reflected * (0.68 + 0.32 * vis), fres) + sunCol * spec;
+      // Fresnel fades smoothly to damp rock specular at ultra-shallow zero-depth edge (eliminating hard water cutout!)
+      float edgeSoft = band(0.0, 0.35, waterDepth);
+      color = mix(waterBody, reflected * (0.68 + 0.32 * vis), fres * (0.35 + 0.65 * edgeSoft)) + sunCol * spec * edgeSoft;
       vec3 foamCol = vec3(0.88, 0.86, 0.80) * (skyAmb * 0.9 + sunCol * (0.35 + 0.65 * vis));
-      color = mix(color, foamCol, sat(foam * 0.44));
-      color = mix(shallowBed, color, band(0.0, 0.24, waterDepth));
+      // Keep foam strictly inside turbulent mid-channel/outer-bend shear (never a bright shoreline outline!)
+      color = mix(color, foamCol, sat(foam * 0.38 * band(0.18, 0.75, waterDepth)));
+      color = mix(shallowBed, color, band(0.0, 0.18, waterDepth));
 
       if (uDebug == 1) {
         float sFlow = mHit.u * 4.5 - fract(phase) * 2.0;
