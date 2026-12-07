@@ -132,12 +132,19 @@ float eskerCenterDX(float z) {
        + 3.2  * 0.078  * cos(0.078  * z + 1.15);
 }
 
+float eskerCenterDDX(float z) {
+  return -24.0 * 0.0145 * 0.0145 * sin(0.0145 * z + 0.35)
+       -  9.5  * 0.036  * 0.036  * sin(0.036  * z - 0.85)
+       -  3.2  * 0.078  * 0.078  * sin(0.078  * z + 1.15);
+}
+
 struct EskerCoord {
   float n;       // signed perpendicular distance to gravel crest (m)
   float s;       // along-esker projection parameter (m)
   vec2  tang;    // unit meltwater flow tangent
-  float width;   // local half-width of gravel spine (m)
+  float width;   // local asymmetric half-width of gravel spine (m)
   float bead;    // beaded subglacial fan node factor [0, 1]
+  float asym;    // signed asymmetry factor (-1 steeper ice-contact face, +1 broader apron flank)
 };
 
 EskerCoord evalEskerCoord(vec2 p) {
@@ -151,14 +158,20 @@ EskerCoord evalEskerCoord(vec2 p) {
   }
   float xc = eskerCenterX(z);
   float dx = eskerCenterDX(z);
+  float ddx = eskerCenterDDX(z);
   vec2 tang = normalize(vec2(dx, 1.0));
   vec2 norm = vec2(tang.y, -tang.x);
   float nDist = dot(p - vec2(xc, z), norm);
 
   float bead = 0.5 + 0.32 * sin(0.044 * z + 0.55) + 0.18 * sin(0.105 * z - 0.7);
-  // Crisp, narrow, angle-of-repose esker ridge (10.5 - 14.5 m half-width)
-  float halfW = 10.6 + 3.6 * bead;
-  return EskerCoord(nDist, z, tang, halfW, bead);
+  // Smooth C-infinity asymmetric broad esker width: steeper cut-side (~14-17m), broader apron flank (~22-28m)
+  // Using bendSign smoothly (never a hard step!) eliminates any inflection-point cliff discontinuity!
+  float bendSign = tanh(ddx * 140.0 + 0.42 * sin(0.021 * z + 0.8));
+  float sideT = smoothstep(-8.0, 8.0, nDist * bendSign);
+  float wSteep  = 14.0 + 3.6 * bead;
+  float wGentle = 23.0 + 5.6 * bead;
+  float halfW = mix(wSteep, wGentle, sideT);
+  return EskerCoord(nDist, z, tang, halfW, bead, sideT);
 }
 
 // Graceful, elongated whaleback stoss-and-lee drumlin kernel (3.8:1 to 4.8:1 streamlined ratio)
@@ -325,6 +338,7 @@ struct TerrainSample {
   float drumlinH;
   float eskerH;
   float eskerMask;
+  float apronMask;
   float crestMask;
   float fanMask;
   float fanProx;
@@ -338,7 +352,6 @@ struct TerrainSample {
 TerrainSample evalTerrainFull(vec2 p) {
   TerrainSample ts;
   float rFar = length(p - vec2(0.0, 75.0));
-  // Smoothly confine drumlins & esker to the glaciated lowland valley so alpine peaks stay crisp!
   float valleyFade = 1.0 - band(360.0, 560.0, rFar);
 
   float stoss = 0.0, flute = 0.0;
@@ -347,58 +360,69 @@ TerrainSample evalTerrainFull(vec2 p) {
   EskerCoord ec = evalEskerCoord(p);
   float an = abs(ec.n);
 
-  // Irregular ice-wall slump scallops, kettle-collapse notches & downslope gravel rills along esker flanks
-  float flankWarp = fbm3(vec2(ec.s * 0.085, ec.n * 0.16));
-  float scallopedN = an + 1.65 * (flankWarp - 0.5) * band(1.2, 8.0, an);
-  float uE = sat(1.0 - scallopedN / ec.width);
+  // Asymmetric, broad, laterally tapering esker spine + wide gravel aprons blending into drumlins
+  // (Eliminates angular near-conical pinched tips!)
+  float flankWarp = fbm3(vec2(ec.s * 0.068, ec.n * 0.12));
+  float scallopedN = an + 2.4 * (flankWarp - 0.5) * band(2.5, 14.0, an);
+  float uAsym = scallopedN / ec.width;
 
-  // Sharp, crisp angle-of-repose gravel spine with natural crest undulations & slump scars
-  float sharpCrest = sqrt(sq(ec.n) + 2.6) / ec.width;
-  float rawSpine = max(0.0, 1.0 - sharpCrest);
+  // Broad rounded cobble spine (C2 Gaussian-like crown ~5-7m broad, zero pinched cone!)
+  float spineProf = exp(-pow(max(uAsym * 1.12, 0.0), 2.15));
+  // Wide laterally tapering gravel apron feathering smoothly onto adjacent drumlin flanks
+  float apronProf = exp(-sq(scallopedN / (ec.width * 1.65)));
+
   float notch = breachNotch(ec.s);
-  float crestBreak = 1.0 + 0.16 * (fbm3(vec2(ec.s * 0.055, 2.3)) - 0.5);
-  float eskerAmp = (10.6 + 3.0 * ec.bead + 1.2 * sin(ec.s * 0.115 + 0.9)) * crestBreak * (1.0 - 0.28 * notch);
+  float crestBreak = 1.0 + 0.14 * (fbm3(vec2(ec.s * 0.048, 2.3)) - 0.5);
+  float eskerAmp = (7.4 + 2.1 * ec.bead + 0.85 * sin(ec.s * 0.10 + 0.9)) * crestBreak * (1.0 - 0.22 * notch);
 
-  // Natural downslope erosion rills & talus chutes on the steep gravel faces
-  float rillVal = ridge(vec2(ec.s * 0.30 + 0.85 * flankWarp, an * 0.070));
-  float eskerRill = (1.0 - rillVal) * band(1.2, 6.2, an) * band(0.06, 0.42, rawSpine);
-  float eskerH = (eskerAmp * pow(rawSpine, 1.26) * band(0.0, 0.22, uE) - 0.72 * eskerRill) * valleyFade;
-  float eskerMask = band(0.04, 0.34, rawSpine) * valleyFade;
-  float crestMask = exp(-sq(ec.n / 2.4)) * valleyFade;
+  // Natural gentle downslope gravel wash rills across flanks & apron
+  float rillVal = ridge(vec2(ec.s * 0.26 + 0.85 * flankWarp, an * 0.062));
+  float eskerRill = (1.0 - rillVal) * band(2.2, 9.5, an) * band(0.08, 0.62, spineProf);
+  float eskerH = (eskerAmp * (0.76 * spineProf + 0.28 * apronProf) - 0.48 * eskerRill) * valleyFade;
+  float eskerMask = band(0.14, 0.62, spineProf) * valleyFade;
+  float apronMask = band(0.12, 0.68, apronProf) * valleyFade;
+  float crestMask = exp(-sq(ec.n / 4.2)) * valleyFade;
 
-  // Basal ice-contact kettle moat along the esker foot
-  float moatRing = exp(-sq((an - ec.width * 1.22) / 5.5)) * valleyFade;
-  float kettleBead = band(0.28, 0.72, vnoise(vec2(ec.s * 0.032, sign(ec.n) * 3.7)));
-  float moatCut = moatRing * (1.2 + 2.2 * kettleBead);
+  // Shallow, continuous basal ice-contact kettle swale depressions (gently rimmed, zero steep pits)
+  float moatRing = exp(-sq((an - ec.width * 1.48) / 9.5)) * valleyFade;
+  float kettleBead = band(0.32, 0.76, vnoise(vec2(ec.s * 0.028, sign(ec.n) * 3.7)));
+  float moatCut = moatRing * (0.75 + 1.45 * kettleBead);
 
   SpillFanInfo fan = evalSpillFans(p);
 
-  // Regional undulating till plain + inter-drumlin kettle swales
-  float swaleBase = 2.8 + 2.8 * fbm4(p * 0.0085) + 0.85 * fbm3(p * 0.032) - 2.1 * exp(-sq(drumH / 3.8));
-  float fgKettle = 2.8 * exp(-(sq((p.x - 44.0) / 30.0) + sq((p.y + 30.0) / 38.0)));
-  float mgKettle = 2.4 * exp(-(sq((p.x + 48.0) / 28.0) + sq((p.y - 46.0) / 36.0)));
+  // Regional undulating till plain + gently sloping inter-drumlin kettle basins
+  float swaleBase = 3.35 + 2.35 * fbm4(p * 0.0085) + 0.72 * fbm3(p * 0.030) - 1.85 * exp(-sq(drumH / 4.4));
+  float fgKettle = 2.6 * exp(-(sq((p.x - 46.0) / 36.0) + sq((p.y + 28.0) / 44.0)));
+  float mgKettle = 2.4 * exp(-(sq((p.x + 50.0) / 34.0) + sq((p.y - 46.0) / 42.0)));
 
-  // Dramatic, jagged glaciated alpine mountain range on the far horizon with varied summits & deep valleys
-  float footStart = band(430.0, 860.0, rFar);
-  float peakStart = band(700.0, 1550.0, rFar);
-  float arret = ridge(p * 0.00145 + vec2(1.4, -0.8))
-              + 0.44 * ridge(R * p * 0.0034 + vec2(5.2, 2.7))
-              + 0.18 * ridge(p * 0.0076 - vec2(3.1, 4.9));
-  float valleyMod = 0.42 + 0.78 * fbm4(p * 0.0016 + vec2(-2.1, 3.4));
-  float alpineRange = footStart * (14.0 + 38.0 * fbm4(p * 0.0034))
-                    + peakStart * (25.0 + 340.0 * pow(sat(arret * 0.60), 1.55) * valleyMod);
+  // Broad glaciated alpine massifs & rounded glacial arêtes on far horizon (zero meaningless narrow needle tips!)
+  float footStart = band(430.0, 880.0, rFar);
+  float peakStart = band(720.0, 1620.0, rFar);
+  float massif = 0.56 * fbm4(p * 0.00145 + vec2(1.4, -0.8))
+               + 0.28 * ridge(R * p * 0.0024 + vec2(5.2, 2.7))
+               + 0.16 * fbm3(p * 0.0052 - vec2(3.1, 4.9));
+  float valleyMod = 0.45 + 0.72 * fbm4(p * 0.0014 + vec2(-2.1, 3.4));
+  float alpineRange = footStart * (14.0 + 36.0 * fbm4(p * 0.0032))
+                    + peakStart * (26.0 + 285.0 * smoothstep(0.18, 0.92, massif) * valleyMod);
   float horizonMask = 0.42 + 0.58 * band(-160.0, 480.0, p.y);
 
-  // Esker drapes cleanly across drumlins (subglacial pressure attenuates vertical spikes over tall crests)
-  float tillBase = swaleBase + drumH - moatCut * (1.0 - 0.65 * fan.mask) - fgKettle - mgKettle;
-  float eskerPlusFan = max(eskerH * (1.0 - 0.44 * band(2.0, 14.0, drumH)), fan.height * valleyFade);
+  // Smooth C1 blend of broad esker spine + gravel aprons onto streamlined drumlins
+  float tillBase = swaleBase + drumH - moatCut * (1.0 - 0.70 * fan.mask) - fgKettle - mgKettle;
+  float eskerOverDrum = eskerH * (1.0 - 0.52 * band(2.5, 13.5, drumH));
+  float eskerPlusFan = max(eskerOverDrum, fan.height * valleyFade);
   float localH = tillBase + eskerPlusFan;
-  float micro = 0.26 * (fbm3(p * 0.19) - 0.5) * (1.0 + 0.9 * eskerMask);
+
+  // Physically continuous shallow littoral shelf around kettle pond rims (prevents steep bank cuts into water!)
+  float dhWater = localH - WATER_Y;
+  localH -= 0.44 * dhWater * exp(-sq(dhWater / 1.25)) * valleyFade;
+
+  float micro = 0.24 * (fbm3(p * 0.18) - 0.5) * (1.0 + 0.75 * apronMask);
 
   ts.h = localH + alpineRange * horizonMask + micro;
   ts.drumlinH = drumH;
   ts.eskerH = eskerH;
   ts.eskerMask = eskerMask;
+  ts.apronMask = apronMask;
   ts.crestMask = crestMask;
   ts.fanMask = fan.mask * valleyFade;
   ts.fanProx = fan.prox;
@@ -947,24 +971,25 @@ void main() {
     vec3 peatSedge = mix(vec3(0.055, 0.075, 0.036), vec3(0.14, 0.12, 0.050), nMed);
     tillCol = mix(tillCol, peatSedge, swaleWet * 0.78);
 
-    // --- 2. Distinct Sharp-Crested Esker Gravel Spine (crisp gravel/cobble breakup across all distances!) ---
+    // --- 2. Broad Asymmetric Esker Spine & Laterally Tapering Gravel Aprons Blending into Drumlins ---
     vec3 gravLight = vec3(0.36, 0.30, 0.225);
     vec3 gravSlate = vec3(0.145, 0.155, 0.165);
     vec3 gravOchre = vec3(0.42, 0.275, 0.155);
     float lensNoise = fbm4(vec2(ts.ec.s * 0.095, ts.ec.n * 0.32) + vec2(p.y * 0.16, 0.0));
     float midBreak  = fbm4(q * 0.16 + vec2(3.1, -5.4));
     vec3 eskerCol = mix(gravSlate, gravLight, 0.22 + 0.78 * lensNoise);
-    eskerCol = mix(eskerCol, gravOchre, band(0.36, 0.76, nMed) * 0.60);
+    eskerCol = mix(eskerCol, gravOchre, band(0.36, 0.76, nMed) * 0.56);
     eskerCol *= 0.84 + 0.34 * midBreak;
-    // Strong downslope erosion rill darkening so midground esker reads as carved loose gravel, never flat clay
-    eskerCol *= 1.0 - 0.42 * ts.eskerRill;
+    eskerCol *= 1.0 - 0.38 * ts.eskerRill;
     vec3 gE = gravelDetail(q, 0.52, footprint);
-    eskerCol *= (0.94 + 0.44 * gE.x) * (1.0 - 0.32 * gE.y);
-    eskerCol = mix(eskerCol, mix(vec3(0.22, 0.23, 0.24), vec3(0.42, 0.36, 0.28), fract(nFine * 3.7)), gE.z * 0.68);
-    // Irregular heather/moss tongues creeping unevenly up the stable lower gravel skirt
-    float steepFace = 1.0 - band(0.74, 0.92, N.y);
-    float skirtBreak = fbm3(vec2(ts.ec.s * 0.11, ts.ec.n * 0.22));
-    float gravelBare = sat(ts.eskerMask * (0.52 + 0.62 * steepFace + 0.60 * ts.crestMask) * (0.58 + 0.68 * skirtBreak));
+    eskerCol *= (0.94 + 0.44 * gE.x) * (1.0 - 0.30 * gE.y);
+    eskerCol = mix(eskerCol, mix(vec3(0.22, 0.23, 0.24), vec3(0.42, 0.36, 0.28), fract(nFine * 3.7)), gE.z * 0.65);
+
+    // Broad gravelly-lichen transition apron feathering organically into surrounding drumlin till!
+    float skirtNoise = fbm3(q * 0.085 + vec2(2.4, -3.7));
+    vec3 apronCol = mix(tillCol * 0.92, eskerCol, 0.46 + 0.36 * skirtNoise);
+    float steepFace = 1.0 - band(0.76, 0.94, N.y);
+    float gravelBare = sat((0.68 * ts.eskerMask + 0.45 * ts.crestMask + 0.38 * steepFace * ts.apronMask) * (0.62 + 0.58 * skirtNoise));
 
     // --- 3. Lateral Braided Spill Fans (size-graded cobble apex to pale-tan sandbar toe) ---
     float fanCobDiam = mix(0.24, 0.62, ts.fanProx);
@@ -976,8 +1001,19 @@ void main() {
     fanCol *= (0.94 + 0.38 * gF.x) * (1.0 - 0.28 * gF.y);
     fanCol = mix(fanCol, vec3(0.32, 0.30, 0.26), gF.z * 0.58);
 
-    vec3 albedo = mix(tillCol, fanCol, band(0.10, 0.46, ts.fanMask) * 0.94);
-    albedo = mix(albedo, eskerCol, band(0.14, 0.50, gravelBare));
+    // Continuous littoral gravel/silt beach & wet capillary rim around all kettle pond margins
+    float aboveWater = ts.h - WATER_Y;
+    float shoreBeach = (1.0 - band(-0.6, 1.35, aboveWater)) * (1.0 - band(320.0, 480.0, length(q)));
+    vec3 beachCol = mix(vec3(0.16, 0.145, 0.115), vec3(0.26, 0.23, 0.175), nMed) * (0.90 + 0.28 * gE.x);
+
+    vec3 albedo = mix(tillCol, apronCol, band(0.08, 0.68, ts.apronMask) * 0.78);
+    albedo = mix(albedo, fanCol, band(0.10, 0.52, ts.fanMask) * 0.92);
+    albedo = mix(albedo, eskerCol, band(0.14, 0.64, gravelBare));
+    albedo = mix(albedo, beachCol, shoreBeach * (0.48 + 0.36 * (1.0 - ts.eskerMask)));
+
+    // Wet darkened capillary fringe directly above and across the shallow submerged kettle shoreline
+    float wetRim = 1.0 - band(0.0, 0.85, max(0.0, aboveWater));
+    albedo *= 1.0 - 0.34 * wetRim * (0.55 + 0.45 * nMed);
 
     // --- 4. Distant Jagged Glaciated Alpine Horizon (deep indigo-granite arêtes vs bright sunlit snow) ---
     float rFar = length(q - vec2(0.0, 75.0));
@@ -1028,7 +1064,15 @@ void main() {
                + sunCol * nd * vis * cShad * (1.0 - 0.65 * treeAO);
     color = surfAlb * illum + sunCol * gravelSpec * cShad;
 
-    // Inter-drumlin kettle meltwater ponds (multi-octave FBM wind ripples, zero corduroy!)
+    // Subtle damp sky-sheen on the wet capillary shoreline right above WATER_Y so water contact is seamless!
+    if (wetRim > 0.01 && depth <= 0.0) {
+      vec3 reflS = reflect(rd, N);
+      float fresS = 0.03 + 0.85 * pow(max(1.0 - sat(dot(-rd, N)), 1e-6), 5.0);
+      vec3 shoreSky = skyColor(reflS, sun, loopAng, neutral, 0.72);
+      color = mix(color, shoreSky * (0.76 + 0.24 * vis), fresS * wetRim * 0.42);
+    }
+
+    // Inter-drumlin kettle meltwater ponds (physically continuous shallow littoral transition, zero hard cut!)
     if (depth > 0.0) {
       float wFade = 1.0 - band(0.06, 0.65, footprint / 0.55);
       vec2 wShift = vec2(0.65 * cos(loopAng), 0.45 * sin(loopAng));
@@ -1036,16 +1080,26 @@ void main() {
       float wx = fbm3(wq + vec2(0.08, 0.0)) - fbm3(wq - vec2(0.08, 0.0));
       float wz = fbm3(wq + vec2(0.0, 0.08)) - fbm3(wq - vec2(0.0, 0.08));
       float slick = 0.45 + 0.55 * vnoise(q * 0.08 + wShift * 0.25);
-      vec3 wN = normalize(vec3(wx * 0.24 * slick * wFade, 1.0, wz * 0.24 * slick * wFade));
+      float ripDamp = band(0.02, 0.42, depth);
+      vec3 wN = normalize(vec3(wx * 0.24 * slick * wFade * ripDamp, 1.0, wz * 0.24 * slick * wFade * ripDamp));
       vec3 refl = reflect(rd, wN);
       vec3 rSky = skyColor(refl, sun, loopAng, neutral, neutral ? 0.25 : 0.90);
       float fres = 0.04 + 0.90 * pow(max(1.0 - sat(dot(-rd, wN)), 1e-6), 5.0);
-      vec3 wTint = neutral ? vec3(0.14) : vec3(0.036, 0.082, 0.102);
-      vec3 bedCol = mix(color * 0.52, wTint * (skyAmb + sunCol * 0.28), 1.0 - exp(-depth / 0.85));
-      vec3 waterCol = mix(bedCol, rSky * (0.76 + 0.24 * vis), fres);
-      float sunGlint = pow(max(dot(refl, sun), 0.0), 320.0) * vis * cShad * (neutral ? 0.35 : 1.15);
+
+      // Beer-Lambert optical attenuation over actual submerged gravel/peat substrate (clear shallow rim!)
+      vec3 wShallow = neutral ? vec3(0.22) : vec3(0.11, 0.145, 0.125);
+      vec3 wDeep    = neutral ? vec3(0.13) : vec3(0.032, 0.078, 0.102);
+      vec3 wTint    = mix(wShallow, wDeep, band(0.15, 1.45, depth));
+      float trans   = exp(-depth / 1.35);
+      vec3 subBed   = color * mix(0.94, 0.64, band(0.0, 0.85, depth));
+      vec3 bedCol   = mix(wTint * (skyAmb + sunCol * 0.28), subBed, trans);
+
+      // Reflection ramps smoothly from matching damp shoreline sheen into full Fresnel water reflection
+      float reflBlend = fres * mix(0.32, 1.0, band(0.0, 0.52, depth));
+      vec3 waterCol = mix(bedCol, rSky * (0.76 + 0.24 * vis), reflBlend);
+      float sunGlint = pow(max(dot(refl, sun), 0.0), 320.0) * vis * cShad * ripDamp * (neutral ? 0.35 : 1.15);
       waterCol += sunCol * sunGlint;
-      color = mix(color * 0.72, waterCol, band(0.0, 0.12, depth));
+      color = mix(subBed, waterCol, band(0.0, 0.26, depth));
     }
 
     // Subtle uOpen geomorphic axis overlay
