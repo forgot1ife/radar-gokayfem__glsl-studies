@@ -117,6 +117,23 @@ The following 11 standalone studies use Jorge Jimenez’s Interleaved Gradient N
 
 [`volumes/lib/41_sparse_fog_sun_shaft.glsl`](credit.md#shader-volumes-lib-41-sparse-fog-sun-shaft) uses the `pcg3d` 32-bit integer hash from Mark Jarzynski and Marc Olano, *"Hash Functions for GPU Rendering"*, *Journal of Computer Graphics Techniques* (JCGT), Vol. 9, No. 3, 2020. [JCGT paper and reference code](https://jcgt.org/published/0009/03/02/)
 
+## Additional standalone studies
+
+The per-file records identify the source of each adapted shader helper and link to the applicable notices above.
+
+| Collection | Per-file attributions |
+| --- | --- |
+| Animal | [14–18](credit.md#shader-animal-lib-14-brittle-star-articulated-ossicles) |
+| Ceramics | [11–15](credit.md#shader-ceramics-lib-11-nerikomi-folded-colored-clay) |
+| Food | [11–15](credit.md#shader-food-lib-11-romanesco-branching-curds) |
+| Granular | [11–15](credit.md#shader-granular-lib-11-binary-grain-segregation-drum) |
+| Ice | [12–16](credit.md#shader-ice-lib-12-frost-flowers-on-sea-ice) |
+| Metals | [11–15](credit.md#shader-metals-lib-11-dendritic-solidification-front) |
+| Minerals | [15–19](credit.md#shader-minerals-lib-15-botryoidal-malachite-shell-cutaway) |
+| Optics | [12–16](credit.md#shader-optics-lib-12-axicon-annular-focus) |
+| Plants | [18–22](credit.md#shader-plants-lib-18-fern-crozier-unfurling) |
+| Textiles | [16–20](credit.md#shader-textiles-lib-16-leno-weave-twisted-warp) |
+
 ## Non-bundled visual references
 
 The four game VFX collections (`vfx_palette/`, `vfx_stylized/`, `vfx_realistic/`, and `vfx_animated/`) were authored using non-bundled visual moodboard stills generated with ByteDance Seedream v4.5 (`fal-ai/bytedance/seedream/v4.5/text-to-image` via `fal.ai`) strictly as visual look-development inspiration. No generated images, textures, meshes, or model weights are included or distributed in this repository; every shader is standalone procedural GLSL ES 3.00 under the repository’s [MIT License](LICENSE).
